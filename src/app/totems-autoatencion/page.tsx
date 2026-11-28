@@ -379,7 +379,13 @@ function Totem() {
   };
 
   const cancelarPagoTerminal = async () => {
-    if (pagoTerm) { try { await post("pago-cancelar", { id: pagoTerm.id }); } catch { /* se sigue igual */ } }
+    if (pagoTerm) {
+      try {
+        const { d } = await post("pago-cancelar", { id: pagoTerm.id });
+        if (d?.estado === "paid") { setPagoTerm(null); setGracias("¡Pago recibido! Gracias. Ya avisamos a tu profesional."); setPantalla("gracias"); return; }
+        if (d?.estado === "pending") { setMsg(d.error || "La máquina todavía tiene el cobro activo."); return; } // se sigue esperando
+      } catch { /* sin conexión: la revisión automática registra el pago si pasó */ }
+    }
     setPagoTerm(null); setMsg(""); setPantalla(origenPago);
   };
 
@@ -839,6 +845,7 @@ function Totem() {
               <h2 className="tt-display mb-4 text-5xl font-semibold">Ahora paga en la máquina de abajo{pagoTerm.profesional ? ` (la de ${pagoTerm.profesional})` : ""}</h2>
               <p className="text-2xl text-white/70">En la máquina toca «Tarjetas» y pasa o acerca tu tarjeta. Esta pantalla se actualiza sola.</p>
               {pagoTerm.abono > 0 && <p className="mt-3 text-xl text-white/60">Ya descontamos tu abono de {plata(pagoTerm.abono)}.</p>}
+              {msg && <p role="alert" className="mt-6 rounded-2xl bg-red-500/15 p-5 text-2xl text-red-300">{msg}</p>}
               <button onClick={cancelarPagoTerminal} className="tt-mono mt-8 rounded-xl border border-white/15 px-6 py-3 text-base uppercase tracking-[0.12em] text-white/70">Cancelar</button>
             </div>
             <div className="flex flex-col items-center">

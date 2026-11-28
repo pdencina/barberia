@@ -50,6 +50,10 @@
     {
       "path": "/api/agente/confirmaciones-whatsapp",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/totem-conciliar",
+      "schedule": "*/5 * * * *"
     }
   ]
 }

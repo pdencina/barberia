@@ -41,9 +41,11 @@ const estado = async (id: string) => (await (await pagoEstado(new NextRequest(`h
 (async () => {
   // ---- datos de prueba
   const { data: barber } = await sb.from("profiles").select("id").eq("tenant_id", tenantId).eq("role", "barber").limit(1).single();
-  const { data: cli } = await sb.from("clients").insert({ name: "Cliente Terminal Prueba", phone: "+56911117777", tenant_id: tenantId }).select("id, checkin_code").single();
+  const { data: cli, error: ec } = await sb.from("clients").insert({ name: "Cliente Terminal Prueba", phone: "+56911117777", tenant_id: tenantId }).select("id, checkin_code").single();
+  if (ec) throw new Error("no se pudo crear el cliente de prueba: " + ec.message);
   const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" }).format(new Date());
-  const { data: ap } = await sb.from("appointments").insert({ client_id: cli.id, barber_id: barber.id, date: hoy, start_time: `${hoy}T18:00:00Z`, end_time: `${hoy}T18:30:00Z`, status: "scheduled", tenant_id: tenantId, deposit_amount: 5000, deposit_status: "paid" }).select("id, checkin_code").single();
+  const { data: ap, error: ea } = await sb.from("appointments").insert({ client_id: cli.id, barber_id: barber.id, date: hoy, start_time: `${hoy}T18:00:00Z`, end_time: `${hoy}T18:30:00Z`, status: "scheduled", tenant_id: tenantId, deposit_amount: 5000, deposit_status: "paid" }).select("id, checkin_code").single();
+  if (ea) throw new Error("no se pudo crear la cita de prueba: " + ea.message);
   const { data: svc } = await sb.from("services").select("id").eq("tenant_id", tenantId).limit(1).single();
   await sb.from("appointment_services").insert({ appointment_id: ap.id, service_id: svc.id, price: 18000 });
   const { data: antes } = await sb.from("tenants").select("kiosk_enabled, kiosk_unlocked, kiosk_terminal_enabled").eq("id", tenantId).single();
