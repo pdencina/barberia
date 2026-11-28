@@ -1,6 +1,6 @@
 // Analizar y aprender de las conversaciones. Sin red, base ni llaves. Ejecutar: npx tsx scripts/test-agente-aprender.ts
 import assert from "node:assert/strict";
-import { armarTranscripcion, leerAnalisis, leerPreguntas, clavesValidas } from "../src/lib/agente/aprender";
+import { armarTranscripcion, leerAnalisis, leerPreguntas, clavesValidas, pendientesValidos, leerSoluciones } from "../src/lib/agente/aprender";
 
 const m = (contact_hash: string, direccion: "entrante" | "saliente", texto: string, h: string, tipo = "texto") => ({ contact_hash, direccion, texto, tipo, created_at: `2026-11-28T${h}:00Z` });
 const t = armarTranscripcion([
@@ -18,4 +18,11 @@ assert.equal(leerAnalisis("nada", []), null);
 assert.deepEqual(clavesValidas(["hora", "quiero una hora", "estacionamiento para motos", "Estacionamiento para motos?", "mi correo a@b.cl", "pagar en cuotas"]), ["estacionamiento para motos", "pagar en cuotas"]);
 const p = leerPreguntas(JSON.stringify({ preguntas: [{ tema: "Motos", pregunta: "¿Hay?", claves: ["estacionamiento de motos"] }, { tema: "", pregunta: "x" }] }))!;
 assert.equal(p.length, 1); assert.equal(p[0].propuesta, "");
+assert.ok(armarTranscripcion([m("c", "entrante", "hola", "12:00")], undefined, new Map([["c", "29 16:00 (agendada)"]])).texto.includes("AGENDA AHORA: 29 16:00 (agendada)"));
+const h1 = "a".repeat(32), h2 = "b".repeat(32);
+const pend = pendientesValidos([{ contacto: h1, falta: "uno" }, { contacto: h1, falta: "dos" }, { contacto: "x", falta: "no" }, { contacto: h2, falta: "tres" }]);
+assert.deepEqual(pend, [{ contacto: h1, falta: "uno / dos" }, { contacto: h2, falta: "tres" }]);
+const sol = leerSoluciones(JSON.stringify({ mensajes: [{ conversacion: 2, mensaje: "Hola", nota: "revisa" }] }), [h2, h1], pend)!;
+assert.equal(sol[0].contacto, h1); assert.equal(sol[0].mensaje, "Hola"); assert.equal(sol[1].mensaje, "");
+assert.equal(leerSoluciones("x", [h1], pend), null);
 console.log("analizar y aprender: OK");

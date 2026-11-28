@@ -18,6 +18,20 @@ const CAUSA = /\b(uber|didi|cabify|taxi|micro|bus|metro)\b.{0,25}\b(demor\w*|atr
 /** Hablan de buscar o cambiar una hora, no de la de ahora. */
 const OTRA_COSA = /\b(salgo|trabajo|pega|agendar|reservar|disponible|disponibilidad|ma[nñ]ana|semana|cancelar)\b/;
 
+/** Los minutos de atraso que dijo ("voy 15 min tarde", "media hora"), o null. */
+export function minutosDeAtraso(texto: string): number | null {
+  const t = normalizar(texto);
+  if (/\bmedia hora\b/.test(t)) return 30;
+  const m = /\b(\d{1,3}) ?(?:min|mins|minutos)\b/.exec(t);
+  return m ? Number(m[1]) : null;
+}
+/** Si avisa más minutos que el margen de la regla del negocio, tiene que verlo una persona. */
+export function atrasoSobreElMargen(texto: string, regla: string): boolean {
+  const dicho = minutosDeAtraso(texto), margen = Number(/(\d{1,3}) ?(?:min\b|mins\b|minutos)/.exec(normalizar(regla))?.[1] ?? 10);
+  return dicho !== null && dicho > margen;
+}
+export const AVISO_ATRASO_LARGO = "Le aviso al equipo ahora para ver si alcanzamos a atenderte y te respondemos por aquí.";
+
 export function respuestaDeAtraso(texto: string, datos: DatosFaq | null): string | null {
   const propia = datos?.personalizadas?.find?.((p) => p && typeof p.respuesta === "string" && Array.isArray(p.claves) && p.claves.some((c) => CLAVES_ATRASO.has(normalizar(String(c)))));
   if (!propia || typeof texto !== "string" || texto.length > 200) return null;

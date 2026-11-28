@@ -1,16 +1,63 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { fetchAllRows } from "@/lib/accounting";
-import { contextoChats } from "@/lib/agente/chats-acceso";
+import { contextoChats, VENTANA_RESPUESTA_MS } from "@/lib/agente/chats-acceso";
 import { MODELO_IA } from "@/lib/agente/ia-respuesta";
 import { ahoraChile } from "@/lib/agente/disponibilidad";
 import { ORDEN_SABER_CHAT } from "@/lib/agente/consultas";
-import { armarTranscripcion, sistemaAnalisis, sistemaPreguntas, leerAnalisis, leerPreguntas, clavesValidas, type MensajeChat } from "@/lib/agente/aprender";
+import { armarTranscripcion, sistemaAnalisis, sistemaPreguntas, leerAnalisis, leerPreguntas, clavesValidas, type MensajeChat, type Pendiente, pendientesValidos, sistemaSolucionar, leerSoluciones } from "@/lib/agente/aprender";
 
 // Solo administración. La IA se llama únicamente cuando el dueño toca un botón; nada se le envía a clientes.
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 const error = (m: string, status: number) => NextResponse.json({ error: m }, { status });
+
+/** Estado actual de las horas (de hoy en adelante) de cada contacto, por los últimos 8 dígitos de su teléfono. Si falla, se analiza sin esto. */
+async function agendaPorContacto(db: any, tenantId: string, hoy: string, filas: { contact_hash: string; telefono: string | null }[]): Promise<Map<string, string>> {
+  const r = new Map<string, string>();
+  try {
+    const citas = await fetchAllRows<any>(() => db.from("appointments").select("id,start_time,status,client:clients(phone),barber:profiles!barber_id(name)").eq("tenant_id", tenantId).gte("start_time", hoy));
+    const por = new Map<string, string[]>();
+    const uno = (x: any) => (Array.isArray(x) ? x[0] : x);
+    for (const a of citas.sort((x, y) => String(x.start_time).localeCompare(String(y.start_time)))) {
+      const tel = String(uno(a.client)?.phone ?? "").replace(/\D/g, "").slice(-8);
+      if (tel.length === 8) (por.get(tel) ?? por.set(tel, []).get(tel)!).push(`${String(a.start_time).slice(0, 16).replace("T", " ")} con ${uno(a.barber)?.name ?? "?"} (${ESTADOS[a.status] ?? a.status})`);
+    }
+    for (const f of filas) { const l = f.telefono ? por.get(f.telefono.replace(/\D/g, "").slice(-8)) : null; if (l) r.set(f.contact_hash, l.slice(0, 4).join("; ")); }
+  } catch { return new Map(); }
+  return r;
+}
+const ESTADOS: Record<string, string> = { scheduled: "agendada", confirmed: "confirmada", completed: "ya atendida", cancelled: "cancelada", no_show: "no asistió", in_progress: "en atención" };
+
+/** Borradores para escribirles a quienes siguen esperando. No envía nada: lo hace el dueño desde la pantalla. */
+async function solucionar(db: any, tenantId: string, pendientes: Pendiente[]) {
+  if (!pendientes.length) return error("No hay personas pendientes", 400);
+  const llave = process.env.ANTHROPIC_API_KEY;
+  if (!llave) return error("La revisión con IA no está configurada", 409);
+  const r = await db.from("agent_chats").select("contact_hash,telefono,direccion,tipo,texto,created_at").eq("tenant_id", tenantId).in("contact_hash", pendientes.map((p) => p.contacto)).order("created_at", { ascending: false }).limit(600);
+  if (r.error || !r.data?.length) return error("No se pudieron leer las conversaciones", 500);
+  const filas = r.data as (MensajeChat & { telefono: string | null })[];
+  const agenda = await agendaPorContacto(db, tenantId, ahoraChile(Date.now()).fecha, filas);
+  const falta = new Map(pendientes.map((p) => [p.contacto, p.falta]));
+  const notas = new Map(pendientes.map((p) => [p.contacto, `${agenda.get(p.contacto) ?? "sin horas de hoy en adelante"}\nPENDIENTE: ${falta.get(p.contacto)}`]));
+  const t = armarTranscripcion(filas, undefined, notas);
+  const ctx = await db.from("agent_ai_context").select("contexto").eq("tenant_id", tenantId).maybeSingle();
+  try {
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST", headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: MODELO_IA, max_tokens: 3000, thinking: { type: "disabled" }, system: sistemaSolucionar(typeof ctx.data?.contexto === "string" ? ctx.data.contexto : ""), messages: [{ role: "user", content: `<conversaciones>\n${t.texto}</conversaciones>` }] }),
+      signal: AbortSignal.timeout(50000),
+    });
+    const j: any = res.ok ? await res.json().catch(() => null) : null;
+    const borradores = leerSoluciones(j?.content?.find?.((b: any) => b?.type === "text")?.text, t.contactos, pendientes);
+    if (!borradores) return error("No se pudieron redactar los mensajes. Intenta de nuevo.", 502);
+    // WhatsApp solo deja escribir libremente dentro de las 24 h desde el último mensaje del cliente.
+    return NextResponse.json({ borradores: borradores.map((b) => {
+      const ult = filas.find((f) => f.contact_hash === b.contacto && f.direccion === "entrante");
+      return { ...b, abierta: !!ult && Date.now() - Date.parse(ult.created_at) < VENTANA_RESPUESTA_MS, telefono: filas.find((f) => f.contact_hash === b.contacto && f.telefono)?.telefono ?? null };
+    }) });
+  } catch { return error("La IA tardó demasiado o falló. Intenta de nuevo.", 502); }
+}
 
 export async function POST(req: NextRequest) {
   const c = await contextoChats(req); if ("error" in c) return c.error;
@@ -29,6 +76,7 @@ export async function POST(req: NextRequest) {
     if (r.error) return error("No se pudo guardar", 500);
     return NextResponse.json({ ok: true, claves });
   }
+  if (accion === "solucionar") return solucionar(db, c.tenantId, pendientesValidos(body.pendientes));
   if (accion !== "analizar" && accion !== "preguntas") return error("Acción no válida", 400);
 
   const llave = process.env.ANTHROPIC_API_KEY;
@@ -41,7 +89,8 @@ export async function POST(req: NextRequest) {
   const admins = await db.from("agent_admin_contacts").select("telefono").eq("tenant_id", c.tenantId);
   const duenos = new Set(((admins.data ?? []) as any[]).map((x) => String(x.telefono)));
   const delDueno = new Set(filas.filter((m) => m.telefono && duenos.has(m.telefono)).map((m) => m.contact_hash));
-  const t = armarTranscripcion(filas.filter((m) => !delDueno.has(m.contact_hash) && (accion !== "analizar" || ahoraChile(Date.parse(m.created_at)).fecha === hoy)));
+  const agenda = accion === "analizar" ? await agendaPorContacto(db, c.tenantId, hoy, filas) : new Map<string, string>();
+  const t = armarTranscripcion(filas.filter((m) => !delDueno.has(m.contact_hash) && (accion !== "analizar" || ahoraChile(Date.parse(m.created_at)).fecha === hoy)), undefined, agenda);
   if (!t.contactos.length) return error(accion === "analizar" ? "Hoy no hay respuestas de clientes para analizar" : "No hay conversaciones recientes para aprender", 404);
   const ctx = await db.from("agent_ai_context").select("contexto").eq("tenant_id", c.tenantId).maybeSingle();
   const contexto = typeof ctx.data?.contexto === "string" ? ctx.data.contexto : "";
