@@ -5,7 +5,7 @@ import { contextoChats, VENTANA_RESPUESTA_MS } from "@/lib/agente/chats-acceso";
 import { MODELO_IA } from "@/lib/agente/ia-respuesta";
 import { ahoraChile } from "@/lib/agente/disponibilidad";
 import { ORDEN_SABER_CHAT } from "@/lib/agente/consultas";
-import { armarTranscripcion, sistemaAnalisis, sistemaPreguntas, leerAnalisis, leerPreguntas, clavesValidas, type MensajeChat, type Pendiente, pendientesValidos, sistemaSolucionar, leerSoluciones, sistemaRedactarUno, leerMensaje, SISTEMA_APRENDER_UNA, leerAprendizaje } from "@/lib/agente/aprender";
+import { armarTranscripcion, sistemaAnalisis, sistemaPreguntas, leerAnalisis, leerPreguntas, clavesValidas, type MensajeChat, type Pendiente, pendientesValidos, sistemaSolucionar, leerSoluciones, sistemaRedactarUno, leerMensaje, SISTEMA_APRENDER_UNA, leerAprendizaje, resueltas, paresRespondidos, leerFrases, type Guardada } from "@/lib/agente/aprender";
 
 // Solo administración. La IA se llama únicamente cuando el dueño toca un botón; nada se le envía a clientes.
 export const dynamic = "force-dynamic";
@@ -109,6 +109,15 @@ export async function POST(req: NextRequest) {
     if (r.error) return error("No se pudo guardar", 500);
     return NextResponse.json({ ok: true, claves });
   }
+  if (accion === "sumar_frases") {
+    const nuevas = clavesValidas(body.claves);
+    if (typeof body.id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.id) || !nuevas.length) return error("Frases no válidas", 400);
+    const g = await db.from("agent_faq_custom").select("claves").eq("tenant_id", c.tenantId).eq("id", body.id).maybeSingle();
+    if (g.error || !g.data) return error("No encuentro esa respuesta", 404);
+    const claves = Array.from(new Set([...(Array.isArray(g.data.claves) ? g.data.claves : []), ...nuevas])).slice(0, 20);
+    const r = await db.from("agent_faq_custom").update({ claves }).eq("tenant_id", c.tenantId).eq("id", body.id);
+    return r.error ? error("No se pudo guardar", 500) : NextResponse.json({ ok: true });
+  }
   if (accion === "redactar" || accion === "proponer") return desdeRespuesta(db, c.tenantId, accion, body);
   if (accion === "solucionar") return solucionar(db, c.tenantId, pendientesValidos(body.pendientes));
   if (accion !== "analizar" && accion !== "preguntas") return error("Acción no válida", 400);
@@ -116,7 +125,7 @@ export async function POST(req: NextRequest) {
   const llave = process.env.ANTHROPIC_API_KEY;
   if (!llave) return error("La revisión con IA no está configurada", 409);
   const ahora = Date.now(), hoy = ahoraChile(ahora).fecha;
-  const desde = new Date(ahora - (accion === "analizar" ? 30 : 72) * 3600000).toISOString();
+  const desde = new Date(ahora - (accion === "analizar" ? 30 : 14 * 24) * 3600000).toISOString();
   let filas: (MensajeChat & { telefono: string | null })[];
   try { filas = await fetchAllRows<MensajeChat & { telefono: string | null }>(() => db.from("agent_chats").select("contact_hash,telefono,direccion,tipo,texto,created_at").eq("tenant_id", c.tenantId).gte("created_at", desde)); }
   catch { return error("No se pudieron leer las conversaciones", 500); }
@@ -128,22 +137,33 @@ export async function POST(req: NextRequest) {
   if (!t.contactos.length) return error(accion === "analizar" ? "Hoy no hay respuestas de clientes para analizar" : "No hay conversaciones recientes para aprender", 404);
   const ctx = await db.from("agent_ai_context").select("contexto").eq("tenant_id", c.tenantId).maybeSingle();
   const contexto = typeof ctx.data?.contexto === "string" ? ctx.data.contexto : "";
-  let sistema = sistemaAnalisis(contexto);
+  let sistema = sistemaAnalisis(contexto), respondidas = "";
+  let guardadas: Guardada[] = [];
   if (accion === "preguntas") {
-    const faq = await db.from("agent_faq_custom").select("titulo").eq("tenant_id", c.tenantId).eq("activo", true).limit(40);
-    sistema = sistemaPreguntas(contexto, ((faq.data ?? []) as any[]).map((x) => String(x.titulo)));
+    const faq = await db.from("agent_faq_custom").select("id,titulo,claves").eq("tenant_id", c.tenantId).eq("activo", true).limit(40);
+    guardadas = ((faq.data ?? []) as any[]).map((x) => ({ id: String(x.id), titulo: String(x.titulo), claves: Array.isArray(x.claves) ? x.claves.map(String) : [] }));
+    sistema = sistemaPreguntas(contexto, guardadas.map((g) => g.titulo));
+    const pares = paresRespondidos(filas.filter((m) => !delDueno.has(m.contact_hash)));
+    if (pares.length) respondidas = `<ya_respondidas_por_el_dueno>\n${pares.map((p) => `CLIENTE: ${p.pregunta}\nDUEÑO: ${p.respuesta}`).join("\n\n")}\n</ya_respondidas_por_el_dueno>\n`;
   }
   try {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST", headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: MODELO_IA, max_tokens: 3000, thinking: { type: "disabled" }, system: sistema, messages: [{ role: "user", content: `<conversaciones>\n${t.texto}</conversaciones>` }] }),
+      body: JSON.stringify({ model: MODELO_IA, max_tokens: 4000, thinking: { type: "disabled" }, system: sistema, messages: [{ role: "user", content: `${respondidas}<conversaciones>\n${t.texto}</conversaciones>` }] }),
       signal: AbortSignal.timeout(50000),
     });
     const j: any = res.ok ? await res.json().catch(() => null) : null;
     const salida = j?.content?.find?.((b: any) => b?.type === "text")?.text;
     const base = { revisadas: t.contactos.length, total: t.total };
-    if (accion === "analizar") { const a = leerAnalisis(salida, t.contactos); return a ? NextResponse.json({ ...base, ...a }) : error("No se pudo analizar ahora. Intenta de nuevo.", 502); }
+    if (accion === "analizar") {
+      const a = leerAnalisis(salida, t.contactos);
+      if (!a) return error("No se pudo analizar ahora. Intenta de nuevo.", 502);
+      // Lo que una persona ya respondió o cerró no se vuelve a mostrar (queda como material para «Aprender»).
+      const listas = resueltas(filas), queda = (x: { contacto: string | null }) => !x.contacto || !listas.has(x.contacto);
+      const ocultas = new Set([...a.fallas, ...a.pendientes].filter((x) => !queda(x)).map((x) => x.contacto)).size;
+      return NextResponse.json({ ...base, ...a, fallas: a.fallas.filter(queda), pendientes: a.pendientes.filter(queda), ocultas });
+    }
     const p = leerPreguntas(salida);
-    return p ? NextResponse.json({ ...base, preguntas: p }) : error("No se pudieron armar las preguntas. Intenta de nuevo.", 502);
+    return p ? NextResponse.json({ ...base, preguntas: p, frases: leerFrases(salida, guardadas) }) : error("No se pudieron armar las preguntas. Intenta de nuevo.", 502);
   } catch { return error("La IA tardó demasiado o falló. Intenta de nuevo.", 502); }
 }

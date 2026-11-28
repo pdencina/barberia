@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Sparkles, GraduationCap, MessageSquare } from "lucide-react";
 import { Panel } from "@/components/ui/premium";
 
-interface Analisis { resumen: string; bien: string[]; fallas: { contacto: string | null; problema: string; solucion: string }[]; pendientes: { contacto: string | null; falta: string }[]; revisadas: number; total: number }
+interface Analisis { resumen: string; bien: string[]; fallas: { contacto: string | null; problema: string; solucion: string }[]; pendientes: { contacto: string | null; falta: string }[]; revisadas: number; total: number; ocultas?: number }
 interface Pregunta { tema: string; ejemplo: string; pregunta: string; propuesta: string; claves: string[] }
 interface Fila extends Pregunta { respuesta: string; frases: string; estado: "" | "guardando" | "guardada" | "omitida"; error: string }
 
@@ -31,7 +31,7 @@ export function AprenderPanel({ nombre, onVer }: { nombre: (contacto: string) =>
     try {
       const j = await llamar({ accion });
       if (accion === "analizar") { setAnalisis(j); setFilas(null); }
-      else { setFilas((j.preguntas as Pregunta[]).map((p) => ({ ...p, respuesta: p.propuesta, frases: p.claves.join(", "), estado: "", error: "" }))); setAnalisis(null); }
+      else { setFrases((j.frases ?? []).map((f: { id: string; titulo: string; claves: string[] }) => ({ ...f, estado: "" as const }))); setFilas((j.preguntas as Pregunta[]).map((p) => ({ ...p, respuesta: p.propuesta, frases: p.claves.join(", "), estado: "", error: "" }))); setAnalisis(null); }
     } catch (e) { setError(e instanceof Error ? e.message : "No se pudo completar"); }
     setOcupado("");
   }
@@ -71,6 +71,24 @@ export function AprenderPanel({ nombre, onVer }: { nombre: (contacto: string) =>
     try { await llamar({ accion: "guardar", tema: a.tema, respuesta: a.respuesta, claves: a.frases.split(",") }); editar(i, { ia: undefined, aprender: null, aprendida: true }); }
     catch (e) { editar(i, { ia: undefined, error: e instanceof Error ? e.message : "No se pudo guardar" }); }
   }
+  const [frases, setFrases] = useState<{ id: string; titulo: string; claves: string[]; estado: "" | "guardando" | "guardada" }[]>([]);
+  async function sumar(i: number) {
+    const f = frases[i]; if (!f || f.estado) return;
+    const poner = (estado: "" | "guardando" | "guardada") => setFrases((l) => l.map((x, j) => (j === i ? { ...x, estado } : x)));
+    poner("guardando");
+    try { await llamar({ accion: "sumar_frases", id: f.id, claves: f.claves }); poner("guardada"); }
+    catch (e) { poner(""); setError(e instanceof Error ? e.message : "No se pudo guardar"); }
+  }
+  // «Ya lo resolví»: cierra el caso (no le escribe al cliente) y no vuelve a salir en el análisis.
+  async function resuelto(contacto: string) {
+    const r = await fetch("/api/agente/chats/cerrar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contacto }) });
+    if (!r.ok) { setError("No se pudo marcar como resuelto"); return; }
+    setError("");
+    setAnalisis((a) => a && { ...a, fallas: a.fallas.filter((x) => x.contacto !== contacto), pendientes: a.pendientes.filter((x) => x.contacto !== contacto) });
+    setBorradores((l) => l && l.filter((x) => x.contacto !== contacto));
+  }
+  async function guardarTodas() { for (let i = 0; i < (filas?.length ?? 0); i++) if (!filas![i].estado && filas![i].respuesta.trim()) await guardar(i); }
+  const listo = (contacto: string | null) => contacto && <button onClick={() => resuelto(contacto)} className="ml-2 rounded-lg border border-gray-200 px-2 py-0.5 text-xs font-semibold text-brand-dark hover:border-brand-blue/50">Ya lo resolví</button>;
   const cambiar = (i: number, c: Partial<Fila>) => setFilas((f) => f && f.map((x, j) => (j === i ? { ...x, ...c } : x)));
   async function guardar(i: number) {
     const f = filas?.[i]; if (!f) return;
@@ -91,9 +109,9 @@ export function AprenderPanel({ nombre, onVer }: { nombre: (contacto: string) =>
       {analisis && (
         <div className="mt-3 space-y-3 text-sm text-brand-dark">
           <p>{analisis.resumen}</p>
-          <p className="text-xs text-brand-gray">Revisadas {analisis.revisadas} de {analisis.total} conversaciones de hoy.</p>
-          {analisis.fallas.length > 0 && <div><p className="font-semibold text-red-700">Para corregir</p><ul className="list-disc space-y-1 pl-5">{analisis.fallas.map((f, i) => <li key={i}>{f.problema}{f.solucion && <span className="text-brand-gray"> → {f.solucion}</span>}{ver(f.contacto)}</li>)}</ul></div>}
-          {analisis.pendientes.length > 0 && <div><p className="font-semibold text-amber-700">Siguen esperando</p><ul className="list-disc space-y-1 pl-5">{analisis.pendientes.map((f, i) => <li key={i}>{f.falta}{ver(f.contacto)}</li>)}</ul></div>}
+          <p className="text-xs text-brand-gray">Revisadas {analisis.revisadas} de {analisis.total} conversaciones de hoy.{analisis.ocultas ? ` No muestro ${analisis.ocultas} que ya respondiste o cerraste.` : ""}</p>
+          {analisis.fallas.length > 0 && <div><p className="font-semibold text-red-700">Para corregir</p><ul className="list-disc space-y-1 pl-5">{analisis.fallas.map((f, i) => <li key={i}>{f.problema}{f.solucion && <span className="text-brand-gray"> → {f.solucion}</span>}{ver(f.contacto)}{listo(f.contacto)}</li>)}</ul></div>}
+          {analisis.pendientes.length > 0 && <div><p className="font-semibold text-amber-700">Siguen esperando</p><ul className="list-disc space-y-1 pl-5">{analisis.pendientes.map((f, i) => <li key={i}>{f.falta}{ver(f.contacto)}{listo(f.contacto)}</li>)}</ul></div>}
           {analisis.pendientes.some((p) => p.contacto) && !borradores && <button onClick={solucionar} disabled={!!ocupado} className="inline-flex items-center gap-1.5 rounded-xl bg-brand-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"><MessageSquare className="h-4 w-4" />{ocupado === "solucionar" ? "Preparando los mensajes…" : "Solucionar (escribirle a las personas)"}</button>}
           {borradores && (
             <div className="space-y-3">
@@ -140,7 +158,7 @@ export function AprenderPanel({ nombre, onVer }: { nombre: (contacto: string) =>
 
       {filas && (
         <div className="mt-3 space-y-3">
-          {filas.length === 0 && <p className="text-sm text-brand-gray">No encontré dudas nuevas en los últimos 3 días.</p>}
+          {filas.length === 0 && <p className="text-sm text-brand-gray">No encontré nada nuevo que aprender en los últimos 14 días.</p>}
           {filas.map((f, i) => f.estado === "omitida" ? null : (
             <div key={i} className="rounded-xl border border-gray-200 p-3 text-sm">
               <p className="font-semibold text-brand-dark">{f.pregunta}</p>
@@ -160,6 +178,14 @@ export function AprenderPanel({ nombre, onVer }: { nombre: (contacto: string) =>
                   </div>
                 </>
               )}
+            </div>
+          ))}
+          {filas.filter((f) => !f.estado && f.respuesta.trim()).length > 1 && <button onClick={guardarTodas} className="rounded-xl bg-brand-blue px-3 py-2 text-sm font-semibold text-white">Guardar todas las que tienen respuesta</button>}
+          {frases.length > 0 && <p className="pt-1 text-sm font-semibold text-brand-dark">Otras formas en que la gente pregunta lo que ya sabe</p>}
+          {frases.map((f, i) => (
+            <div key={f.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 p-3 text-sm">
+              <span className="min-w-0 flex-1"><b>{f.titulo}</b>: {f.claves.map((c) => `«${c}»`).join(", ")}</span>
+              {f.estado === "guardada" ? <span role="status" className="text-emerald-700">Agregadas ✅</span> : <button onClick={() => sumar(i)} disabled={!!f.estado} className={boton}>Agregar frases</button>}
             </div>
           ))}
           <p className="text-xs text-brand-gray">Para borrar una respuesta guardada, escríbele al bot desde tu número: «saber» y luego «olvidar 1».</p>
