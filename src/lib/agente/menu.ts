@@ -161,10 +161,15 @@ export function textoNoTexto(tipo: string, datos: DatosFaq | null): string | nul
 }
 
 // ---- Cierres de conversación y "sí" sueltos: se responden sin IA.
+// "Super", "genial", "excelente": quedó conforme; no es una pregunta (no va a la IA).
+const ELOGIO = /^(?:super|genial|excelente|buenisimo|buenisima|la raja|joya|de lujo|muy bien)(?: (?:po|gracias|muchas gracias|bro|amigo|hermano))*$/;
+export const TEXTO_ELOGIO = "¡Genial! 🙌 Si necesitas algo más, escribe *menú*.";
+export const textoDeCierre = (texto: string) => (ELOGIO.test(norm(texto)) ? TEXTO_ELOGIO : TEXTO_CIERRE);
 /** "gracias", "chao", "ok", "ya filo", "nos vemos": el cliente cierra la conversación. */
 export function esCierreConversacion(texto: string): boolean {
   const n = norm(texto);
   if (!n || n.split(" ").length > 6) return false;
+  if (ELOGIO.test(n)) return true;
   return /^(ah |ya |ok |okey |bueno |bacan |genial |perfecto |super |filo )*(muchas )?(gracias|grax|gracia|chao|chau|adios|nos vemos|hasta luego|ya filo|filo|bacan|listo|ok|okey|ya po|nopo|nada)( po| nomas| no mas| igual| bro| hermano| amigo| gracias| por todo)*( chao| nos vemos| adios)?$/.test(n) && !/^(ya po|ok|okey|listo|bacan)$/.test(n);
 }
 export const TEXTO_CIERRE = "¡De nada! Si necesitas algo más, escribe *menú*. ¡Que estés muy bien!";
