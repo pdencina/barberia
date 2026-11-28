@@ -200,15 +200,30 @@ export async function consultarCobroDetalle(term: Terminal, externalId: string):
   }
 }
 
-// Cancela el cobro en la máquina. Mercado Pago sí permite cancelar la orden; TUU no ofrece cancelación remota (la máquina puede seguir esperando).
+// Cancela el cobro en la máquina. `remoto` = el proveedor CONFIRMÓ que quedó cancelado. Mercado Pago rechaza cancelar una orden que
+// la máquina ya está cobrando: en ese caso la tarjeta todavía puede pasar y el cobro NO se puede dar por cancelado.
+// TUU no ofrece cancelación remota.
 export async function cancelarCobro(term: Terminal, externalId: string): Promise<{ remoto: boolean }> {
   if (term.proveedor === "tuu") return { remoto: false };
   try {
-    await fetch(`https://api.mercadopago.com/v1/orders/${externalId}/cancel`, { method: "POST", headers: { Authorization: `Bearer ${term.token}`, "Content-Type": "application/json" } });
-    return { remoto: true };
+    const res = await fetch(`https://api.mercadopago.com/v1/orders/${externalId}/cancel`, { method: "POST", headers: { Authorization: `Bearer ${term.token}`, "Content-Type": "application/json", "X-Idempotency-Key": `cancel-${externalId}` } });
+    return { remoto: res.ok };
   } catch {
     return { remoto: false };
   }
+}
+
+/** Intenta cerrar un cobro enviado a la máquina. «cancelado» y «rechazado» son seguros; «pagado» hay que registrarlo; «activo» sigue en la máquina. */
+export async function cerrarCobro(term: Terminal, externalId: string): Promise<{ resultado: "cancelado" | "pagado" | "rechazado" | "activo"; det?: Awaited<ReturnType<typeof consultarCobroDetalle>> }> {
+  const antes = await consultarCobroDetalle(term, externalId);
+  if (antes.estado === "approved") return { resultado: "pagado", det: antes };
+  if (antes.estado === "rejected") return { resultado: "rechazado" };
+  if (antes.estado === "cancelled") return { resultado: "cancelado" };
+  if ((await cancelarCobro(term, externalId)).remoto) return { resultado: "cancelado" };
+  const despues = await consultarCobroDetalle(term, externalId);
+  if (despues.estado === "approved") return { resultado: "pagado", det: despues };
+  if (despues.estado === "rejected") return { resultado: "rechazado" };
+  return { resultado: despues.estado === "cancelled" ? "cancelado" : "activo" };
 }
 
 // ¿Algún profesional del negocio tiene máquina personal lista? (para avisar en Configuración si hay algo conectado)

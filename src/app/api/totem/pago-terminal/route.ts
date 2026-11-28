@@ -4,7 +4,7 @@ import { createAdminSupabase } from "@/lib/supabase/server";
 import { negocioDelTotem, normalizarCodigo, soloDiaDelTotem, primerNombre, demasiadosIntentos, ipDe, moduloDe } from "@/lib/totem";
 import { citasParaCobro, citasDeOtrasPersonas } from "@/lib/totem-citas";
 import { armarItemsProductos } from "@/lib/totem-producto";
-import { resolverTerminal, iniciarCobro, cancelarCobro } from "@/lib/totem-terminal";
+import { resolverTerminal, iniciarCobro, cerrarCobro } from "@/lib/totem-terminal";
 import { notify } from "@/lib/notify";
 
 // POST {codigo, appointmentId, code, tarjeta?: "debito"|"credito"}: manda el cobro del saldo de la cita a la MÁQUINA de tarjetas
@@ -56,7 +56,12 @@ export async function POST(req: NextRequest) {
     // Un cobro pendiente del MISMO módulo es de alguien que ya se fue o reintenta: se cancela. Solo bloquea el de OTRO módulo con la misma máquina física.
     const mismoModulo = modulo > 0 && Number((p as any).module) === modulo;
     if (!mismoModulo && (p as any).appointment_id !== (a as any).id) return NextResponse.json({ error: "La máquina está atendiendo a otra persona. Intenta en un momento." }, { status: 409 });
-    if ((p as any).external_id) await cancelarCobro(term, (p as any).external_id);
+    if ((p as any).external_id && term.proveedor === "mercadopago") {
+      // No se manda un cobro nuevo encima de uno que la máquina todavía puede estar cobrando.
+      const c = await cerrarCobro(term, (p as any).external_id);
+      if (c.resultado === "pagado") return NextResponse.json({ error: "La máquina ya cobró el intento anterior. No vuelvas a pagar: avisa a quien te atiende." }, { status: 409 });
+      if (c.resultado === "activo") return NextResponse.json({ error: "La máquina todavía tiene un cobro activo. Complétalo o cancélalo en la máquina (botón rojo)." }, { status: 409 });
+    }
     await supabase.from("kiosk_payments").update({ status: "cancelled" }).eq("id", (p as any).id);
   }
 
