@@ -96,3 +96,41 @@ export function leerPreguntas(salida: unknown): PreguntaAprender[] | null {
   return lista(j.preguntas).map((x) => ({ tema: frase(x?.tema, 60), ejemplo: frase(x?.ejemplo, 200), pregunta: frase(x?.pregunta), propuesta: frase(x?.propuesta, 600), claves: clavesValidas(x?.claves) }))
     .filter((x) => x.tema && x.pregunta).slice(0, MAX_PREGUNTAS);
 }
+
+export const MAX_SOLUCIONAR = 10;
+export interface Pendiente { contacto: string; falta: string }
+
+/** Los pendientes que llegan del navegador: validados, uno por persona (se juntan sus temas). */
+export function pendientesValidos(x: unknown): Pendiente[] {
+  const por = new Map<string, string>();
+  for (const p of lista(x)) {
+    const contacto = typeof p?.contacto === "string" ? p.contacto : "", falta = frase(p?.falta);
+    if (!/^[a-f0-9]{16,128}$/.test(contacto) || !falta) continue;
+    const previo = por.get(contacto);
+    if (previo !== undefined) por.set(contacto, `${previo} / ${falta}`.slice(0, 500)); else if (por.size < MAX_SOLUCIONAR) por.set(contacto, falta);
+  }
+  return Array.from(por, ([contacto, falta]) => ({ contacto, falta }));
+}
+
+export const sistemaSolucionar = (contexto: string) => `Redactas los mensajes de WhatsApp que el DUEÑO revisará y enviará para resolver lo pendiente con cada cliente.
+${REGLAS}
+Para cada conversación escribe UN mensaje corto, cálido y claro (máximo 3 frases), en primera persona del negocio.
+"AGENDA AHORA" es el estado real y manda sobre el chat. NUNCA inventes horas, precios, políticas ni digas que algo quedó agendado o cancelado si la AGENDA no lo muestra. Si falta un dato que solo sabe el negocio, pregúntale al cliente o deja claro que lo están revisando.
+Si según la AGENDA ya está todo resuelto y no hace falta escribir, deja "mensaje" vacío.
+"nota": una frase para el dueño con lo que debe revisar o hacer antes de enviar.
+Responde SOLO un JSON: {"mensajes":[{"conversacion":1,"mensaje":"...","nota":"..."}]}
+
+CONTEXTO DEL NEGOCIO:
+${contexto.slice(0, 5000)}`;
+
+export interface Borrador { contacto: string; falta: string; mensaje: string; nota: string }
+/** `contactos[n-1]` es la conversación n. Devuelve un borrador por pendiente, aunque la IA se salte alguno. */
+export function leerSoluciones(salida: unknown, contactos: string[], pendientes: Pendiente[]): Borrador[] | null {
+  const j = json(salida);
+  if (!j || !Array.isArray(j.mensajes)) return null;
+  return pendientes.filter((p) => contactos.includes(p.contacto)).map((p) => {
+    const x = j.mensajes.find((m: any) => contactos[Number(m?.conversacion) - 1] === p.contacto);
+    const mensaje = typeof x?.mensaje === "string" ? x.mensaje.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim().slice(0, 1000) : "";
+    return { ...p, mensaje, nota: frase(x?.nota) };
+  });
+}

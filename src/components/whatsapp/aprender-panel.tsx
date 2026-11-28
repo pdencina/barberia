@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Sparkles, GraduationCap } from "lucide-react";
+import { Sparkles, GraduationCap, MessageSquare } from "lucide-react";
 import { Panel } from "@/components/ui/premium";
 
 interface Analisis { resumen: string; bien: string[]; fallas: { contacto: string | null; problema: string; solucion: string }[]; pendientes: { contacto: string | null; falta: string }[]; revisadas: number; total: number }
 interface Pregunta { tema: string; ejemplo: string; pregunta: string; propuesta: string; claves: string[] }
 interface Fila extends Pregunta { respuesta: string; frases: string; estado: "" | "guardando" | "guardada" | "omitida"; error: string }
+
+interface Borrador { contacto: string; falta: string; mensaje: string; nota: string; abierta: boolean; telefono: string | null; estado: "" | "enviando" | "enviado" | "omitido"; error: string }
 
 const llamar = async (cuerpo: unknown) => {
   const r = await fetch("/api/agente/chats/aprender", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
@@ -17,19 +19,38 @@ const llamar = async (cuerpo: unknown) => {
 const boton = "inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-sm font-semibold text-brand-dark hover:border-brand-blue/50 disabled:opacity-50";
 
 export function AprenderPanel({ nombre, onVer }: { nombre: (contacto: string) => string | null; onVer: (contacto: string) => void }) {
-  const [ocupado, setOcupado] = useState<"" | "analizar" | "preguntas">("");
+  const [ocupado, setOcupado] = useState<"" | "analizar" | "preguntas" | "solucionar">("");
+  const [borradores, setBorradores] = useState<Borrador[] | null>(null);
   const [error, setError] = useState("");
   const [analisis, setAnalisis] = useState<Analisis | null>(null);
   const [filas, setFilas] = useState<Fila[] | null>(null);
 
   async function pedir(accion: "analizar" | "preguntas") {
-    setOcupado(accion); setError("");
+    setOcupado(accion); setError(""); setBorradores(null);
     try {
       const j = await llamar({ accion });
       if (accion === "analizar") { setAnalisis(j); setFilas(null); }
       else { setFilas((j.preguntas as Pregunta[]).map((p) => ({ ...p, respuesta: p.propuesta, frases: p.claves.join(", "), estado: "", error: "" }))); setAnalisis(null); }
     } catch (e) { setError(e instanceof Error ? e.message : "No se pudo completar"); }
     setOcupado("");
+  }
+  async function solucionar() {
+    if (!analisis) return;
+    setOcupado("solucionar"); setError("");
+    try {
+      const j = await llamar({ accion: "solucionar", pendientes: analisis.pendientes.filter((p) => p.contacto) });
+      setBorradores((j.borradores as Borrador[]).map((b) => ({ ...b, estado: "", error: "" })));
+    } catch (e) { setError(e instanceof Error ? e.message : "No se pudo completar"); }
+    setOcupado("");
+  }
+  const editar = (i: number, c: Partial<Borrador>) => setBorradores((l) => l && l.map((x, j) => (j === i ? { ...x, ...c } : x)));
+  // Cada mensaje lo envía el dueño, uno por uno.
+  async function enviar(i: number) {
+    const b = borradores?.[i]; if (!b || b.estado || !b.mensaje.trim()) return;
+    editar(i, { estado: "enviando", error: "" });
+    const r = await fetch("/api/agente/chats/enviar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contacto: b.contacto, texto: b.mensaje }) });
+    const j = await r.json().catch(() => ({}));
+    editar(i, r.ok ? { estado: "enviado" } : { estado: "", error: j.error ?? "No se pudo enviar" });
   }
   const cambiar = (i: number, c: Partial<Fila>) => setFilas((f) => f && f.map((x, j) => (j === i ? { ...x, ...c } : x)));
   async function guardar(i: number) {
@@ -41,7 +62,7 @@ export function AprenderPanel({ nombre, onVer }: { nombre: (contacto: string) =>
   const ver = (contacto: string | null) => contacto && <button onClick={() => onVer(contacto)} className="ml-1 text-xs font-semibold text-brand-blue underline">{nombre(contacto) ?? "Ver chat"}</button>;
 
   return (
-    <Panel title="Mejorar el agente" subtitle="La IA revisa las conversaciones. No le escribe a ningún cliente.">
+    <Panel title="Mejorar el agente" subtitle="La IA revisa las conversaciones. A los clientes solo les llega lo que tú envíes.">
       <div className="flex flex-wrap gap-2">
         <button onClick={() => pedir("analizar")} disabled={!!ocupado} className={boton}><Sparkles className="h-4 w-4" />{ocupado === "analizar" ? "Analizando… (puede tardar un minuto)" : "Analizar todas las respuestas de hoy"}</button>
         <button onClick={() => pedir("preguntas")} disabled={!!ocupado} className={boton}><GraduationCap className="h-4 w-4" />{ocupado === "preguntas" ? "Preparando preguntas…" : "Aprender de las respuestas"}</button>
@@ -54,8 +75,32 @@ export function AprenderPanel({ nombre, onVer }: { nombre: (contacto: string) =>
           <p className="text-xs text-brand-gray">Revisadas {analisis.revisadas} de {analisis.total} conversaciones de hoy.</p>
           {analisis.fallas.length > 0 && <div><p className="font-semibold text-red-700">Para corregir</p><ul className="list-disc space-y-1 pl-5">{analisis.fallas.map((f, i) => <li key={i}>{f.problema}{f.solucion && <span className="text-brand-gray"> → {f.solucion}</span>}{ver(f.contacto)}</li>)}</ul></div>}
           {analisis.pendientes.length > 0 && <div><p className="font-semibold text-amber-700">Siguen esperando</p><ul className="list-disc space-y-1 pl-5">{analisis.pendientes.map((f, i) => <li key={i}>{f.falta}{ver(f.contacto)}</li>)}</ul></div>}
+          {analisis.pendientes.some((p) => p.contacto) && !borradores && <button onClick={solucionar} disabled={!!ocupado} className="inline-flex items-center gap-1.5 rounded-xl bg-brand-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"><MessageSquare className="h-4 w-4" />{ocupado === "solucionar" ? "Preparando los mensajes…" : "Solucionar (escribirle a las personas)"}</button>}
+          {borradores && (
+            <div className="space-y-3">
+              <p className="font-semibold">Mensajes listos para revisar. Nada se envía hasta que toques «Enviar».</p>
+              {borradores.map((b, i) => b.estado === "omitido" ? null : (
+                <div key={b.contacto} className="rounded-xl border border-gray-200 p-3">
+                  <p className="font-semibold">{nombre(b.contacto) ?? (b.telefono ? `+${b.telefono}` : "Cliente")}{ver(b.contacto)}</p>
+                  <p className="text-xs text-brand-gray">Pendiente: {b.falta}</p>
+                  {b.nota && <p className="mt-1 text-xs text-amber-700">Revisa antes: {b.nota}</p>}
+                  {b.estado === "enviado" ? <p role="status" className="mt-2 text-emerald-700">Enviado ✅</p> : (
+                    <>
+                      <textarea aria-label="Mensaje para el cliente" value={b.mensaje} onChange={(e) => editar(i, { mensaje: e.target.value })} maxLength={1000} rows={3} placeholder="Parece resuelto: no se propone mensaje. Si quieres, escríbelo tú." className="mt-2 w-full rounded-xl border border-gray-200 px-3 py-2 text-sm" />
+                      {!b.abierta && <p className="mt-1 text-xs text-red-600">Pasaron más de 24 horas: WhatsApp no deja enviarlo desde aquí.{b.telefono && <> <a href={`https://wa.me/${b.telefono}?text=${encodeURIComponent(b.mensaje)}`} target="_blank" rel="noreferrer" className="font-semibold underline">Abrir en tu WhatsApp</a></>}</p>}
+                      {b.error && <p role="alert" className="mt-1 text-xs text-red-600">{b.error}</p>}
+                      <div className="mt-2 flex gap-2">
+                        <button onClick={() => enviar(i)} disabled={!b.abierta || b.estado === "enviando" || !b.mensaje.trim()} className="rounded-xl bg-brand-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{b.estado === "enviando" ? "Enviando…" : "Enviar"}</button>
+                        <button onClick={() => editar(i, { estado: "omitido" })} className={boton}>Omitir</button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
           {analisis.bien.length > 0 && <div><p className="font-semibold text-emerald-700">Funcionó bien</p><ul className="list-disc pl-5">{analisis.bien.map((b, i) => <li key={i}>{b}</li>)}</ul></div>}
-          <button onClick={() => setAnalisis(null)} className="text-xs text-brand-gray underline">Cerrar análisis</button>
+          <button onClick={() => { setAnalisis(null); setBorradores(null); }} className="text-xs text-brand-gray underline">Cerrar análisis</button>
         </div>
       )}
 
