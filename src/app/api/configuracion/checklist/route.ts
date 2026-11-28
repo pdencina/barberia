@@ -11,6 +11,8 @@ export async function GET() {
   if (!guard.ok) return guard.response;
   const { tenantId } = await resolveTenantForRequest(null);
   if (!tenantId || tenantId === "ALL") return NextResponse.json({ error: "Elige un negocio." }, { status: 400 });
-  const pasos = construirChecklist(await cargarInstantanea(createAdminSupabase(), tenantId));
-  return NextResponse.json({ pasos });
+  const sb = createAdminSupabase();
+  const pasos = construirChecklist(await cargarInstantanea(sb, tenantId));
+  const { data: t } = await sb.from("tenants").select("created_at").eq("id", tenantId).maybeSingle();
+  return NextResponse.json({ pasos, creado: (t as any)?.created_at || null });
 }
