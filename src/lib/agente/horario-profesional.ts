@@ -79,3 +79,19 @@ export function responderHorarioProfesional(texto: string, datos: DatosFaq | nul
   }
   return `El horario de ${nombre}:\n${semana}${colaTxt}`;
 }
+
+// Después de hablar de las horas de alguien: "¿de la mañana?", "¿no está mal el horario?", "es muy temprano".
+const DUDA = /^(?:(?:es|son|esas?|horas?) )?(?:de la manana|am|a m|de la tarde|pm)$|\b(?:esta mal|estan mal|esta bien|es correcto|seguro|equivocad\w*)\b.*\b(?:horario|horas?)\b|\b(?:horario|horas?)\b.*\b(?:esta mal|estan mal|equivocad\w*|raro)\b|\b(?:muy|demasiado) (?:temprano|tarde)\b/;
+export const dudaDeHorario = (texto: string) => texto.length <= 120 && DUDA.test(sin(texto).replace(/[¿?¡!.,]/g, " ").replace(/\s+/g, " ").trim());
+
+/** `ultimo` = lo último que dijo el agente. Solo si nombraba a UN profesional se confirma su horario real; si no, null. */
+export function confirmarHorario(ultimo: string, datos: DatosFaq | null, info: HorariosProfesionales): string | null {
+  const p = (datos?.profesionales ?? []).filter((x) => x.id && ultimo.includes(`*${x.nombre}*`));
+  if (p.length !== 1) return null;
+  const tr = (info.semana[p[0].id as string] ?? []).filter((x) => x.trabaja);
+  if (!tr.length) return null;
+  const ap = (h: string) => `${hh(h)} (${mins(h) < 12 * 60 ? "AM" : "PM"})`;
+  const semana = resumenSemana(tr.map((x) => ({ ...x, desde: hh(x.desde), hasta: hh(x.hasta) }))).replace(/\b\d{2}:\d{2}\b/g, (h) => ap(h));
+  const manana = tr.every((x) => mins(x.hasta) <= 13 * 60);
+  return `El horario está correcto 🙂 Así atiende *${p[0].nombre}*:\n• ${semana}${manana ? "\n\nSolo atiende en la mañana. Si prefieres más tarde, dime el día y te busco con otro profesional." : ""}`;
+}

@@ -56,6 +56,10 @@ const handlers = () => crearManejadoresWebhook({
         const hhmm = String(cita.start_time).slice(11, 16);
         return { texto: `Claro, te ayudo a cambiar tu hora 🙌\nHoy la tienes ${prof?.data?.name ? `con *${prof.data.name}* ` : ""}${textoDeFecha(String(cita.date).slice(0, 10), ahoraChile(Date.now()).fecha)} a las *${hhmm}*.\n\nDime qué día y hora prefieres (por ejemplo: «mañana a las 5» o «el viernes en la tarde») y con quién, y te busco horas disponibles. Apenas quede la nueva, cancelo la anterior.` };
       },
+      ultimoMensajeAgente: async (tenantId, contactHash) => {
+        const r = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").gte("created_at", new Date(Date.now() - 30 * 60000).toISOString()).order("created_at", { ascending: false }).limit(1);
+        return r.error || !r.data?.length ? null : String(r.data[0].texto);
+      },
       comprender: async (negocio, contactHash, texto) => {
         const llave = process.env.ANTHROPIC_API_KEY, tenantId = negocio.tenantId;
         if (!llave) return null;

@@ -38,13 +38,16 @@ export async function POST(req: NextRequest) {
   if (!/^[a-f0-9]{16,128}$/.test(contacto)) return NextResponse.json({ error: "Conversación no válida" }, { status: 400 });
   const llave = process.env.ANTHROPIC_API_KEY;
   if (!llave) return NextResponse.json({ error: "La revisión con IA no está configurada" }, { status: 409 });
-  const r = await createAdminSupabase().from("agent_chats").select("direccion,texto,created_at").eq("tenant_id", c.tenantId).eq("contact_hash", contacto).order("created_at", { ascending: false }).limit(60);
-  if (r.error || !r.data?.length) return NextResponse.json({ error: "No hay mensajes para revisar" }, { status: 404 });
+  const r = await createAdminSupabase().from("agent_chats").select("direccion,texto,created_at").eq("tenant_id", c.tenantId).eq("contact_hash", contacto).gte("created_at", new Date(Date.now() - 24 * 3600000).toISOString()).order("created_at", { ascending: false }).limit(60);
+  if (r.error || !r.data?.length) return NextResponse.json({ error: "No hay mensajes de las últimas 24 horas para revisar" }, { status: 404 });
   const hilo = r.data.reverse().map((m: any) => `${m.direccion === "entrante" ? "CLIENTE" : String(m.texto).startsWith(MARCA_MANUAL) ? "DUEÑO" : "AGENTE"}: ${String(m.texto).replace(MARCA_MANUAL, "").slice(0, 500)}`).join("\n");
+  // Las reglas vigentes del negocio mandan sobre lo que se haya dicho antes en el chat.
+  const ctx = await createAdminSupabase().from("agent_ai_context").select("contexto").eq("tenant_id", c.tenantId).maybeSingle();
+  const reglas = typeof ctx.data?.contexto === "string" ? `\n\nREGLAS VIGENTES DEL NEGOCIO (mandan sobre el chat; no repitas plazos o datos distintos). Lo último que pidió el cliente es lo que importa; no revivas temas ya cerrados:\n${ctx.data.contexto.slice(0, 5000)}` : "";
   try {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST", headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: MODELO_IA, max_tokens: 800, thinking: { type: "disabled" }, system: SISTEMA, messages: [{ role: "user", content: `<conversacion>\n${hilo}\n</conversacion>` }] }),
+      body: JSON.stringify({ model: MODELO_IA, max_tokens: 800, thinking: { type: "disabled" }, system: SISTEMA + reglas, messages: [{ role: "user", content: `<conversacion>\n${hilo}\n</conversacion>` }] }),
       signal: AbortSignal.timeout(20000),
     });
     const j: any = res.ok ? await res.json().catch(() => null) : null;

@@ -24,7 +24,10 @@ const CORREO = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
 const PIDE_OTRO = "Si la reservaste con otro número o es para otra persona, envíame el *correo* con el que se reservó o el *código de reserva* (5 letras o números, sale en el correo de confirmación).";
 const PIDE = "Claro, te ayudo a revisarlo. Envíame el *correo* con el que reservaste o tu *código de reserva* (5 letras o números, sale en el correo de confirmación).";
 
-export const preguntaPorSuCita = (texto: string) => { const t = normalizar(texto); return PREGUNTAS.some((r) => r.test(t)); };
+// "¿Nicolás tiene hora?" pregunta por horas libres, no por una reserva propia.
+const BUSCA_HORA = /\b(?:tiene|tienen|hay|queda|quedan)\b.{0,25}\b(?:hora|horas|cupo|cupos|disponib\w*)\b/;
+const SUYA = /\b(?:mi|tengo|agende|reserve|agendada|reservada|confirmada|codigo|correo)\b/;
+export const preguntaPorSuCita = (texto: string) => { const t = normalizar(texto); return !(BUSCA_HORA.test(t) && !SUYA.test(t)) && PREGUNTAS.some((r) => r.test(t)); };
 
 /** El correo o código que vino en el mensaje. Un código suelto es el mensaje completo ("UJ6N4") o va después de la palabra "código". */
 export function identificador(texto: string): Identificador | null {

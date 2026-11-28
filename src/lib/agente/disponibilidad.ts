@@ -161,8 +161,11 @@ const LA_ULTIMA = /\b(?:la|lo|el|las)(?: (?:hora|horas|horario|cupo|turno))? m[a
 // "Muéstrame todas sus horas": la lista completa de la persona de la que se está hablando.
 const TODAS = /\b(?:todas?|todos)\b(?: (?:sus|las|los|tus))? (?:horas|horarios|cupos)(?: disponibles)?\b|\b(?:horas|horarios|cupos) completos?\b/;
 
+// Tras una oferta: "¿qué hora más tiene?", "¿otras horas?", "¿qué más hay?" piden el resto de las horas de esa persona.
+const OTRAS_HORAS = /\b(?:otras?|mas) (?:horas?|horarios?|cupos?)\b(?! (?:tarde|temprano))|\b(?:horas?|horarios?|cupos?) mas\b(?! (?:tarde|temprano))|\bque (?:mas|otras?) (?:tiene|tienen|hay)\b/;
+
 function interpretar(t: string, hoy: string, perfiles: Perfil[], seguimiento = false): Consulta | null {
-  if (PREGUNTA_HORARIO.test(t.replace(TODAS, " horas ")) || NO_CONSULTA.test(t)) return null;
+  if (PREGUNTA_HORARIO.test(t.replace(TODAS, " horas ").replace(seguimiento ? OTRAS_HORAS : /$^/, " horas ")) || NO_CONSULTA.test(t)) return null;
   let franja: Franja | null = null;
   // Tras una oferta, "tarde" / "noche" / "y en la tarde" sueltos piden esa franja con la misma persona y fecha (antes caían en las preguntas frecuentes).
   if (seguimiento) {
@@ -178,8 +181,10 @@ function interpretar(t: string, hoy: string, perfiles: Perfil[], seguimiento = f
     if (suelta) { franja = suelta[1] as Franja; texto = texto.replace(suelta[0], " "); }
   }
   const ultima = LA_ULTIMA.test(texto);
-  const todas = TODAS.test(texto) && (seguimiento || profesionalesMencionados(t, perfiles).length > 0);
-  if (todas) texto = texto.replace(TODAS, " horas ");
+  const otras = seguimiento && OTRAS_HORAS.test(texto);
+  const todas = otras || (TODAS.test(texto) && (seguimiento || profesionalesMencionados(t, perfiles).length > 0));
+  if (otras) texto = texto.replace(OTRAS_HORAS, " horas ");
+  else if (todas) texto = texto.replace(TODAS, " horas ");
   if (ultima) texto = texto.replace(LA_ULTIMA, " hora ");
   const f = interpretarFecha(texto, hoy);
   if (f === "invalida") return null;
