@@ -156,7 +156,7 @@ const LISTO = JSON.stringify({ estado: "listo", respuesta: "Sí, puedes pagar el
     assert.deepEqual(ids(avisoDeConsulta({ numero: 3, pregunta: "¿Hay cuotas?" })), ["cq_sugerir_3", "cq_descartar_3"]);
     const a = conBorradores(LISTO);
     const r = (await manejarConsultaAdmin("cq_sugerir_3", undefined, a.ops)) ?? "";
-    assert.deepEqual(ids(r), ["cq_aprobar_3", "cq_soloenviar_3", "cq_cancelar_3"], r);
+    assert.deepEqual(ids(r), ["cq_soloenviar_3", "cq_aprobar_3", "cq_manual_3"], r);
     assert.equal(a.e.enviados.length, 0); assert.equal(a.e.consultas[0].notas, null);
   });
   await caso("Borrador: 'Enviar y guardar' envía una sola vez y guarda", async () => {
@@ -179,18 +179,23 @@ const LISTO = JSON.stringify({ estado: "listo", respuesta: "Sí, puedes pagar el
     await manejarConsultaAdmin("3: dile que sí, el saldo en cuotas", undefined, b.ops);
     assert.ok(((await manejarConsultaAdmin("cq_aprobar_3", undefined, b.ops)) ?? "").includes("24 horas")); assert.equal(b.pend.size, 1);
   });
-  await caso("Texto propio: se envía al tiro y pregunta si guardar (con o sin IA)", async () => {
-    for (const salida of [LISTO, null]) {
-      const a = conBorradores(salida);
-      const r = (await manejarConsultaAdmin("3: enviar: Sí, se puede pagar en cuotas.", undefined, a.ops)) ?? "";
-      assert.deepEqual(ids(r), ["cq_guardar_3", "cq_noguardar_3"], r); assert.equal(a.e.enviados.length, 1);
-      assert.ok(((await manejarConsultaAdmin("cq_guardar_3", undefined, a.ops)) ?? "").includes("La guardé"));
-      assert.equal(a.e.saber[0].respuesta, "Sí, se puede pagar en cuotas."); assert.equal(a.e.enviados.length, 1);
+  await caso("'enviar:' y 'responde:' son lo mismo: muestran el texto y esperan confirmación", async () => {
+    for (const pre of ["enviar:", "Responde:", "respóndele:", "Envíale:"]) {
+      const a = conBorradores(null);
+      const r = (await manejarConsultaAdmin(`3: ${pre} Sí, se puede pagar en cuotas.`, undefined, a.ops)) ?? "";
+      assert.ok(r.includes("«Sí, se puede pagar en cuotas.»"), r);
+      assert.deepEqual(ids(r), ["cq_soloenviar_3", "cq_aprobar_3", "cq_manual_3"], r); assert.equal(a.e.enviados.length, 0);
+      await manejarConsultaAdmin("cq_aprobar_3", undefined, a.ops);
+      assert.deepEqual(a.e.enviados, ["Sí, se puede pagar en cuotas."]); assert.equal(a.e.saber.length, 1);
     }
-    const b = conBorradores(null);
-    await manejarConsultaAdmin("3: enviar: Voy en seguida.", undefined, b.ops);
-    assert.ok(((await manejarConsultaAdmin("3: no guardar", undefined, b.ops)) ?? "").startsWith("Ok, no guardé"));
-    assert.equal(b.e.saber.length, 0);
+  });
+  await caso("Sin IA se muestra lo escrito para confirmar; 'Responder manual' da el chat y no envía", async () => {
+    const a = conBorradores(null);
+    const r = (await manejarConsultaAdmin("3: voy en seguida", undefined, a.ops)) ?? "";
+    assert.ok(r.includes("«voy en seguida»"), r);
+    const m = (await manejarConsultaAdmin("cq_manual_3", undefined, a.ops)) ?? "";
+    assert.ok(m.includes("https://wa.me/56911112222"), m);
+    assert.equal(a.e.enviados.length, 0); assert.equal(a.e.consultas.length, 1); assert.equal(a.pend.size, 0);
   });
   console.log(`OK ${casos} casos de consultas difíciles; sin red, base ni llaves.`);
 })().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });

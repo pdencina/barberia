@@ -50,7 +50,7 @@ const CONFIRMADO = /^(?:confirmado|confirmada|llego|abono ok|abono recibido|reci
 
 // Botones que se ofrecen al dueño. El id vuelve como texto cuando toca uno.
 export interface Boton { id: string; title: string }
-const BOTON = /^cq_(aprobar|soloenviar|cancelar|guardar|noguardar|sugerir|descartar)_(\d{1,9})$/;
+const BOTON = /^cq_(aprobar|soloenviar|manual|cancelar|guardar|noguardar|sugerir|descartar)_(\d{1,9})$/;
 export const esBotonDeConsulta = (id: string) => BOTON.test(id);
 const boton = (accion: string, n: string, title: string): Boton => ({ id: `cq_${accion}_${n}`, title });
 const INICIO_BORRADOR = "📝 Borrador para la consulta #", PREGUNTA_GUARDAR = "¿Guardo esta respuesta para la próxima vez", SIN_GUARDAR = "(es sobre una imagen: no se guarda)";
@@ -61,8 +61,8 @@ export function botonesDeConsulta(texto: string): Boton[] | null {
   if (texto.startsWith(INICIO_BORRADOR)) {
     const n = /^\d+/.exec(texto.slice(INICIO_BORRADOR.length))?.[0];
     if (!n) return null;
-    return texto.includes(SIN_GUARDAR) ? [boton("soloenviar", n, "Enviar"), boton("cancelar", n, "Cancelar")]
-      : [boton("aprobar", n, "Enviar y guardar"), boton("soloenviar", n, "Solo enviar"), boton("cancelar", n, "Cancelar")];
+    const enviar = boton("soloenviar", n, "Enviar"), manual = boton("manual", n, "Responder manual");
+    return texto.includes(SIN_GUARDAR) ? [enviar, manual] : [enviar, boton("aprobar", n, "Enviar y aprender"), manual];
   }
   if (texto.includes(PREGUNTA_GUARDAR)) { const n = /consulta #(\d+)/.exec(texto)?.[1]; return n ? [boton("guardar", n, "Sí, guardar"), boton("noguardar", n, "No guardar")] : null; }
   const n = /^❓ \*Consulta #(\d+)\*/.exec(texto)?.[1];
@@ -126,8 +126,11 @@ export function leerRedaccion(salida: unknown, contexto: string, notas: string):
 
 function textoBorrador(c: Consulta, respuesta: string): string {
   const n = c.numero, imagen = c.tipo === "imagen";
-  return `${INICIO_BORRADOR}${n} (aún NO enviado):\n«${respuesta}»\n\n${imagen ? SIN_GUARDAR + "\n" : ""}Elige qué hago, o escribe *${n}: ${imagen ? "solo enviar" : "aprobar"}*. Para cambiarlo, dime de nuevo *${n}: tu corrección*.`;
+  return `${INICIO_BORRADOR}${n} (aún NO enviado).\nEsto le enviaré:\n\n«${respuesta}»\n\n${imagen ? SIN_GUARDAR + "\n" : ""}Elige un botón, o escribe *${n}: enviar*${imagen ? "" : `, *${n}: aprender*`} o *${n}: manual*. Para cambiar el texto: *${n}: enviar: tu texto*.`;
 }
+
+/** El dueño prefiere escribirle: se le da el chat del cliente. La consulta sigue abierta. */
+const textoManual = (c: Consulta) => `No envié nada. Escríbele directo aquí:\nhttps://wa.me/${c.telefono.replace(/\D/g, "")}\n\nCuando termines: *${c.numero}: listo*. Si prefieres que lo envíe yo: *${c.numero}: enviar: tu texto*.`;
 
 const FUERA_DE_PLAZO = (n: number) => `No pude enviarlo: WhatsApp solo deja responder dentro de las 24 horas desde el último mensaje del cliente. La consulta #${n} sigue abierta.`;
 
@@ -149,11 +152,13 @@ async function guardarComoSaber(b: Borrador, ops: OperacionesConsulta): Promise<
   return ok ? `📚 La guardé para la próxima vez (tema: ${titulo}). Para quitarla: escribe *saber* y luego *olvidar N*.` : "No pude guardarla para la próxima vez.";
 }
 
-const ACCIONES: Record<string, string> = { aprobar: "aprobar", "enviar y guardar": "aprobar", "solo enviar": "soloenviar", cancelar: "cancelar", guardar: "guardar", "si guardar": "guardar", "no guardar": "noguardar" };
+const PREFIJO_TEXTO = /^(?:enviar|env[ií]a(?:le)?|responder|resp[oó]nde(?:le)?|textual)\s*:\s*([\s\S]+)$/i;
+const ACCIONES: Record<string, string> = { enviar: "soloenviar", aprobar: "aprobar", aprender: "aprobar", "enviar y aprender": "aprobar", "enviar y guardar": "aprobar", "solo enviar": "soloenviar", manual: "manual", "responder manual": "manual", "responder manualmente": "manual", cancelar: "cancelar", guardar: "guardar", "si guardar": "guardar", "no guardar": "noguardar" };
 
 /** Decisión del dueño sobre un borrador o una respuesta ya enviada. null = no había nada pendiente con ese número. */
 async function decidir(numero: number, accion: string, ops: OperacionesConsulta): Promise<string | null> {
   const b = await ops.borradores?.tomar(numero);
+  if (accion === "manual") { const c = await ops.buscar({ numero }); return c ? textoManual(c) : null; }
   if (!b) return null;
   if (b.enviada) return accion === "guardar" || accion === "aprobar" ? guardarComoSaber(b, ops) : `Ok, no guardé la respuesta de la consulta #${numero}.`;
   if (accion === "cancelar" || accion === "noguardar") return `Listo, no envié nada. La consulta #${numero} sigue abierta: dime *${numero}: tu instrucción* o *${numero}: descartar*.`;
@@ -217,15 +222,14 @@ export async function manejarConsultaAdmin(texto: string, contextId: string | un
     return `✅ Confirmé el abono a la consulta #${c.numero} y le pedí las fotos de referencia y de su cabello. Las que mande te las reenvío con este mismo número. Cuando termines: *${c.numero}: listo*.`;
   }
 
-  // Respuesta textual: se envía tal cual, sin IA (no se guarda: no hay cómo clasificarla).
-  const textual = /^(?:enviar|textual)\s*:\s*([\s\S]+)$/i.exec(instruccion);
+  // Texto propio («enviar:», «responde:» y parecidos son lo mismo): va tal cual, sin IA. Con borradores, primero se muestra para confirmar.
+  const textual = PREFIJO_TEXTO.exec(instruccion);
   if (textual) {
     const cuerpo = textual[1].trim();
     if (cuerpo.length < 3 || cuerpo.length > 1000) return "El texto debe tener entre 3 y 1000 caracteres.";
+    if (await ops.borradores?.guardar({ numero: c.numero, pregunta: c.pregunta, respuesta: cuerpo, titulo: null, claves: null, enviada: false })) return textoBorrador(c, cuerpo);
     if (!(await ops.enviarAlCliente(c, cuerpo))) return `No pude enviarlo: WhatsApp solo deja responder dentro de las 24 horas desde el último mensaje del cliente. La consulta #${c.numero} sigue abierta.`;
     await ops.cerrar(c.id);
-    if (c.tipo !== "imagen" && cuerpo.length <= 700 && (await ops.borradores?.guardar({ numero: c.numero, pregunta: c.pregunta, respuesta: cuerpo, titulo: null, claves: null, enviada: true })))
-      return `✅ Envié tu texto al cliente (consulta #${c.numero}).\n\n${PREGUNTA_GUARDAR} que pregunten algo así? Toca un botón o escribe *${c.numero}: guardar*.`;
     return `✅ Envié tu texto al cliente (consulta #${c.numero}). No lo guardé para próximas veces.`;
   }
 
@@ -236,6 +240,8 @@ export async function manejarConsultaAdmin(texto: string, contextId: string | un
   let salida: string | null = null;
   try { salida = await ops.redactar({ pregunta: c.pregunta, notas }); } catch { salida = null; }
   const r = leerRedaccion(salida, contexto, notas);
+  // Si la IA no puede redactar (o pregunta), se muestra lo que escribió el dueño para que decida; nada sale sin confirmar.
+  if ((!r || (r.tipo === "aclarar" && !sugerir)) && !sugerir && instruccion.length >= 3 && await ops.borradores?.guardar({ numero: c.numero, pregunta: c.pregunta, respuesta: instruccion, titulo: null, claves: null, enviada: false })) return textoBorrador(c, instruccion);
   if (!r) return MENSAJE_SIN_IA(c.numero);
   if (r.tipo === "aclarar") return `❔ Consulta #${c.numero}: ${r.pregunta}\n\nRespóndeme con *${c.numero}: ...*`;
 
