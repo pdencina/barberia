@@ -14,7 +14,7 @@ import { responderHorarioProfesional, type HorariosProfesionales } from "./horar
 import { responderDisponibilidad, ahoraChile, sumar, textoDeFecha, type DependenciasDisponibilidad } from "./disponibilidad";
 import { manejarAdmin, pideHorario, conAvisos, type OperacionesAdmin } from "./admin";
 import { manejarConsultaAdmin, botonesDeConsulta, esBotonDeConsulta, TEXTO_AL_CLIENTE, TEXTO_IMAGEN_CLIENTE, type OperacionesConsulta } from "./consultas";
-import { respuestaDeAtraso } from "./atraso";
+import { respuestaDeAtraso, atrasoSobreElMargen, AVISO_ATRASO_LARGO } from "./atraso";
 import { responderAviso, tipoDeAviso } from "./aviso-cliente";
 import { esPedidoGeneral, preguntaPreferencia, consultaDePreferencia } from "./pedir-hora";
 import { respuestaManicure, textoManicure, esTextoManicure, esRespuestaManicure, listaDeManicure, TITULO_MANICURE_SEGUIR } from "./manicure";
@@ -329,7 +329,15 @@ export function crearManejadoresWebhook(config: {
                     // "Voy atrasado": la regla de espera del negocio, antes de que se lea como otra cosa.
                     if (respuestaFaq === null && tipo === "desconocido" && !esBoton) {
                       const atraso = respuestaDeAtraso(text,datosNegocio);
-                      if (atraso) { respuestaFaq = atraso; await contar("respuestas_automaticas"); }
+                      if (atraso) {
+                        respuestaFaq = atraso;
+                        if (deps.consultas && atrasoSobreElMargen(text,atraso)) {
+                          let avisado = false;
+                          try { avisado = await deps.consultas.abrir(n,p.remitenteHash,para,`🚨 URGENTE, avisa un atraso mayor al margen: ${text}`.slice(0,300),undefined,true); } catch { /* se responde la regla */ }
+                          if (avisado) respuestaFaq = `${atraso}\n\n${AVISO_ATRASO_LARGO}`;
+                        }
+                        await contar("respuestas_automaticas");
+                      }
                     }
                     if (chat && !reiniciado && respuestaFaq === null) {
                       try {

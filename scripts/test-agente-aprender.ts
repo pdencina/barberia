@@ -18,4 +18,5 @@ assert.equal(leerAnalisis("nada", []), null);
 assert.deepEqual(clavesValidas(["hora", "quiero una hora", "estacionamiento para motos", "Estacionamiento para motos?", "mi correo a@b.cl", "pagar en cuotas"]), ["estacionamiento para motos", "pagar en cuotas"]);
 const p = leerPreguntas(JSON.stringify({ preguntas: [{ tema: "Motos", pregunta: "¿Hay?", claves: ["estacionamiento de motos"] }, { tema: "", pregunta: "x" }] }))!;
 assert.equal(p.length, 1); assert.equal(p[0].propuesta, "");
+assert.ok(armarTranscripcion([m("c", "entrante", "hola", "12:00")], undefined, new Map([["c", "29 16:00 (agendada)"]])).texto.includes("AGENDA AHORA: 29 16:00 (agendada)"));
 console.log("analizar y aprender: OK");
