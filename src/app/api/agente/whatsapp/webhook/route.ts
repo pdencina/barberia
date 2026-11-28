@@ -21,6 +21,7 @@ import { anticipacionCita } from "@/lib/agente/recordatorios-whatsapp";
 import { textoDeFecha } from "@/lib/agente/disponibilidad";
 import { registrarChat, purgarChats } from "@/lib/agente/chats";
 import { MARCA_MANUAL } from "@/lib/agente/chats-acceso";
+import { sistemaComprension, leerDecision } from "@/lib/agente/comprension";
 import { resumenParaDueno } from "@/lib/agente/resumen-datos";
 import { avisoDeAtencion } from "@/lib/agente/aviso-atencion";
 import { avisarDueno, conRespaldo, preguntaParaPlantilla, ventanaAbierta, PLANTILLA_CONSULTA, PLANTILLA_CONSULTA_TEXTO, IDIOMA_PLANTILLA_CONSULTA } from "@/lib/agente/aviso-dueno";
@@ -54,6 +55,29 @@ const handlers = () => crearManejadoresWebhook({
         const prof = cita.barber_id ? await db.from("profiles").select("name").eq("id", cita.barber_id).maybeSingle() : null;
         const hhmm = String(cita.start_time).slice(11, 16);
         return { texto: `Claro, te ayudo a cambiar tu hora 🙌\nHoy la tienes ${prof?.data?.name ? `con *${prof.data.name}* ` : ""}${textoDeFecha(String(cita.date).slice(0, 10), ahoraChile(Date.now()).fecha)} a las *${hhmm}*.\n\nDime qué día y hora prefieres (por ejemplo: «mañana a las 5» o «el viernes en la tarde») y con quién, y te busco horas disponibles. Apenas quede la nueva, cancelo la anterior.` };
+      },
+      comprender: async (negocio, contactHash, texto) => {
+        const llave = process.env.ANTHROPIC_API_KEY, tenantId = negocio.tenantId;
+        if (!llave) return null;
+        const aj = await db.from("agent_whatsapp_settings").select("comprension").eq("tenant_id", tenantId).maybeSingle();
+        if (aj.error || aj.data?.comprension !== true) return null; // apagado o sin la migración 188
+        const [hilo, ctx, previo] = await Promise.all([
+          db.from("agent_chats").select("direccion,texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).gte("created_at", new Date(Date.now() - 2 * 3600000).toISOString()).order("created_at", { ascending: false }).limit(10),
+          db.from("agent_ai_context").select("contexto").eq("tenant_id", tenantId).maybeSingle(),
+          db.from("agent_comprension").select("preguntas,updated_at").eq("tenant_id", tenantId).eq("contact_hash", contactHash).maybeSingle(),
+        ]);
+        const seguidas = previo.data && Date.now() - Date.parse(previo.data.updated_at) < 30 * 60000 ? Number(previo.data.preguntas) : 0;
+        const lineas = ((hilo.data ?? []) as any[]).reverse().map((m) => `${m.direccion === "entrante" ? "CLIENTE" : "ASISTENTE"}: ${String(m.texto).replace(MARCA_MANUAL, "").replace(/[<>]/g, " ").slice(0, 300)}`);
+        const res = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST", headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+          body: JSON.stringify({ model: MODELO_IA, max_tokens: 250, thinking: { type: "disabled" }, system: sistemaComprension(typeof ctx.data?.contexto === "string" ? ctx.data.contexto : ""), messages: [{ role: "user", content: `<conversacion>\n${lineas.join("\n")}\n</conversacion>\n<ultimo_mensaje>${texto.replace(/[<>]/g, " ").slice(0, 500)}</ultimo_mensaje>` }] }),
+          signal: AbortSignal.timeout(6000),
+        });
+        if (!res.ok) return null;
+        const j: any = await res.json().catch(() => null);
+        const d = leerDecision(j?.content?.find?.((b: any) => b?.type === "text")?.text, seguidas);
+        await db.from("agent_comprension").upsert({ tenant_id: tenantId, contact_hash: contactHash, preguntas: d.tipo === "preguntar" ? seguidas + 1 : 0, updated_at: new Date().toISOString() }, { onConflict: "tenant_id,contact_hash" });
+        return d;
       },
       cancelarChat: (negocio, telefono) => {
         const tenantId = negocio.tenantId, cola = telefono.replace(/\D/g, "").slice(-8);

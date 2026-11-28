@@ -25,6 +25,7 @@ export default function WhatsappChatsPage() {
   const [resumen, setResumen] = useState<Resumen | null>(null);
   const [filtro, setFiltro] = useState<Etiqueta | null>(null);
   const [registrando, setRegistrando] = useState(false);
+  const [comprension, setComprension] = useState<boolean | null>(null);
   const [dias, setDias] = useState(14);
   const [error, setError] = useState("");
   const [elegida, setElegida] = useState<Conv | null>(null);
@@ -41,7 +42,7 @@ export default function WhatsappChatsPage() {
   const cargar = useCallback(async () => {
     const r = await fetch("/api/agente/chats", { cache: "no-store" }); const j = await r.json().catch(() => ({}));
     if (!r.ok) { setError(j.error ?? "No se pudo cargar"); return; }
-    setError(""); setConvs(j.conversaciones ?? []); setResumen(j.resumen ?? null); setRegistrando(!!j.registrando); setDias(j.dias ?? 14);
+    setError(""); setConvs(j.conversaciones ?? []); setResumen(j.resumen ?? null); setRegistrando(!!j.registrando); setComprension(j.comprension ?? null); setDias(j.dias ?? 14);
   }, []);
   const cargarHilo = useCallback(async (c: Conv) => {
     const r = await fetch(`/api/agente/chats?contacto=${c.contacto}`, { cache: "no-store" }); const j = await r.json().catch(() => ({}));
@@ -95,6 +96,14 @@ export default function WhatsappChatsPage() {
     setRegistrando(!!j.registrando); cargar();
   }
 
+  async function alternarComprension() {
+    setGuardando(true);
+    const r = await fetch("/api/agente/chats", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ comprension: !comprension }) });
+    const j = await r.json().catch(() => ({})); setGuardando(false);
+    if (!r.ok) { setError(j.error ?? "No se pudo cambiar"); return; }
+    setComprension(!!j.comprension);
+  }
+
   return (
     <div className="space-y-4">
       <PageHeader title="Conversaciones de WhatsApp" subtitle="Lo que escriben los clientes y lo que responde el agente" />
@@ -108,6 +117,16 @@ export default function WhatsappChatsPage() {
         </div>
         {!registrando && <p className="mt-2 text-xs text-brand-gray">Al encenderlo se empiezan a guardar los mensajes desde ese momento. Los clientes deberían saber que los atiende un asistente y que la conversación se guarda para mejorar el servicio.</p>}
       </Panel>
+
+      {comprension !== null && (
+        <Panel title="Entender antes de responder" subtitle="El agente analiza qué quiere el cliente; si no le queda claro, pregunta antes de responder">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${comprension ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-600"}`}><span className={`h-2 w-2 rounded-full ${comprension ? "bg-emerald-500" : "bg-gray-400"}`} />{comprension ? "Encendido" : "Apagado"}</span>
+            <button onClick={alternarComprension} disabled={guardando} className="rounded-xl border border-gray-200 px-3 py-1.5 text-sm font-semibold text-brand-dark hover:border-brand-blue/50 disabled:opacity-50">{comprension ? "Apagar" : "Encender"}</button>
+            <p className="text-xs text-brand-gray">Hace como máximo 2 preguntas seguidas; después lo pasa a una persona con un resumen.{!registrando && " Funciona mejor con el guardado de conversaciones encendido."}</p>
+          </div>
+        </Panel>
+      )}
 
       {resumen && (
         <Panel title="Resumen de hoy" subtitle="Toca un recuadro para ver solo esas conversaciones">
