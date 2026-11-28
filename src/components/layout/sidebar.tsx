@@ -2,7 +2,7 @@
 
 import { clearAppCache } from "@/lib/swr-cache";
 import { disableNativePush } from "@/lib/native-push";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -336,6 +336,23 @@ export function Sidebar({ userName, userRole, tenantName, isSoloBusiness }: Side
     }))
     .filter((section) => section.items.length > 0);
   const [proOpen, setProOpen] = useState(false);
+  // En computador el menú muestra solo los títulos; al pasar por encima se despliegan sus opciones al costado.
+  const [flotante, setFlotante] = useState<{ title: string; top: number; left: number } | null>(null);
+  const cierre = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const noCerrar = () => { if (cierre.current) clearTimeout(cierre.current); cierre.current = null; };
+  const cerrarLuego = () => { noCerrar(); cierre.current = setTimeout(() => setFlotante(null), 250); };
+  const abrirFlotante = (title: string, el: HTMLElement, opciones: number) => {
+    noCerrar();
+    const r = el.getBoundingClientRect();
+    const alto = opciones * 36 + 44;
+    setFlotante({ title, left: r.right + 14, top: Math.max(8, Math.min(r.top - 6, window.innerHeight - alto - 8)) });
+  };
+  useEffect(() => { setFlotante(null); }, [pathname]);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setFlotante(null); };
+    window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("keydown", esc); if (cierre.current) clearTimeout(cierre.current); };
+  }, []);
 
   useEffect(() => {
     const saved = localStorage.getItem("sidebar-collapsed");
@@ -365,10 +382,6 @@ export function Sidebar({ userName, userRole, tenantName, isSoloBusiness }: Side
     localStorage.setItem("sidebar-collapsed", String(next));
   };
 
-  const toggleSection = (title: string) => {
-    setOpenSections((prev) => ({ ...prev, [title]: !prev[title] }));
-  };
-
   const toggleItem = (href: string) => {
     setOpenItems((prev) => ({ ...prev, [href]: !prev[href] }));
   };
@@ -394,24 +407,7 @@ export function Sidebar({ userName, userRole, tenantName, isSoloBusiness }: Side
     receptionist: "Recepcionista",
   };
 
-  const renderNav = (showLabels: boolean) => (
-    <nav className="flex-1 overflow-y-auto px-3 pb-4 pt-3">
-      {mainSections.map((section, sIdx) => {
-        const isOpen = openSections[section.title] !== false;
-
-        return (
-          <div key={section.title} className={cn(showLabels ? "mb-5" : "mb-3", !showLabels && sIdx > 0 && "border-t border-black/5 pt-3 dark:border-white/5")}>
-            {showLabels && (
-              <button
-                onClick={() => toggleSection(section.title)}
-                className="group/label mb-1 flex w-full items-center justify-between px-3 py-1 text-[10px] font-medium uppercase tracking-[0.14em] text-brand-gray/70 transition-colors hover:text-brand-gray"
-              >
-                <span>{section.title}</span>
-                <ChevronDown className={cn("h-3 w-3 opacity-0 transition-all group-hover/label:opacity-100", !isOpen && "-rotate-90 opacity-100")} />
-              </button>
-            )}
-
-            {(isOpen || !showLabels) && (
+  const renderLista = (section: (typeof mainSections)[number], showLabels: boolean, todo = false) => (
               <ul className="space-y-px">
                 {section.items.map((item) => {
                   const isActive = pathname === item.href;
@@ -419,7 +415,7 @@ export function Sidebar({ userName, userRole, tenantName, isSoloBusiness }: Side
                   const hasChildren = !!item.children && item.children.length > 0;
                   const childActive = item.children?.some((c) => c.href === pathname) ?? false;
                   // Se auto-abre cuando contiene la ruta activa.
-                  const itemOpen = openItems[item.href] ?? childActive;
+                  const itemOpen = todo || (openItems[item.href] ?? childActive);
                   const rowBase = "relative flex flex-1 min-w-0 items-center gap-3 rounded-lg px-3 py-[7px] text-[13px] transition-colors";
                   return (
                     <li key={item.href}>
@@ -453,7 +449,7 @@ export function Sidebar({ userName, userRole, tenantName, isSoloBusiness }: Side
                             {showLabels && <span className="truncate">{item.name}</span>}
                           </Link>
                         )}
-                        {hasChildren && showLabels && !isLocked && (
+                        {hasChildren && showLabels && !isLocked && !todo && (
                           <button
                             onClick={() => toggleItem(item.href)}
                             title={itemOpen ? "Colapsar" : "Expandir"}
@@ -502,7 +498,44 @@ export function Sidebar({ userName, userRole, tenantName, isSoloBusiness }: Side
                   );
                 })}
               </ul>
+  );
+
+  const renderNav = (showLabels: boolean, conFlotante = false) => (
+    <nav className="flex-1 overflow-y-auto px-3 pb-4 pt-3" onScroll={() => setFlotante(null)}>
+      {mainSections.map((section, sIdx) => {
+        const actual = section.items.flatMap((i) => [i, ...(i.children || [])]).find((i) => i.href === pathname);
+        const isOpen = openSections[section.title] ?? !!actual;
+        const abierto = flotante?.title === section.title;
+        const opciones = section.items.reduce((n, i) => n + 1 + (i.children?.length || 0), 0);
+
+        return (
+          <div key={section.title} className={cn(showLabels ? "mb-1" : "mb-3", !showLabels && sIdx > 0 && "border-t border-black/5 pt-3 dark:border-white/5")}
+            onMouseEnter={conFlotante ? (e) => abrirFlotante(section.title, e.currentTarget, opciones) : undefined}
+            onMouseLeave={conFlotante ? cerrarLuego : undefined}>
+            {showLabels && (
+              <button
+                type="button"
+                aria-expanded={conFlotante ? abierto : isOpen}
+                onClick={(e) => { if (conFlotante) { if (abierto) setFlotante(null); else abrirFlotante(section.title, e.currentTarget, opciones); } else setOpenSections((prev) => ({ ...prev, [section.title]: !isOpen })); }}
+                className={cn("relative flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-[13px] font-semibold transition-colors",
+                  actual || abierto ? "bg-brand-dark/[0.06] text-brand-dark" : "text-brand-dark/70 hover:bg-brand-dark/[0.04] hover:text-brand-dark")}
+              >
+                {actual && <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-brand-blue" />}
+                <span className="min-w-0">
+                  <span className="block truncate">{section.title}</span>
+                  {conFlotante && actual && <span className="block truncate text-[11px] font-medium text-brand-blue">{actual.name}</span>}
+                </span>
+                {conFlotante ? <ChevronRight className="h-3.5 w-3.5 flex-shrink-0 text-brand-gray" /> : <ChevronDown className={cn("h-3.5 w-3.5 flex-shrink-0 text-brand-gray transition-transform", !isOpen && "-rotate-90")} />}
+              </button>
             )}
+
+            {conFlotante ? abierto && (
+              <div className="fixed z-[60] max-h-[calc(100vh-16px)] w-64 overflow-y-auto rounded-2xl border border-gray-200 bg-white p-2 shadow-2xl dark:border-white/10 dark:bg-brand-white"
+                style={{ top: flotante!.top, left: flotante!.left }} onMouseEnter={noCerrar}>
+                <p className="px-3 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-brand-gray">{section.title}</p>
+                {renderLista(section, true, true)}
+              </div>
+            ) : (!showLabels || isOpen) && renderLista(section, showLabels)}
           </div>
         );
       })}
@@ -643,7 +676,7 @@ export function Sidebar({ userName, userRole, tenantName, isSoloBusiness }: Side
             <kbd className="text-[9px] border border-black/10 dark:border-white/10 px-1.5 py-0.5 rounded font-mono text-brand-gray">⌘K</kbd>
           </button>
         )}
-        {renderNav(!collapsed)}
+        {renderNav(!collapsed, !collapsed)}
         <div className="border-t border-gray-100 dark:border-white/10 p-3">
           {collapsed ? (
             <button onClick={handleLogout} className="w-full flex justify-center text-brand-gray hover:text-red-500 p-2" title="Cerrar sesion">
