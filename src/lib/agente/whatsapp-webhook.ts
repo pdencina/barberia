@@ -14,6 +14,7 @@ import { responderHorarioProfesional, type HorariosProfesionales } from "./horar
 import { responderDisponibilidad, ahoraChile, sumar, textoDeFecha, type DependenciasDisponibilidad } from "./disponibilidad";
 import { manejarAdmin, pideHorario, conAvisos, type OperacionesAdmin } from "./admin";
 import { manejarConsultaAdmin, botonesDeConsulta, esBotonDeConsulta, TEXTO_AL_CLIENTE, TEXTO_IMAGEN_CLIENTE, type OperacionesConsulta } from "./consultas";
+import type { Decision } from "./comprension";
 import { respuestaDeAtraso, atrasoSobreElMargen, AVISO_ATRASO_LARGO } from "./atraso";
 import { pideCancelar, cancelarPorChat, ofrecerCancelar, type OperacionesCancelar, type RespuestaCancelar } from "./cancelar-chat";
 import { paredSantiago } from "./recordatorios-whatsapp";
@@ -67,6 +68,8 @@ export interface DependenciasWebhook {
   serviciosPorProfesional?: (tenantId: string, ids: string[]) => Promise<ServiciosPorProfesional>;
   /** Horario de trabajo de cada profesional (Profesionales > Horario). Sin esto no se responde "¿Nicolás atiende en las mañanas?". */
   horariosProfesionales?: (tenantId: string, ids: string[]) => Promise<HorariosProfesionales>;
+  /** Entender antes de responder (comprension.ts). Sin esto, o con el interruptor apagado, se responde como siempre. */
+  comprender?: (negocio: NegocioWebhook, contactHash: string, texto: string) => Promise<Decision | null>;
   /** Cancelar por pedido escrito ("cancelar por favor"). Sin esto lo ve el equipo. */
   cancelarChat?: (negocio: NegocioWebhook, telefono: string) => OperacionesCancelar;
   /** Citas próximas de un cliente por su correo o código de reserva. Sin esto no se responde "¿quedó agendada mi hora?". */
@@ -331,6 +334,16 @@ export function crearManejadoresWebhook(config: {
                           }
                         }
                       } catch { /* sin memoria: sigue el camino de siempre */ }
+                    }
+                    // Entender antes de responder: si falta información, se pregunta; si necesita a una persona, va con un resumen.
+                    // No interviene en saludos, opciones del menú, avisos ya reconocidos ni en medio de una reserva.
+                    if (!reiniciado && respuestaFaq === null && deps.comprender && tipo === "desconocido" && entradaTexto && !esBoton && esConsultable(text) && !esCierreConversacion(text) && !esAfirmativoSuelto(text) && !tipoDeAviso(text) && !respuestaDeAtraso(text,datosNegocio)) {
+                      try {
+                        const enCurso = chat ? await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()) : null;
+                        const d = enCurso ? null : await deps.comprender(n,p.remitenteHash,text);
+                        if (d?.tipo === "preguntar") { respuestaFaq = d.pregunta; reiniciado = true; await contar("respuestas_automaticas"); }
+                        else if (d?.tipo === "persona" && deps.consultas && await deps.consultas.abrir(n,p.remitenteHash,para,`${d.resumen} (escribió: ${text})`.slice(0,300))) { respuestaFaq = TEXTO_AL_CLIENTE; reiniciado = true; await contar("derivadas_persona"); }
+                      } catch { /* si falla la comprensión, se responde como siempre */ }
                     }
                     // 0c) "¿Quedó agendada mi hora?" / "no me llegó el correo": pide correo o código y revisa la agenda. No interviene mientras entrega sus datos para reservar.
                     if (!reiniciado && deps.buscarCitas && tipo === "desconocido" && entradaTexto && !esBoton) {
