@@ -8,7 +8,8 @@ interface Analisis { resumen: string; bien: string[]; fallas: { contacto: string
 interface Pregunta { tema: string; ejemplo: string; pregunta: string; propuesta: string; claves: string[] }
 interface Fila extends Pregunta { respuesta: string; frases: string; estado: "" | "guardando" | "guardada" | "omitida"; error: string }
 
-interface Borrador { contacto: string; falta: string; mensaje: string; nota: string; abierta: boolean; telefono: string | null; estado: "" | "enviando" | "enviado" | "omitido"; error: string }
+interface Borrador { contacto: string; falta: string; mensaje: string; nota: string; abierta: boolean; telefono: string | null; estado: "" | "enviando" | "enviado" | "omitido"; error: string;
+  ia?: "redactar" | "proponer" | "guardar"; aprender?: { tema: string; respuesta: string; frases: string } | null; aprendida?: boolean }
 
 const llamar = async (cuerpo: unknown) => {
   const r = await fetch("/api/agente/chats/aprender", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
@@ -52,6 +53,24 @@ export function AprenderPanel({ nombre, onVer }: { nombre: (contacto: string) =>
     const j = await r.json().catch(() => ({}));
     editar(i, r.ok ? { estado: "enviado" } : { estado: "", error: j.error ?? "No se pudo enviar" });
   }
+  async function redactar(i: number) {
+    const b = borradores?.[i]; if (!b || b.ia) return;
+    editar(i, { ia: "redactar", error: "" });
+    try { const j = await llamar({ accion: "redactar", contacto: b.contacto, falta: b.falta, texto: b.mensaje }); editar(i, { ia: undefined, mensaje: j.mensaje }); }
+    catch (e) { editar(i, { ia: undefined, error: e instanceof Error ? e.message : "No se pudo redactar" }); }
+  }
+  async function proponer(i: number) {
+    const b = borradores?.[i]; if (!b || b.ia) return;
+    editar(i, { ia: "proponer", error: "", aprendida: false });
+    try { const j = await llamar({ accion: "proponer", contacto: b.contacto, falta: b.falta, texto: b.mensaje }); editar(i, { ia: undefined, aprender: { tema: j.tema, respuesta: j.respuesta, frases: (j.claves as string[]).join(", ") } }); }
+    catch (e) { editar(i, { ia: undefined, error: e instanceof Error ? e.message : "No se pudo preparar" }); }
+  }
+  async function confirmarAprender(i: number) {
+    const a = borradores?.[i]?.aprender; if (!a) return;
+    editar(i, { ia: "guardar", error: "" });
+    try { await llamar({ accion: "guardar", tema: a.tema, respuesta: a.respuesta, claves: a.frases.split(",") }); editar(i, { ia: undefined, aprender: null, aprendida: true }); }
+    catch (e) { editar(i, { ia: undefined, error: e instanceof Error ? e.message : "No se pudo guardar" }); }
+  }
   const cambiar = (i: number, c: Partial<Fila>) => setFilas((f) => f && f.map((x, j) => (j === i ? { ...x, ...c } : x)));
   async function guardar(i: number) {
     const f = filas?.[i]; if (!f) return;
@@ -84,16 +103,31 @@ export function AprenderPanel({ nombre, onVer }: { nombre: (contacto: string) =>
                   <p className="font-semibold">{nombre(b.contacto) ?? (b.telefono ? `+${b.telefono}` : "Cliente")}{ver(b.contacto)}</p>
                   <p className="text-xs text-brand-gray">Pendiente: {b.falta}</p>
                   {b.nota && <p className="mt-1 text-xs text-amber-700">Revisa antes: {b.nota}</p>}
-                  {b.estado === "enviado" ? <p role="status" className="mt-2 text-emerald-700">Enviado ✅</p> : (
-                    <>
-                      <textarea aria-label="Mensaje para el cliente" value={b.mensaje} onChange={(e) => editar(i, { mensaje: e.target.value })} maxLength={1000} rows={3} placeholder="Parece resuelto: no se propone mensaje. Si quieres, escríbelo tú." className="mt-2 w-full rounded-xl border border-gray-200 px-3 py-2 text-sm" />
-                      {!b.abierta && <p className="mt-1 text-xs text-red-600">Pasaron más de 24 horas: WhatsApp no deja enviarlo desde aquí.{b.telefono && <> <a href={`https://wa.me/${b.telefono}?text=${encodeURIComponent(b.mensaje)}`} target="_blank" rel="noreferrer" className="font-semibold underline">Abrir en tu WhatsApp</a></>}</p>}
-                      {b.error && <p role="alert" className="mt-1 text-xs text-red-600">{b.error}</p>}
+                  {b.estado === "enviado" && <p role="status" className="mt-2 text-emerald-700">Enviado ✅</p>}
+                  <textarea aria-label="Mensaje para el cliente" value={b.mensaje} onChange={(e) => editar(i, { mensaje: e.target.value })} readOnly={b.estado === "enviado"} maxLength={1000} rows={3} placeholder="Escribe la respuesta o la idea y toca «Analizar y redactar»." className="mt-2 w-full rounded-xl border border-gray-200 px-3 py-2 text-sm" />
+                  {!b.abierta && b.estado !== "enviado" && <p className="mt-1 text-xs text-red-600">Pasaron más de 24 horas: WhatsApp no deja enviarlo desde aquí.{b.telefono && <> <a href={`https://wa.me/${b.telefono}?text=${encodeURIComponent(b.mensaje)}`} target="_blank" rel="noreferrer" className="font-semibold underline">Abrir en tu WhatsApp</a></>}</p>}
+                  {b.error && <p role="alert" className="mt-1 text-xs text-red-600">{b.error}</p>}
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {b.estado !== "enviado" && <button onClick={() => enviar(i)} disabled={!b.abierta || b.estado === "enviando" || !!b.ia || !b.mensaje.trim()} className="rounded-xl bg-brand-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{b.estado === "enviando" ? "Enviando…" : "Enviar"}</button>}
+                    {b.estado !== "enviado" && <button onClick={() => redactar(i)} disabled={!!b.ia || !!b.estado} className={boton}><Sparkles className="h-4 w-4" />{b.ia === "redactar" ? "Redactando…" : "Analizar y redactar"}</button>}
+                    <button onClick={() => proponer(i)} disabled={!!b.ia || !b.mensaje.trim()} className={boton}><GraduationCap className="h-4 w-4" />{b.ia === "proponer" ? "Preparando…" : "Aprender de esta respuesta"}</button>
+                    {b.estado !== "enviado" && <button onClick={() => editar(i, { estado: "omitido" })} className={boton}>Omitir</button>}
+                  </div>
+                  {b.aprendida && <p role="status" className="mt-2 text-emerald-700">Aprendida. El agente la usará cuando le escriban algo así.</p>}
+                  {b.aprender && (
+                    <div className="mt-3 rounded-xl border border-brand-blue/40 bg-brand-blue/5 p-3">
+                      <p className="font-semibold">Esto aprenderá (revísalo)</p>
+                      <label className="mt-2 block text-xs font-semibold text-brand-gray">Respuesta para cualquier cliente
+                        <textarea value={b.aprender.respuesta} onChange={(e) => editar(i, { aprender: { ...b.aprender!, respuesta: e.target.value } })} maxLength={700} rows={3} className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2 text-sm font-normal text-brand-dark" />
+                      </label>
+                      <label className="mt-2 block text-xs font-semibold text-brand-gray">Cuando el cliente escriba (frases separadas por coma)
+                        <input value={b.aprender.frases} onChange={(e) => editar(i, { aprender: { ...b.aprender!, frases: e.target.value } })} className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2 text-sm font-normal text-brand-dark" />
+                      </label>
                       <div className="mt-2 flex gap-2">
-                        <button onClick={() => enviar(i)} disabled={!b.abierta || b.estado === "enviando" || !b.mensaje.trim()} className="rounded-xl bg-brand-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{b.estado === "enviando" ? "Enviando…" : "Enviar"}</button>
-                        <button onClick={() => editar(i, { estado: "omitido" })} className={boton}>Omitir</button>
+                        <button onClick={() => confirmarAprender(i)} disabled={b.ia === "guardar"} className="rounded-xl bg-brand-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{b.ia === "guardar" ? "Guardando…" : "Guardar respuesta"}</button>
+                        <button onClick={() => editar(i, { aprender: null })} className={boton}>Cancelar</button>
                       </div>
-                    </>
+                    </div>
                   )}
                 </div>
               ))}

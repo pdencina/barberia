@@ -1,6 +1,6 @@
 // Analizar y aprender de las conversaciones. Sin red, base ni llaves. Ejecutar: npx tsx scripts/test-agente-aprender.ts
 import assert from "node:assert/strict";
-import { armarTranscripcion, leerAnalisis, leerPreguntas, clavesValidas, pendientesValidos, leerSoluciones } from "../src/lib/agente/aprender";
+import { armarTranscripcion, leerAnalisis, leerPreguntas, clavesValidas, pendientesValidos, leerSoluciones, leerMensaje, leerAprendizaje } from "../src/lib/agente/aprender";
 
 const m = (contact_hash: string, direccion: "entrante" | "saliente", texto: string, h: string, tipo = "texto") => ({ contact_hash, direccion, texto, tipo, created_at: `2026-11-28T${h}:00Z` });
 const t = armarTranscripcion([
@@ -25,4 +25,7 @@ assert.deepEqual(pend, [{ contacto: h1, falta: "uno / dos" }, { contacto: h2, fa
 const sol = leerSoluciones(JSON.stringify({ mensajes: [{ conversacion: 2, mensaje: "Hola", nota: "revisa" }] }), [h2, h1], pend)!;
 assert.equal(sol[0].contacto, h1); assert.equal(sol[0].mensaje, "Hola"); assert.equal(sol[1].mensaje, "");
 assert.equal(leerSoluciones("x", [h1], pend), null);
+assert.equal(leerMensaje(JSON.stringify({ mensaje: " Hola " })), "Hola"); assert.equal(leerMensaje("{}"), null);
+const ap = leerAprendizaje(JSON.stringify({ tema: "Sillas", respuesta: "Sí tenemos.", claves: ["sillas para niños", "hora"] }))!;
+assert.deepEqual(ap.claves, ["sillas para niños"]); assert.equal(leerAprendizaje(JSON.stringify({ tema: "x" })), null);
 console.log("analizar y aprender: OK");
