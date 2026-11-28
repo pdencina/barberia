@@ -41,7 +41,7 @@ function anticipacion(cita: CitaAccion, ahora: number): number {
   const horaChile = `${chile.fecha}T${chile.hora}:${String(segundos).padStart(2, "0")}.${String(((ahora % 1000) + 1000) % 1000).padStart(3, "0")}Z`;
   return parseWallClock(cita.start_time).getTime() - parseWallClock(horaChile).getTime();
 }
-async function avisoCancelacion(c: CitaAccion, deps: DependenciasAccionesCita): Promise<void> {
+export async function avisoCancelacion(c: CitaAccion, deps: Pick<DependenciasAccionesCita, "notificar">): Promise<void> {
   try {
     const hhmm = String(c.start_time || "").match(/(\d{2}:\d{2})/)?.[1] || "";
     const who = (Array.isArray(c.client) ? c.client[0]?.name : c.client?.name) || "Un cliente";
