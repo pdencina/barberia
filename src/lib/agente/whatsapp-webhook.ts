@@ -10,7 +10,7 @@ import { responderPrecioServicio } from "./precio-servicio";
 import { responderMiCita, type BuscarCitas } from "./mi-cita";
 import { servicioPedido, introServicio } from "./servicio-profesional";
 import { responderServicioProfesional, type ServiciosPorProfesional } from "./servicio-profesional";
-import { responderHorarioProfesional, type HorariosProfesionales } from "./horario-profesional";
+import { dudaDeHorario, confirmarHorario, responderHorarioProfesional, type HorariosProfesionales } from "./horario-profesional";
 import { responderDisponibilidad, ahoraChile, sumar, textoDeFecha, type DependenciasDisponibilidad } from "./disponibilidad";
 import { manejarAdmin, pideHorario, conAvisos, type OperacionesAdmin } from "./admin";
 import { manejarConsultaAdmin, botonesDeConsulta, esBotonDeConsulta, TEXTO_AL_CLIENTE, TEXTO_IMAGEN_CLIENTE, type OperacionesConsulta } from "./consultas";
@@ -68,6 +68,8 @@ export interface DependenciasWebhook {
   serviciosPorProfesional?: (tenantId: string, ids: string[]) => Promise<ServiciosPorProfesional>;
   /** Horario de trabajo de cada profesional (Profesionales > Horario). Sin esto no se responde "¿Nicolás atiende en las mañanas?". */
   horariosProfesionales?: (tenantId: string, ids: string[]) => Promise<HorariosProfesionales>;
+  /** Lo último que el agente le dijo a este contacto (sin registro de conversaciones: null). */
+  ultimoMensajeAgente?: (tenantId: string, contactHash: string) => Promise<string | null>;
   /** Entender antes de responder (comprension.ts). Sin esto, o con el interruptor apagado, se responde como siempre. */
   comprender?: (negocio: NegocioWebhook, contactHash: string, texto: string) => Promise<Decision | null>;
   /** Cancelar por pedido escrito ("cancelar por favor"). Sin esto lo ve el equipo. */
@@ -334,6 +336,15 @@ export function crearManejadoresWebhook(config: {
                           }
                         }
                       } catch { /* sin memoria: sigue el camino de siempre */ }
+                    }
+                    // "¿De la mañana?", "¿no está mal el horario?": se confirma el horario real de quien se estaba hablando.
+                    if (!reiniciado && respuestaFaq === null && tipo === "desconocido" && entradaTexto && !esBoton && deps.ultimoMensajeAgente && deps.horariosProfesionales && datosNegocio && dudaDeHorario(text)) {
+                      try {
+                        const ultimo = await deps.ultimoMensajeAgente(n.tenantId,p.remitenteHash);
+                        const ids = (datosNegocio.profesionales ?? []).map((x) => x.id).filter((x): x is string => !!x);
+                        const c = ultimo && ids.length ? confirmarHorario(ultimo,datosNegocio,await deps.horariosProfesionales(n.tenantId,ids)) : null;
+                        if (c) { respuestaFaq = c; reiniciado = true; await contar("respuestas_automaticas"); }
+                      } catch { /* sin ese dato se sigue como siempre */ }
                     }
                     // Entender antes de responder: si falta información, se pregunta; si necesita a una persona, va con un resumen.
                     // No interviene en saludos, opciones del menú, avisos ya reconocidos ni en medio de una reserva.
