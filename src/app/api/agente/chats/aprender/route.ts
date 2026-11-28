@@ -5,7 +5,7 @@ import { contextoChats, VENTANA_RESPUESTA_MS } from "@/lib/agente/chats-acceso";
 import { MODELO_IA } from "@/lib/agente/ia-respuesta";
 import { ahoraChile } from "@/lib/agente/disponibilidad";
 import { ORDEN_SABER_CHAT } from "@/lib/agente/consultas";
-import { armarTranscripcion, sistemaAnalisis, sistemaPreguntas, leerAnalisis, leerPreguntas, clavesValidas, type MensajeChat, type Pendiente, pendientesValidos, sistemaSolucionar, leerSoluciones } from "@/lib/agente/aprender";
+import { armarTranscripcion, sistemaAnalisis, sistemaPreguntas, leerAnalisis, leerPreguntas, clavesValidas, type MensajeChat, type Pendiente, pendientesValidos, sistemaSolucionar, leerSoluciones, sistemaRedactarUno, leerMensaje, SISTEMA_APRENDER_UNA, leerAprendizaje } from "@/lib/agente/aprender";
 
 // Solo administración. La IA se llama únicamente cuando el dueño toca un botón; nada se le envía a clientes.
 export const dynamic = "force-dynamic";
@@ -59,6 +59,39 @@ async function solucionar(db: any, tenantId: string, pendientes: Pendiente[]) {
   } catch { return error("La IA tardó demasiado o falló. Intenta de nuevo.", 502); }
 }
 
+async function pedirIA(llave: string, system: string, content: string): Promise<string | null> {
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST", headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: MODELO_IA, max_tokens: 800, thinking: { type: "disabled" }, system, messages: [{ role: "user", content }] }),
+    signal: AbortSignal.timeout(30000),
+  });
+  const j: any = res.ok ? await res.json().catch(() => null) : null;
+  return j?.content?.find?.((b: any) => b?.type === "text")?.text ?? null;
+}
+
+/** «Analizar y redactar» (mensaje para ese cliente) y «Aprender de esta respuesta» (propuesta que el dueño confirma). No envía ni guarda. */
+async function desdeRespuesta(db: any, tenantId: string, accion: "redactar" | "proponer", body: any) {
+  const llave = process.env.ANTHROPIC_API_KEY;
+  if (!llave) return error("La revisión con IA no está configurada", 409);
+  const limpio = (x: unknown, max: number) => (typeof x === "string" ? x.replace(/[<>]/g, " ").trim().slice(0, max) : "");
+  const texto = limpio(body.texto, 1000), pendiente = limpio(body.falta, 500), contacto = String(body.contacto ?? "");
+  if (!/^[a-f0-9]{16,128}$/.test(contacto)) return error("Conversación no válida", 400);
+  if (accion === "proponer" && texto.length < 5) return error("Escribe primero la respuesta", 400);
+  try {
+    if (accion === "proponer") {
+      const p = leerAprendizaje(await pedirIA(llave, SISTEMA_APRENDER_UNA, `<pendiente>${pendiente}</pendiente>\n<respuesta>${texto}</respuesta>`));
+      return p ? NextResponse.json(p) : error("No se pudo preparar. Intenta de nuevo.", 502);
+    }
+    const r = await db.from("agent_chats").select("contact_hash,telefono,direccion,tipo,texto,created_at").eq("tenant_id", tenantId).eq("contact_hash", contacto).order("created_at", { ascending: false }).limit(40);
+    if (r.error || !r.data?.length) return error("No se pudo leer la conversación", 500);
+    const agenda = await agendaPorContacto(db, tenantId, ahoraChile(Date.now()).fecha, r.data);
+    const t = armarTranscripcion(r.data, undefined, new Map([[contacto, `${agenda.get(contacto) ?? "sin horas de hoy en adelante"}\nPENDIENTE: ${pendiente}`]]));
+    const ctx = await db.from("agent_ai_context").select("contexto").eq("tenant_id", tenantId).maybeSingle();
+    const mensaje = leerMensaje(await pedirIA(llave, sistemaRedactarUno(typeof ctx.data?.contexto === "string" ? ctx.data.contexto : ""), `<conversaciones>\n${t.texto}</conversaciones>\n<idea>${texto}</idea>`));
+    return mensaje ? NextResponse.json({ mensaje }) : error("No se pudo redactar. Intenta de nuevo.", 502);
+  } catch { return error("La IA tardó demasiado o falló. Intenta de nuevo.", 502); }
+}
+
 export async function POST(req: NextRequest) {
   const c = await contextoChats(req); if ("error" in c) return c.error;
   const body = await req.json().catch(() => null);
@@ -76,6 +109,7 @@ export async function POST(req: NextRequest) {
     if (r.error) return error("No se pudo guardar", 500);
     return NextResponse.json({ ok: true, claves });
   }
+  if (accion === "redactar" || accion === "proponer") return desdeRespuesta(db, c.tenantId, accion, body);
   if (accion === "solucionar") return solucionar(db, c.tenantId, pendientesValidos(body.pendientes));
   if (accion !== "analizar" && accion !== "preguntas") return error("Acción no válida", 400);
 

@@ -25,5 +25,7 @@ export async function POST(req: NextRequest) {
   const r = await enviarTexto({ para, texto }, { fetch: (u, o) => fetch(u, o) as any, token: process.env.WHATSAPP_ACCESS_TOKEN ?? "", version: process.env.WHATSAPP_API_VERSION ?? "", phone_number_id: String(aj.data.phone_number_id) });
   if (r.estado !== "aceptado") return NextResponse.json({ error: "WhatsApp no aceptó el mensaje. Intenta de nuevo." }, { status: 502 });
   await registrarChat(db, { tenantId: c.tenantId, contactHash: contacto, telefono: para, direccion: "saliente", tipo: "texto", texto: MARCA_MANUAL + texto });
+  // Ya le respondió una persona: la consulta abierta de ese cliente queda resuelta.
+  await db.from("agent_consultas").delete().eq("tenant_id", c.tenantId).eq("contact_hash", contacto);
   return NextResponse.json({ ok: true });
 }
