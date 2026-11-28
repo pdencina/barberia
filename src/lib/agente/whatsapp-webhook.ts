@@ -15,6 +15,8 @@ import { responderDisponibilidad, ahoraChile, sumar, textoDeFecha, type Dependen
 import { manejarAdmin, pideHorario, conAvisos, type OperacionesAdmin } from "./admin";
 import { manejarConsultaAdmin, botonesDeConsulta, esBotonDeConsulta, TEXTO_AL_CLIENTE, TEXTO_IMAGEN_CLIENTE, type OperacionesConsulta } from "./consultas";
 import { respuestaDeAtraso, atrasoSobreElMargen, AVISO_ATRASO_LARGO } from "./atraso";
+import { pideCancelar, cancelarPorChat, ofrecerCancelar, type OperacionesCancelar, type RespuestaCancelar } from "./cancelar-chat";
+import { paredSantiago } from "./recordatorios-whatsapp";
 import { responderAviso, tipoDeAviso } from "./aviso-cliente";
 import { esPedidoGeneral, preguntaPreferencia, consultaDePreferencia } from "./pedir-hora";
 import { respuestaManicure, textoManicure, esTextoManicure, esRespuestaManicure, listaDeManicure, TITULO_MANICURE_SEGUIR } from "./manicure";
@@ -65,6 +67,8 @@ export interface DependenciasWebhook {
   serviciosPorProfesional?: (tenantId: string, ids: string[]) => Promise<ServiciosPorProfesional>;
   /** Horario de trabajo de cada profesional (Profesionales > Horario). Sin esto no se responde "¿Nicolás atiende en las mañanas?". */
   horariosProfesionales?: (tenantId: string, ids: string[]) => Promise<HorariosProfesionales>;
+  /** Cancelar por pedido escrito ("cancelar por favor"). Sin esto lo ve el equipo. */
+  cancelarChat?: (negocio: NegocioWebhook, telefono: string) => OperacionesCancelar;
   /** Citas próximas de un cliente por su correo o código de reserva. Sin esto no se responde "¿quedó agendada mi hora?". */
   buscarCitas?: (tenantId: string, id: Parameters<BuscarCitas>[0]) => ReturnType<BuscarCitas>;
   /** Registro de conversaciones para que el dueño las revise (solo si el negocio lo encendió). Mejor esfuerzo: nunca debe romper la atención. */
@@ -292,6 +296,24 @@ export function crearManejadoresWebhook(config: {
                         if (chat) { try { await chat.borrarEstado(n.tenantId,p.remitenteHash); } catch { /* sin memoria: nada que borrar */ } }
                         respuestaFaq = mani; reiniciado = true;
                         await contar("respuestas_automaticas");
+                      }
+                    }
+                    // "Cancelar por favor": dentro del plazo lo hace el agente. En medio de una reserva, "cancelar" es abandonar esa reserva.
+                    if (!reiniciado && deps.cancelarChat && (tipo === "desconocido" || tipo === "cancelar") && entradaTexto && !esBoton) {
+                      const pedido = pideCancelar(text), noAsiste = !pedido && tipoDeAviso(text) === "noasisto";
+                      if (pedido || noAsiste) {
+                        try {
+                          const estadoCancelar = chat ? await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()) : null;
+                          if (!estadoCancelar) {
+                            const ops = deps.cancelarChat(n,para), ahoraPared = paredSantiago(deps.ahora());
+                            const r: RespuestaCancelar | null = pedido ? await cancelarPorChat(pedido.numero,ahoraPared,ops) : await ofrecerCancelar(ahoraPared,ops).then((t) => (t ? { texto: t } : null));
+                            if (r) {
+                              respuestaFaq = r.texto; reiniciado = true;
+                              if (r.avisar && deps.consultas) { try { await deps.consultas.abrir(n,p.remitenteHash,para,`🚨 URGENTE, ${r.avisar}: ${text}`.slice(0,300),undefined,true); } catch { /* el aviso es un extra */ } }
+                              await contar("respuestas_automaticas");
+                            }
+                          }
+                        } catch { /* agenda no disponible: lo ve el equipo como siempre */ }
                       }
                     }
                     // El cliente cuenta algo ("ya reagendé para más tarde"): se le agradece y se le confirma; no es una consulta de horas.

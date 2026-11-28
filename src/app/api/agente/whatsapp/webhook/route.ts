@@ -1,3 +1,4 @@
+import { paredSantiago } from "@/lib/agente/recordatorios-whatsapp";
 import { esUnicoProfesional } from "@/lib/profesional-unico";
 import { crearRepositorioDatosNegocio } from "@/lib/agente/datos-negocio";
 // Se reutiliza la MISMA función que calcula las horas de la reserva web (en el servidor, solo lectura): una sola regla.
@@ -15,7 +16,7 @@ import { responderConIA, TOPE_IA_POR_DEFECTO, MODELO_IA } from "@/lib/agente/ia-
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { getResendClient } from "@/lib/resend-client";
 import { botonesDeConsulta, avisoDeConsulta, avisoDeImagen, sistemaRedactor, ORDEN_SABER_CHAT, MAX_PREGUNTA } from "@/lib/agente/consultas";
-import { crearRepositorioAccionesCita, HORAS_MIN_CANCELAR } from "@/lib/agente/acciones-cita";
+import { avisoCancelacion, crearRepositorioAccionesCita, HORAS_MIN_CANCELAR } from "@/lib/agente/acciones-cita";
 import { anticipacionCita } from "@/lib/agente/recordatorios-whatsapp";
 import { textoDeFecha } from "@/lib/agente/disponibilidad";
 import { registrarChat, purgarChats } from "@/lib/agente/chats";
@@ -53,6 +54,32 @@ const handlers = () => crearManejadoresWebhook({
         const prof = cita.barber_id ? await db.from("profiles").select("name").eq("id", cita.barber_id).maybeSingle() : null;
         const hhmm = String(cita.start_time).slice(11, 16);
         return { texto: `Claro, te ayudo a cambiar tu hora 🙌\nHoy la tienes ${prof?.data?.name ? `con *${prof.data.name}* ` : ""}${textoDeFecha(String(cita.date).slice(0, 10), ahoraChile(Date.now()).fecha)} a las *${hhmm}*.\n\nDime qué día y hora prefieres (por ejemplo: «mañana a las 5» o «el viernes en la tarde») y con quién, y te busco horas disponibles. Apenas quede la nueva, cancelo la anterior.` };
+      },
+      cancelarChat: (negocio, telefono) => {
+        const tenantId = negocio.tenantId, cola = telefono.replace(/\D/g, "").slice(-8);
+        const uno = (x: any) => (Array.isArray(x) ? x[0] : x);
+        const filas = new Map<string, any>();
+        return {
+          citas: async () => {
+            if (cola.length < 8) return [];
+            const cl = await db.from("clients").select("id,name,phone").eq("tenant_id", tenantId).ilike("phone", `%${cola.split("").join("%")}%`).limit(50);
+            if (cl.error) throw new Error("clientes");
+            const mios = ((cl.data ?? []) as any[]).filter((c) => String(c.phone ?? "").replace(/\D/g, "").endsWith(cola));
+            if (!mios.length) return [];
+            const r = await db.from("appointments").select("id,tenant_id,client_id,status,date,start_time,barber_id,deposit_paid_at,client:clients!client_id(name),barber:profiles!barber_id(name)")
+              .eq("tenant_id", tenantId).in("client_id", mios.map((c) => c.id)).in("status", ["scheduled", "confirmed"]).gte("start_time", paredSantiago(Date.now())).order("start_time", { ascending: true }).limit(6);
+            if (r.error) throw new Error("agenda");
+            return ((r.data ?? []) as any[]).map((a) => { filas.set(a.id, a); return { id: String(a.id), inicio: String(a.start_time), nombre: String(uno(a.client)?.name ?? "").split(" ")[0], profesional: String(uno(a.barber)?.name ?? "tu profesional"), conAbono: !!a.deposit_paid_at }; });
+          },
+          cancelar: async (cita) => {
+            const a = filas.get(cita.id);
+            if (!a || !(await crearRepositorioAccionesCita(db).transicionar(a, "cancelled"))) return false;
+            // Quién y cuándo (migración 136): aparte, para no perder la cancelación si faltara.
+            await db.from("appointments").update({ cancelled_by: "client", cancel_reason: "imprevisto", cancelled_at: new Date().toISOString() }).eq("id", a.id).eq("tenant_id", tenantId);
+            await avisoCancelacion(a, {});
+            return true;
+          },
+        };
       },
       datosDelNegocio: crearRepositorioDatosNegocio(db).datosDelNegocio,
       horasLibres: async (profesionalId, fecha, duracionMin) => {
