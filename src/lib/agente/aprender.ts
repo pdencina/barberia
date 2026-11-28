@@ -43,13 +43,14 @@ Responde SOLO un JSON: {"resumen":"3 a 4 frases","bien":["..."],"fallas":[{"conv
 CONTEXTO DEL NEGOCIO:
 ${contexto.slice(0, 5000)}`;
 
-export const sistemaPreguntas = (contexto: string, temas: string[]) => `Quieres aprender cómo responder mejor. Revisa las conversaciones y encuentra los pedidos de clientes que el agente NO supo resolver, respondió mal o tuvo que pasar a una persona.
+export const sistemaPreguntas = (contexto: string, temas: string[]) => `Quieres aprender cómo responder mejor. Primero mira "YA RESPONDIDAS POR EL DUEÑO": por cada respuesta que sirva para otros clientes (no un caso de una sola persona, como confirmar su hora), crea una entrada con esa respuesta generalizada en "propuesta". Después revisa las conversaciones y encuentra los pedidos de clientes que el agente NO supo resolver, respondió mal o tuvo que pasar a una persona.
+Fíjate en CÓMO pregunta la gente: en "claves" usa sus formas reales de decirlo, con sus variantes. Si ves otra forma de preguntar algo de TEMAS YA GUARDADOS, ponla en "frases" con el número del tema.
 ${REGLAS}
 Para cada uno (agrupa los parecidos, máximo ${MAX_PREGUNTAS}, primero los más repetidos) hazle al dueño UNA pregunta concreta para saber qué responder.
 No preguntes por cosas que el CONTEXTO ya responde claramente ni por los TEMAS YA GUARDADOS. No preguntes por casos de una sola persona (por ejemplo, que le abran la puerta ahora).
-Responde SOLO un JSON: {"preguntas":[{"tema":"corto","ejemplo":"frase real de un cliente, sin datos personales","pregunta":"pregunta al dueño","propuesta":"respuesta para clientes SOLO si el DUEÑO ya la dio o está en el contexto; si no, vacío","claves":["frases de 2 a 5 palabras, en minúsculas, como las escribiría un cliente"]}]}
+Responde SOLO un JSON: {"preguntas":[{"tema":"corto","ejemplo":"frase real de un cliente, sin datos personales","pregunta":"pregunta al dueño","propuesta":"respuesta para clientes SOLO si el DUEÑO ya la dio o está en el contexto; si no, vacío","claves":["frases de 2 a 5 palabras, en minúsculas, como las escribiría un cliente"]}],"frases":[{"tema":1,"claves":["..."]}]}
 
-TEMAS YA GUARDADOS: ${temas.slice(0, 40).join(" | ") || "ninguno"}
+TEMAS YA GUARDADOS: ${temas.slice(0, 40).map((t, i) => `${i + 1}. ${t}`).join(" | ") || "ninguno"}
 
 CONTEXTO DEL NEGOCIO:
 ${contexto.slice(0, 5000)}`;
@@ -156,4 +157,47 @@ Responde SOLO un JSON: {"tema":"...","respuesta":"...","claves":["..."]}`;
 export function leerAprendizaje(salida: unknown): { tema: string; respuesta: string; claves: string[] } | null {
   const j = json(salida), tema = frase(j?.tema, 60), respuesta = frase(j?.respuesta, 600);
   return tema && respuesta ? { tema, respuesta, claves: clavesValidas(j?.claves) } : null;
+}
+
+/** Contactos que el dueño ya atendió: lo último fue su respuesta o «Cerrar caso», sin un mensaje nuevo del cliente después. */
+export function resueltas(mensajes: MensajeChat[]): Set<string> {
+  const ultimo = new Map<string, { at: string; resuelta: boolean }>();
+  for (const m of mensajes) {
+    const delDueno = m.direccion === "saliente" && (m.texto.startsWith(MARCA_MANUAL) || m.texto === MARCA_CERRADO);
+    // Un "gracias" o un botón después de la respuesta no la reabre.
+    const delCliente = m.direccion === "entrante" && m.tipo !== "boton" && !SOLO_ACUSE.test(normalizar(m.texto));
+    if (!delDueno && !delCliente) continue;
+    const u = ultimo.get(m.contact_hash);
+    if (!u || m.created_at >= u.at) ultimo.set(m.contact_hash, { at: m.created_at, resuelta: delDueno });
+  }
+  return new Set(Array.from(ultimo).filter(([, u]) => u.resuelta).map(([h]) => h));
+}
+const SOLO_ACUSE = /^\W*(?:(?:ok|oka|okey|dale|ya|listo|super|genial|perfecto|gracias|muchas|vale|bueno|si|\[reaction\])\W*)+$/;
+
+/** Lo que preguntó el cliente y lo que le contestó una persona: de aquí aprende. */
+export function paresRespondidos(mensajes: MensajeChat[], max = 40): { pregunta: string; respuesta: string }[] {
+  const por = new Map<string, MensajeChat[]>();
+  for (const m of mensajes) { const l = por.get(m.contact_hash); if (l) l.push(m); else por.set(m.contact_hash, [m]); }
+  const pares: { pregunta: string; respuesta: string; at: string }[] = [];
+  for (const l of Array.from(por.values())) {
+    let preguntas: string[] = [];
+    for (const m of l.slice().sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+      if (m.direccion === "entrante") { if (m.tipo !== "boton" && !SOLO_ACUSE.test(normalizar(m.texto))) preguntas = [...preguntas, sinDatos(limpiar(m.texto)).slice(0, 200)].slice(-3); }
+      else if (m.texto.startsWith(MARCA_MANUAL) && preguntas.length) { pares.push({ pregunta: preguntas.join(" / "), respuesta: sinDatos(limpiar(m.texto.replace(MARCA_MANUAL, ""))).slice(0, 400), at: m.created_at }); preguntas = []; }
+    }
+  }
+  return pares.sort((a, b) => b.at.localeCompare(a.at)).slice(0, max).map(({ pregunta, respuesta }) => ({ pregunta, respuesta }));
+}
+
+export interface Guardada { id: string; titulo: string; claves: string[] }
+export interface FrasesNuevas { id: string; titulo: string; claves: string[] }
+/** Otras formas en que la gente pregunta algo que ya tiene respuesta guardada: solo frases válidas y que no estén. */
+export function leerFrases(salida: unknown, guardadas: Guardada[]): FrasesNuevas[] {
+  return lista(json(salida)?.frases).map((x) => {
+    const g = guardadas[Number(x?.tema) - 1];
+    if (!g) return null;
+    const ya = new Set(g.claves.map((c) => normalizar(c)));
+    const claves = clavesValidas(x?.claves).filter((c) => !ya.has(normalizar(c)));
+    return claves.length ? { id: g.id, titulo: g.titulo, claves } : null;
+  }).filter((x): x is FrasesNuevas => !!x).slice(0, 8);
 }

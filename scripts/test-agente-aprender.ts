@@ -1,6 +1,6 @@
 // Analizar y aprender de las conversaciones. Sin red, base ni llaves. Ejecutar: npx tsx scripts/test-agente-aprender.ts
 import assert from "node:assert/strict";
-import { armarTranscripcion, leerAnalisis, leerPreguntas, clavesValidas, pendientesValidos, leerSoluciones, leerMensaje, leerAprendizaje } from "../src/lib/agente/aprender";
+import { armarTranscripcion, leerAnalisis, leerPreguntas, clavesValidas, pendientesValidos, leerSoluciones, leerMensaje, leerAprendizaje, resueltas, paresRespondidos, leerFrases } from "../src/lib/agente/aprender";
 
 const m = (contact_hash: string, direccion: "entrante" | "saliente", texto: string, h: string, tipo = "texto") => ({ contact_hash, direccion, texto, tipo, created_at: `2026-11-28T${h}:00Z` });
 const t = armarTranscripcion([
@@ -28,4 +28,10 @@ assert.equal(leerSoluciones("x", [h1], pend), null);
 assert.equal(leerMensaje(JSON.stringify({ mensaje: " Hola " })), "Hola"); assert.equal(leerMensaje("{}"), null);
 const ap = leerAprendizaje(JSON.stringify({ tema: "Sillas", respuesta: "Sí tenemos.", claves: ["sillas para niños", "hora"] }))!;
 assert.deepEqual(ap.claves, ["sillas para niños"]); assert.equal(leerAprendizaje(JSON.stringify({ tema: "x" })), null);
+const c = [m("r", "entrante", "tienen estacionamiento?", "10:00"), m("r", "saliente", "[manual] Sí, gratis.", "10:05"), m("r", "entrante", "ok gracias", "10:06"),
+  m("s", "saliente", "[manual] Hola", "09:00"), m("s", "entrante", "y el sábado?", "09:05"), m("t", "entrante", "hola que tal", "09:00"), m("t", "saliente", "[cerrado]", "09:01", "otro")];
+assert.deepEqual(Array.from(resueltas(c)).sort(), ["r", "t"]);
+assert.deepEqual(paresRespondidos(c), [{ pregunta: "tienen estacionamiento?", respuesta: "Sí, gratis." }]);
+const fr = leerFrases(JSON.stringify({ frases: [{ tema: 1, claves: ["donde dejo la moto", "estacionamiento para motos"] }, { tema: 9, claves: ["otra cosa larga"] }] }), [{ id: "g", titulo: "Motos", claves: ["estacionamiento para motos"] }]);
+assert.deepEqual(fr, [{ id: "g", titulo: "Motos", claves: ["donde dejo la moto"] }]);
 console.log("analizar y aprender: OK");
