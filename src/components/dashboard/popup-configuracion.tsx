@@ -3,26 +3,29 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, Circle, X } from "lucide-react";
 import { type PasoConfig } from "@/lib/configuracion-inicial";
+import { mostrarVentana } from "@/lib/consejos";
+import { guardarPreferencias, leerPreferencias } from "@/lib/consejos-preferencias";
 
-const KEY = "rb_popup_config_dia";
-const hoy = () => new Date().toISOString().slice(0, 10);
-const leer = (): string | null => { try { return localStorage.getItem(KEY); } catch { return null; } };
-const guardar = () => { try { localStorage.setItem(KEY, hoy()); } catch { /* sin almacenamiento */ } };
-
-// Ventana «Terminemos de configurar tu negocio»: aparece al entrar al Inicio mientras falte algo importante (una vez al día).
+// Ventana «Terminemos de configurar tu negocio»: sale UNA sola vez, en un negocio nuevo. Después la información queda en «Consejos».
 export function PopupConfiguracion() {
   const [faltan, setFaltan] = useState<PasoConfig[] | null>(null);
 
   useEffect(() => {
-    if (leer() === hoy()) return;
-    fetch("/api/configuracion/checklist").then((r) => (r.ok ? r.json() : null)).then((j) => {
-      const pend = ((j?.pasos as PasoConfig[]) || []).filter((p) => !p.manual && !p.hecho && (p.nivel === "esencial" || p.problema));
-      if (pend.length > 0) setFaltan(pend);
-    }).catch(() => {});
+    let vigente = true;
+    (async () => {
+      const pref = await leerPreferencias();
+      if (pref.popupVisto) return;
+      const j = await fetch("/api/configuracion/checklist").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const pend = ((j?.pasos as PasoConfig[]) || []).filter((p) => !p.manual && !p.hecho && (p.nivel === "esencial" || p.problema) && !pref.ocultos.includes(p.id));
+      if (!vigente || !mostrarVentana({ vista: pref.popupVisto, creado: j?.creado, pendientes: pend.length })) return;
+      setFaltan(pend);
+      void guardarPreferencias({ ...pref, popupVisto: true }); // basta con haberla visto
+    })();
+    return () => { vigente = false; };
   }, []);
 
   if (!faltan) return null;
-  const cerrar = () => { guardar(); setFaltan(null); };
+  const cerrar = () => setFaltan(null);
   const primero = faltan[0];
 
   return (
@@ -49,7 +52,7 @@ export function PopupConfiguracion() {
             </li>
           ))}
         </ul>
-        {faltan.length > 4 && <p className="mt-2 text-xs text-brand-gray">Y {faltan.length - 4} más en la guía de tu Inicio.</p>}
+        {faltan.length > 4 && <p className="mt-2 text-xs text-brand-gray">Y {faltan.length - 4} más en «Consejos», en tu Inicio.</p>}
         <div className="mt-4 flex gap-2">
           {primero.ruta && <Link href={primero.ruta} onClick={cerrar} className="flex-1 rounded-xl bg-brand-blue px-4 py-2.5 text-center text-sm font-semibold text-white">Empezar</Link>}
           <button onClick={cerrar} className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-brand-gray">Ahora no</button>

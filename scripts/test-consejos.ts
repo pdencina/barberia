@@ -1,0 +1,13 @@
+import { mostrarVentana as v, repartirConsejos } from "../src/lib/consejos";
+let f = 0;
+const ok = (c: boolean, t: string) => { if (!c) { f++; console.log("FALLA", t); } };
+const ahora = Date.parse("2026-11-28T12:00:00Z");
+ok(v({ vista: false, creado: "2026-11-27T12:00:00Z", pendientes: 2, ahora }), "negocio nuevo: sale una vez");
+ok(!v({ vista: true, creado: "2026-11-27T12:00:00Z", pendientes: 2, ahora }), "ya la vio");
+ok(!v({ vista: false, creado: "2026-08-18T12:00:00Z", pendientes: 2, ahora }), "negocio antiguo: nunca");
+ok(!v({ vista: false, creado: null, pendientes: 2, ahora }) && !v({ vista: false, creado: "2026-11-27T12:00:00Z", pendientes: 0, ahora }), "sin dato o sin pendientes");
+const p: any[] = [{ id: "a", hecho: false }, { id: "b", hecho: true }, { id: "c", hecho: false, manual: true }, { id: "d", hecho: false }];
+const r = repartirConsejos(p, ["c"], ["d"]);
+ok(r.activos.map((x) => x.id).join() === "a" && r.descartados.map((x) => x.id).join() === "d", "reparto");
+console.log(f ? `${f} FALLAS` : "OK consejos");
+process.exit(f ? 1 : 0);
