@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MessageCircle, ArrowLeft, Bot, UserRound, RefreshCw, Send, Sparkles, Image as ImagenIcono } from "lucide-react";
 import { PageHeader, Panel } from "@/components/ui/premium";
+import { AprenderPanel } from "@/components/whatsapp/aprender-panel";
 
 interface Resumen { conversaciones: number; persona: number; confuso: number; confirmacion: number; consulta: number; confirmacionesEnviadas: number; confirmadas: number; canceladas: number; salud: { clientesNuevos: number; reservasAgente: number; mensajesFallidos: number; enviosFallidos: number; ultimoEntrante: string | null } | null }
 type Etiqueta = "persona" | "confuso" | "confirmacion" | "consulta";
@@ -124,6 +125,11 @@ export default function WhatsappChatsPage() {
           )}
         </Panel>
       )}
+
+      <AprenderPanel
+        nombre={(contacto) => { const c = convs?.find((x) => x.contacto === contacto); return c ? (c.cliente ?? telefonoBonito(c.telefono)) : null; }}
+        onVer={(contacto) => { const c = convs?.find((x) => x.contacto === contacto); if (c) { setFiltro(null); setElegida(c); setTimeout(() => hilo.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 300); } }}
+      />
 
       <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
         <div className={`${elegida ? "hidden lg:block" : ""}`}>

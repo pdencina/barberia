@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { tipoDeAviso, responderAviso } from "../src/lib/agente/aviso-cliente";
-import { esCierreConversacion } from "../src/lib/agente/menu";
+import { esCierreConversacion, textoDeCierre } from "../src/lib/agente/menu";
 import { interpretarFecha, separarHora } from "../src/lib/agente/disponibilidad";
 
 async function main() {
@@ -24,6 +24,8 @@ async function main() {
   assert.equal(separarHora("para las 1545 porfa"), "para las 15:45 porfa");
   assert.equal(separarHora("a las 15.45"), "a las 15:45");
   assert.equal(separarHora("el 2026"), "el 2026");
+  for (const t of ["Super", "súper gracias", "Genial", "excelente bro"]) { assert.ok(esCierreConversacion(t), t); assert.match(textoDeCierre(t), /Genial/); }
+  assert.ok(!esCierreConversacion("super corte a qué hora")); assert.match(textoDeCierre("muchas gracias"), /De nada/);
   console.log("avisos del cliente: OK");
 }
 main();
