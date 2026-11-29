@@ -203,3 +203,17 @@ export function leerFrases(salida: unknown, guardadas: Guardada[]): FrasesNuevas
     return claves.length ? { id: g.id, titulo: g.titulo, claves } : null;
   }).filter((x): x is FrasesNuevas => !!x).slice(0, 8);
 }
+
+export interface CambioDeCita { telefono: string; cuando: string }
+/** Contactos cuya hora se creó, movió, canceló o atendió después de su último mensaje: en la agenda ya quedó resuelto. */
+export function resueltasEnAgenda(mensajes: (MensajeChat & { telefono: string | null })[], cambios: CambioDeCita[]): Set<string> {
+  const cola = (t: string) => t.replace(/\D/g, "").slice(-8);
+  const ultimo = new Map<string, { at: number; tel: string }>();
+  for (const m of mensajes) {
+    if (m.direccion !== "entrante" || !m.telefono || (m.tipo !== "boton" && SOLO_ACUSE.test(normalizar(m.texto)))) continue;
+    const at = Date.parse(m.created_at), u = ultimo.get(m.contact_hash);
+    if (!u || at > u.at) ultimo.set(m.contact_hash, { at, tel: cola(m.telefono) });
+  }
+  // Un minuto de margen: lo que el propio mensaje provoca al instante (p. ej. confirmar con el botón) no cuenta como resolverlo.
+  return new Set(Array.from(ultimo).filter(([, u]) => u.tel.length === 8 && cambios.some((c) => cola(c.telefono) === u.tel && Date.parse(c.cuando) > u.at + 60000)).map(([h]) => h));
+}

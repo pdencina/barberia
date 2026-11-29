@@ -18,6 +18,7 @@ const PREGUNTAS = [
   /\bno (?:me )?(?:ha )?(?:llego|llegado|llega)\b.{0,50}\b(?:correo|mail|email|confirmacion|mensaje|whatsapp|codigo)\b/,
   /\b(?:correo|mail|email|confirmacion|codigo)\b.{0,40}\bno (?:me )?(?:ha )?(?:llego|llegado|llega)\b/,
   /\b(?:cual|cuando|a que hora) (?:es|era|tengo) (?:mi )?(?:hora|cita|reserva)\b/,
+  /\ba que hora (?:me )?(?:tengo(?: (?:la |mi )?(?:hora|cita))?|me toca)(?: (?:para )?(?:hoy|ma[nñ]ana))?\s*\??$/,
   /\b(?:olvide|perdi|no se|no recuerdo) (?:mi |el )?codigo\b/,
 ];
 const CORREO = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;

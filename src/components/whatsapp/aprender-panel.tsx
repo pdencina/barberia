@@ -109,7 +109,7 @@ export function AprenderPanel({ nombre, onVer }: { nombre: (contacto: string) =>
       {analisis && (
         <div className="mt-3 space-y-3 text-sm text-brand-dark">
           <p>{analisis.resumen}</p>
-          <p className="text-xs text-brand-gray">Revisadas {analisis.revisadas} de {analisis.total} conversaciones de hoy.{analisis.ocultas ? ` No muestro ${analisis.ocultas} que ya respondiste o cerraste.` : ""}</p>
+          <p className="text-xs text-brand-gray">Revisadas {analisis.revisadas} de {analisis.total} conversaciones de hoy.{analisis.ocultas ? ` No muestro ${analisis.ocultas} ya resueltas (las respondiste, las cerraste o su hora ya cambió en la agenda).` : ""}</p>
           {analisis.fallas.length > 0 && <div><p className="font-semibold text-red-700">Para corregir</p><ul className="list-disc space-y-1 pl-5">{analisis.fallas.map((f, i) => <li key={i}>{f.problema}{f.solucion && <span className="text-brand-gray"> → {f.solucion}</span>}{ver(f.contacto)}{listo(f.contacto)}</li>)}</ul></div>}
           {analisis.pendientes.length > 0 && <div><p className="font-semibold text-amber-700">Siguen esperando</p><ul className="list-disc space-y-1 pl-5">{analisis.pendientes.map((f, i) => <li key={i}>{f.falta}{ver(f.contacto)}{listo(f.contacto)}</li>)}</ul></div>}
           {analisis.pendientes.some((p) => p.contacto) && !borradores && <button onClick={solucionar} disabled={!!ocupado} className="inline-flex items-center gap-1.5 rounded-xl bg-brand-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"><MessageSquare className="h-4 w-4" />{ocupado === "solucionar" ? "Preparando los mensajes…" : "Solucionar (escribirle a las personas)"}</button>}
@@ -129,7 +129,7 @@ export function AprenderPanel({ nombre, onVer }: { nombre: (contacto: string) =>
                     {b.estado !== "enviado" && <button onClick={() => enviar(i)} disabled={!b.abierta || b.estado === "enviando" || !!b.ia || !b.mensaje.trim()} className="rounded-xl bg-brand-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{b.estado === "enviando" ? "Enviando…" : "Enviar"}</button>}
                     {b.estado !== "enviado" && <button onClick={() => redactar(i)} disabled={!!b.ia || !!b.estado} className={boton}><Sparkles className="h-4 w-4" />{b.ia === "redactar" ? "Redactando…" : "Analizar y redactar"}</button>}
                     <button onClick={() => proponer(i)} disabled={!!b.ia || !b.mensaje.trim()} className={boton}><GraduationCap className="h-4 w-4" />{b.ia === "proponer" ? "Preparando…" : "Aprender de esta respuesta"}</button>
-                    {b.estado !== "enviado" && <button onClick={() => editar(i, { estado: "omitido" })} className={boton}>Omitir</button>}
+                    {b.estado !== "enviado" && <button onClick={() => resuelto(b.contacto)} className={boton}>Ya lo resolví</button>}
                   </div>
                   {b.aprendida && <p role="status" className="mt-2 text-emerald-700">Aprendida. El agente la usará cuando le escriban algo así.</p>}
                   {b.aprender && (

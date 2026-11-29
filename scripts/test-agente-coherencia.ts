@@ -6,7 +6,7 @@ import { responderDisponibilidad } from "../src/lib/agente/disponibilidad";
 
 async function main() {
   for (const t of ["quiero saber si nicolas tiene hora", "quiero saber si tienen hora mañana", "saber a que hora tiene disponible nicolas"]) assert.equal(preguntaPorSuCita(t), false, t);
-  for (const t of ["quiero saber a que hora tengo cita", "quiero saber si se agendo mi hora", "ya agende"]) assert.equal(preguntaPorSuCita(t), true, t);
+  for (const t of ["quiero saber a que hora tengo cita", "quiero saber si se agendo mi hora", "ya agende", "A qué hora tengo hoy?", "a que hora me toca mañana"]) assert.equal(preguntaPorSuCita(t), true, t);
   for (const t of ["de la mañana?", "no está mal el horario? creo que es muy temprano", "es correcto ese horario?"]) assert.ok(dudaDeHorario(t), t);
   for (const t of ["tienen hora de la mañana el lunes", "quiero a las 6", "hola"]) assert.ok(!dudaDeHorario(t), t);
   const datos: any = { negocio: { nombre: "X", linkReserva: "https://x.cl/r" }, profesionales: [{ id: "n", nombre: "Nicolás Levels", link: "https://x.cl/n", duracionMin: 30 }] };
