@@ -1,6 +1,6 @@
 // El agente cancela solo cuando cumple el plazo. Ejecutar: npx tsx scripts/test-agente-cancelar-chat.ts
 import assert from "node:assert/strict";
-import { pideCancelar, cancelarPorChat, ofrecerCancelar, type CitaCancelable } from "../src/lib/agente/cancelar-chat";
+import { pideCambiar, cambiarPorChat, pideCancelar, cancelarPorChat, ofrecerCancelar, type CitaCancelable } from "../src/lib/agente/cancelar-chat";
 
 const cita = (inicio: string, extra: Partial<CitaCancelable> = {}): CitaCancelable => ({ id: inicio, inicio, nombre: "Max", profesional: "Nicolás", conAbono: false, ...extra });
 const armar = (l: CitaCancelable[], ok = true) => { const hechas: string[] = []; return { hechas, ops: { citas: async () => l, cancelar: async (c: CitaCancelable) => { if (ok) hechas.push(c.id); return ok; } } }; };
@@ -20,6 +20,17 @@ async function main() {
   assert.ok((await cancelarPorChat(null, ahora, armar([cita("2026-12-05T06:00")], false).ops)).avisar);
   assert.match((await ofrecerCancelar(ahora, armar([cita("2026-12-05T06:00")]).ops))!, /responde \*cancelar\*/);
   assert.equal(await ofrecerCancelar(ahora, armar([cita("2026-11-28T16:00")]).ops), null);
+  for (const t of ["quiero cambiar mi hora", "Hola buenas disculpe me surgio un imprevisto podria cambiar la hora para otro día?", "necesito reagendar", "modificar mi cita", "cambiar la reserva porfa", "cambiar hora 2"]) assert.ok(pideCambiar(t), t);
+  for (const t of ["ya reagendé", "no quiero cambiar mi hora", "cuánto cuesta cambiar la hora", "quiero un cambio de look", "cancelar por favor"]) assert.equal(pideCambiar(t), null, t);
+  const preparadas: string[] = [];
+  const conCambio = (l: CitaCancelable[], ok = true) => { const x = armar(l); return { ...x, ops: { ...x.ops, prepararCambio: async (c: CitaCancelable) => { if (ok) preparadas.push(c.id); return ok; } } }; };
+  let k = conCambio([cita("2026-12-05T06:00")]);
+  r = await cambiarPorChat(null, ahora, k.ops); assert.ok(!r.avisar && /cancelo la anterior/.test(r.texto)); assert.equal(k.hechas.length, 0, "no cancela todavía"); assert.equal(preparadas.length, 1);
+  assert.ok((await cambiarPorChat(null, ahora, conCambio([cita("2026-11-28T17:00")]).ops)).avisar);
+  assert.ok((await cambiarPorChat(null, ahora, conCambio([cita("2026-12-05T06:00", { conAbono: true })]).ops)).avisar);
+  assert.ok((await cambiarPorChat(null, ahora, conCambio([cita("2026-12-05T06:00")], false).ops)).avisar);
+  assert.match((await cambiarPorChat(null, ahora, conCambio([cita("2026-12-01T10:00"), cita("2026-12-05T06:00")]).ops)).texto, /cambiar 1/);
+  assert.equal(preparadas.length, 1);
   console.log("cancelar por chat: OK");
 }
 main();

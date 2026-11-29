@@ -16,7 +16,7 @@ import { manejarAdmin, pideHorario, conAvisos, type OperacionesAdmin } from "./a
 import { manejarConsultaAdmin, botonesDeConsulta, esBotonDeConsulta, TEXTO_AL_CLIENTE, TEXTO_IMAGEN_CLIENTE, type OperacionesConsulta } from "./consultas";
 import type { Decision } from "./comprension";
 import { respuestaDeAtraso, atrasoSobreElMargen, AVISO_ATRASO_LARGO } from "./atraso";
-import { pideCancelar, cancelarPorChat, ofrecerCancelar, type OperacionesCancelar, type RespuestaCancelar } from "./cancelar-chat";
+import { pideCambiar, cambiarPorChat, pideCancelar, cancelarPorChat, ofrecerCancelar, type OperacionesCancelar, type RespuestaCancelar } from "./cancelar-chat";
 import { paredSantiago } from "./recordatorios-whatsapp";
 import { responderAviso, tipoDeAviso } from "./aviso-cliente";
 import { esPedidoGeneral, preguntaPreferencia, consultaDePreferencia } from "./pedir-hora";
@@ -73,7 +73,7 @@ export interface DependenciasWebhook {
   /** Entender antes de responder (comprension.ts). Sin esto, o con el interruptor apagado, se responde como siempre. */
   comprender?: (negocio: NegocioWebhook, contactHash: string, texto: string) => Promise<Decision | null>;
   /** Cancelar por pedido escrito ("cancelar por favor"). Sin esto lo ve el equipo. */
-  cancelarChat?: (negocio: NegocioWebhook, telefono: string) => OperacionesCancelar;
+  cancelarChat?: (negocio: NegocioWebhook, telefono: string, contactHash?: string) => OperacionesCancelar;
   /** Citas próximas de un cliente por su correo o código de reserva. Sin esto no se responde "¿quedó agendada mi hora?". */
   buscarCitas?: (tenantId: string, id: Parameters<BuscarCitas>[0]) => ReturnType<BuscarCitas>;
   /** Registro de conversaciones para que el dueño las revise (solo si el negocio lo encendió). Mejor esfuerzo: nunca debe romper la atención. */
@@ -116,6 +116,7 @@ export interface DependenciasWebhook {
   avisarAdministrador: (tenantId: string) => Promise<unknown>;
 }
 /** ¿Se le pregunta al dueño? Todo lo que el agente no entendió y diga algo (2 palabras o más); nunca un saludo, un número ni una palabra suelta. */
+const DICE_CUANDO = /\b(hoy|ma[nñ]ana|lunes|martes|miercoles|jueves|viernes|sabado|domingo|tarde|noche|a las?|\d{1,2} de [a-z]+)\b/;
 export const esConsultable = (t: string) => !esSaludo(t) && (t.match(/[a-záéíóúüñ]{2,}/gi)?.length ?? 0) >= 2;
 export class MigracionWebhookPendiente extends Error { constructor() { super("Falta aplicar la migración del webhook"); } }
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -303,6 +304,22 @@ export function crearManejadoresWebhook(config: {
                         await contar("respuestas_automaticas");
                       }
                     }
+                    // "Quiero cambiar mi hora": el agente deja anotada la actual, ofrece otra y la cancela solo cuando la nueva queda creada.
+                    if (!reiniciado && deps.cancelarChat && (tipo === "desconocido" || tipo === "modificar") && entradaTexto && !esBoton) {
+                      const cambio = pideCambiar(text);
+                      if (cambio) {
+                        try {
+                          const enCurso = chat ? await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()) : null;
+                          if (enCurso?.etapa !== "datos") {
+                            const r = await cambiarPorChat(cambio.numero,paredSantiago(deps.ahora()),deps.cancelarChat(n,para,p.remitenteHash));
+                            respuestaFaq = r.texto; reiniciado = true;
+                            if (chat) { try { await chat.borrarEstado(n.tenantId,p.remitenteHash); } catch { /* sin memoria */ } }
+                            if (r.avisar && deps.consultas) { try { await deps.consultas.abrir(n,p.remitenteHash,para,`🚨 URGENTE, ${r.avisar}: ${text}`.slice(0,300),undefined,true); } catch { /* el aviso es un extra */ } }
+                            await contar("respuestas_automaticas");
+                          }
+                        } catch { /* agenda no disponible: sigue el camino de siempre */ }
+                      }
+                    }
                     // "Cancelar por favor": dentro del plazo lo hace el agente. En medio de una reserva, "cancelar" es abandonar esa reserva.
                     if (!reiniciado && deps.cancelarChat && (tipo === "desconocido" || tipo === "cancelar") && entradaTexto && !esBoton) {
                       const pedido = pideCancelar(text), noAsiste = !pedido && tipoDeAviso(text) === "noasisto";
@@ -351,7 +368,8 @@ export function crearManejadoresWebhook(config: {
                     if (!reiniciado && respuestaFaq === null && deps.comprender && tipo === "desconocido" && entradaTexto && !esBoton && esConsultable(text) && !esCierreConversacion(text) && !esAfirmativoSuelto(text) && !tipoDeAviso(text) && !respuestaDeAtraso(text,datosNegocio)) {
                       try {
                         const enCurso = chat ? await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()) : null;
-                        const d = enCurso ? null : await deps.comprender(n,p.remitenteHash,text);
+                        const cambiando = chat?.precargado ? await chat.precargado(n.tenantId,p.remitenteHash,deps.ahora()) : null;
+                        const d = enCurso || cambiando ? null : await deps.comprender(n,p.remitenteHash,text);
                         if (d?.tipo === "preguntar") { respuestaFaq = d.pregunta; reiniciado = true; await contar("respuestas_automaticas"); }
                         else if (d?.tipo === "persona" && deps.consultas && await deps.consultas.abrir(n,p.remitenteHash,para,`${d.resumen} (escribió: ${text})`.slice(0,300))) { respuestaFaq = TEXTO_AL_CLIENTE; reiniciado = true; await contar("derivadas_persona"); }
                       } catch { /* si falla la comprensión, se responde como siempre */ }
@@ -507,7 +525,9 @@ export function crearManejadoresWebhook(config: {
                           const svTxt = servicioPedido(consulta,datosNegocio);
                           const svId = svTxt?.id ?? (previo?.etapa === "oferta" ? previo.datos.servicioId : undefined);
                           const sv = svId ? (datosNegocio?.servicios ?? []).find((x) => x.id === svId) : undefined;
-                          const consultaDisp = svTxt ? `${consulta} tienen horas` : consulta;
+                          // Cambiando su hora, basta que diga el día o la hora ("el viernes en la tarde").
+                          const cambiaHora = !previo && chat?.precargado && DICE_CUANDO.test(normalizar(consulta)) ? await chat.precargado(n.tenantId,p.remitenteHash,deps.ahora()).catch(() => null) : null;
+                          const consultaDisp = svTxt || cambiaHora ? `${consulta} tienen horas` : consulta;
                           const d = await conTiempoMaximo(responderDisponibilidad(consultaDisp,datosNegocio,{ahora:deps.ahora,horasLibres:deps.horasLibres,...(sv && typeof sv.duracionMin === "number" ? { servicio: { id: svId as string, nombre: sv.nombre, duracionMin: sv.duracionMin } } : {}),...(fechaOferta ? { fechaPorDefecto: fechaOferta } : {}),...(unica ? { profesionalPorDefecto: unica.id, horasOfrecidas: unica.horas } : {})}),6000);
                           if (d.tipo === "respuesta") {
                             // Pidió un servicio: se le dice quiénes lo hacen y cuánto dura, antes de las horas.

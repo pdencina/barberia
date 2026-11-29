@@ -11,6 +11,8 @@ export interface OperacionesCancelar {
   citas: () => Promise<CitaCancelable[]>;
   /** false = la cita cambió entre medio y no se tocó. */
   cancelar: (cita: CitaCancelable) => Promise<boolean>;
+  /** Deja anotado que esta cita se reemplaza (se cancela sola cuando quede la nueva). false = faltan datos para hacerlo solo. */
+  prepararCambio?: (cita: CitaCancelable) => Promise<boolean>;
 }
 export interface RespuestaCancelar { texto: string; avisar?: string }
 
@@ -45,4 +47,26 @@ export async function ofrecerCancelar(ahoraPared: string, ops: OperacionesCancel
   const c = await ops.citas();
   if (c.length !== 1 || c[0].conAbono || faltanHoras(c[0].inicio, ahoraPared) < HORAS_MIN_CANCELAR) return null;
   return `Gracias por avisarnos 🙌 Tienes hora ${describir(c[0], ahoraPared.slice(0, 10))}.\n\nSi quieres que la cancele, responde *cancelar*.`;
+}
+
+// Cambiar la hora escribiéndolo. No es destructivo: la anterior se cancela recién cuando la nueva queda creada.
+const CAMBIO = /\b(?:cambiar|cambio|cambiarme|mover|moverla|modificar|reagendar|reprogramar|postergar)\b(?: (?:mi|la|de|una|el dia de (?:mi|la)))? (?:hora|cita|reserva)\b|\b(?:reagendar|reagendarme|reprogramar)\b/;
+const NO_CAMBIO = /\bya\b|\bno (?:quiero|necesito|voy a) (?:cambiar|reagendar|modificar|mover|reprogramar)\b|\b(?:precio|cuesta|cobran|abono)\b/;
+export function pideCambiar(texto: string): { numero: number | null } | null {
+  if (typeof texto !== "string" || texto.length > 200) return null;
+  const t = limpio(texto).replace(/[¿?]/g, " ").replace(/\s+/g, " ").trim();
+  if (NO_CAMBIO.test(t) || !CAMBIO.test(t)) return null;
+  const n = /^(?:cambiar|reagendar|modificar) ([1-9])$|\b(?:hora|cita|reserva) ([1-9])$/.exec(t);
+  return { numero: n ? Number(n[1] ?? n[2]) : null };
+}
+
+export async function cambiarPorChat(numero: number | null, ahoraPared: string, ops: OperacionesCancelar): Promise<RespuestaCancelar> {
+  const citas = (await ops.citas()).slice(0, 6), hoy = ahoraPared.slice(0, 10);
+  if (!citas.length) return { texto: "No veo una hora próxima con tu número 🤔 Si quieres una nueva, dime qué día y hora prefieres. Si la reservaste con otro número, envíame tu *código de reserva* y el equipo la revisa.", avisar: "quiere cambiar su hora y no la encuentro" };
+  const cita = citas.length === 1 ? citas[0] : numero ? citas[numero - 1] : undefined;
+  if (!cita) return { texto: `¿Cuál quieres cambiar?\n\n${citas.map((c, i) => `${i + 1}. ${describir(c, hoy)}${c.nombre ? ` (${c.nombre})` : ""}`).join("\n")}\n\nResponde, por ejemplo: *cambiar 1*` };
+  if (faltanHoras(cita.inicio, ahoraPared) < HORAS_MIN_CANCELAR) return { texto: `Tu hora es ${describir(cita, hoy)} y faltan menos de ${HORAS_MIN_CANCELAR} horas, así que ya no se puede cambiar por este medio. Le aviso al equipo para que lo revise.`, avisar: "quiere cambiar su hora fuera de plazo" };
+  if (cita.conAbono) return { texto: `Tu hora ${describir(cita, hoy)} tiene un abono, así que el cambio lo revisa una persona. Le aviso al equipo y te responde por aquí.`, avisar: "quiere cambiar una hora con abono" };
+  if (!ops.prepararCambio || !(await ops.prepararCambio(cita))) return { texto: `Tu hora es ${describir(cita, hoy)}. Para cambiarla le aviso al equipo y te responden por aquí.`, avisar: "quiere cambiar su hora y faltan datos para hacerlo solo" };
+  return { texto: `Claro, te ayudo a cambiarla 🙌 Hoy tienes ${describir(cita, hoy)}.\n\nDime qué día y hora prefieres, y con quién (por ejemplo: «mañana a las 5 con Javier»). Apenas quede la nueva, cancelo la anterior.` };
 }
