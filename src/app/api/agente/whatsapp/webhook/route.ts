@@ -83,7 +83,7 @@ const handlers = () => crearManejadoresWebhook({
         await db.from("agent_comprension").upsert({ tenant_id: tenantId, contact_hash: contactHash, preguntas: d.tipo === "preguntar" ? seguidas + 1 : 0, updated_at: new Date().toISOString() }, { onConflict: "tenant_id,contact_hash" });
         return d;
       },
-      cancelarChat: (negocio, telefono) => {
+      cancelarChat: (negocio, telefono, contactHash) => {
         const tenantId = negocio.tenantId, cola = telefono.replace(/\D/g, "").slice(-8);
         const uno = (x: any) => (Array.isArray(x) ? x[0] : x);
         const filas = new Map<string, any>();
@@ -98,6 +98,15 @@ const handlers = () => crearManejadoresWebhook({
               .eq("tenant_id", tenantId).in("client_id", mios.map((c) => c.id)).in("status", ["scheduled", "confirmed"]).gte("start_time", paredSantiago(Date.now())).order("start_time", { ascending: true }).limit(6);
             if (r.error) throw new Error("agenda");
             return ((r.data ?? []) as any[]).map((a) => { filas.set(a.id, a); return { id: String(a.id), inicio: String(a.start_time), nombre: String(uno(a.client)?.name ?? "").split(" ")[0], profesional: String(uno(a.barber)?.name ?? "tu profesional"), conAbono: !!a.deposit_paid_at }; });
+          },
+          prepararCambio: async (cita) => {
+            if (!contactHash || !filas.has(cita.id)) return false;
+            // Para agendar la nueva sin volver a pedir datos (y cancelar la anterior) se necesitan correo y servicio.
+            const a = await db.from("appointments").select("client:clients!client_id(name,email),services:appointment_services(service_id)").eq("tenant_id", tenantId).eq("id", cita.id).maybeSingle();
+            const cl: any = uno((a.data as any)?.client);
+            if (!cl?.name || !cl?.email || !((a.data as any)?.services ?? [])[0]?.service_id) return false;
+            const up = await db.from("agent_reprogramaciones").upsert({ tenant_id: tenantId, contact_hash: contactHash, appointment_id: cita.id, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 30 * 60000).toISOString() }, { onConflict: "tenant_id,contact_hash" });
+            return !up.error;
           },
           cancelar: async (cita) => {
             const a = filas.get(cita.id);

@@ -364,7 +364,10 @@ export async function manejarReservaChat(texto: unknown, telefono: string, datos
   await deps.borrarEstado();
   if (r.ok) {
     await deps.contar("reservas_cerradas");
-    return { texto: `¡Listo, ${nombre.split(" ")[0]}! Tu hora quedó agendada:\n\n• *${sel.nombre}*\n• ${textoDeFecha(sel.fecha, hoy)} a las *${horaAmPm(sel.hora)}*\n• ${servicio.nombre}${lineaCodigo(r.codigo)}\n\nRecomendamos llegar unos minutos antes. Te enviamos el detalle a tu correo. Si necesitas cambiarla, escríbenos por aquí.` };
+    // Si venía cambiando su hora (p. ej. eligió otro servicio y hubo que pedir datos), la anterior también se cancela.
+    let anterior = false;
+    try { if (deps.precargado && (await deps.precargado())) { await deps.alReprogramar?.(r.citaId); anterior = true; } } catch { /* la nueva ya quedó: la anterior la ve una persona */ }
+    return { texto: `${anterior ? "Tu hora anterior quedó cancelada.\n\n" : ""}¡Listo, ${nombre.split(" ")[0]}! Tu hora quedó agendada:\n\n• *${sel.nombre}*\n• ${textoDeFecha(sel.fecha, hoy)} a las *${horaAmPm(sel.hora)}*\n• ${servicio.nombre}${lineaCodigo(r.codigo)}\n\nRecomendamos llegar unos minutos antes. Te enviamos el detalle a tu correo. Si necesitas cambiarla, escríbenos por aquí.` };
   }
   if (r.motivo === "ocupada") return { texto: "Esa hora se acaba de ocupar. Escríbeme y te muestro otras, por ejemplo: «tienen hora mañana»." };
   if (r.motivo === "no_cabe") return { texto: `Con *${servicio.nombre}* esa hora no alcanza: el servicio dura más de lo que le queda a *${sel.nombre}* ese día. Escríbeme «tienen hora para ${servicio.nombre.split(/[\s/]/)[0].toLowerCase()}» y te muestro las horas en que sí cabe.` };
