@@ -1,6 +1,6 @@
 // Analizar y aprender de las conversaciones. Sin red, base ni llaves. Ejecutar: npx tsx scripts/test-agente-aprender.ts
 import assert from "node:assert/strict";
-import { armarTranscripcion, leerAnalisis, leerPreguntas, clavesValidas, pendientesValidos, leerSoluciones, leerMensaje, leerAprendizaje, resueltas, paresRespondidos, leerFrases } from "../src/lib/agente/aprender";
+import { armarTranscripcion, leerAnalisis, leerPreguntas, clavesValidas, pendientesValidos, leerSoluciones, leerMensaje, leerAprendizaje, resueltas, resueltasEnAgenda, paresRespondidos, leerFrases } from "../src/lib/agente/aprender";
 
 const m = (contact_hash: string, direccion: "entrante" | "saliente", texto: string, h: string, tipo = "texto") => ({ contact_hash, direccion, texto, tipo, created_at: `2026-11-28T${h}:00Z` });
 const t = armarTranscripcion([
@@ -34,4 +34,6 @@ assert.deepEqual(Array.from(resueltas(c)).sort(), ["r", "t"]);
 assert.deepEqual(paresRespondidos(c), [{ pregunta: "tienen estacionamiento?", respuesta: "Sí, gratis." }]);
 const fr = leerFrases(JSON.stringify({ frases: [{ tema: 1, claves: ["donde dejo la moto", "estacionamiento para motos"] }, { tema: 9, claves: ["otra cosa larga"] }] }), [{ id: "g", titulo: "Motos", claves: ["estacionamiento para motos"] }]);
 assert.deepEqual(fr, [{ id: "g", titulo: "Motos", claves: ["donde dejo la moto"] }]);
+const conTel = [{ ...m("v", "entrante", "lo voy a hacer por la pagina", "10:04"), telefono: "56959585589" }, { ...m("w", "entrante", "tienen sillas?", "10:00"), telefono: "56956825722" }];
+assert.deepEqual(Array.from(resueltasEnAgenda(conTel, [{ telefono: "+56 9 5958 5589", cuando: "2026-11-28T10:07:00Z" }, { telefono: "+56956825722", cuando: "2026-11-28T09:00:00Z" }])), ["v"]);
 console.log("analizar y aprender: OK");

@@ -5,7 +5,7 @@ import { contextoChats, VENTANA_RESPUESTA_MS } from "@/lib/agente/chats-acceso";
 import { MODELO_IA } from "@/lib/agente/ia-respuesta";
 import { ahoraChile } from "@/lib/agente/disponibilidad";
 import { ORDEN_SABER_CHAT } from "@/lib/agente/consultas";
-import { armarTranscripcion, sistemaAnalisis, sistemaPreguntas, leerAnalisis, leerPreguntas, clavesValidas, type MensajeChat, type Pendiente, pendientesValidos, sistemaSolucionar, leerSoluciones, reglaDeVigencia, sistemaRedactarUno, leerMensaje, SISTEMA_APRENDER_UNA, leerAprendizaje, resueltas, paresRespondidos, leerFrases, type Guardada } from "@/lib/agente/aprender";
+import { armarTranscripcion, sistemaAnalisis, sistemaPreguntas, leerAnalisis, leerPreguntas, clavesValidas, type MensajeChat, type Pendiente, pendientesValidos, sistemaSolucionar, leerSoluciones, reglaDeVigencia, sistemaRedactarUno, leerMensaje, SISTEMA_APRENDER_UNA, leerAprendizaje, resueltas, resueltasEnAgenda, paresRespondidos, leerFrases, type Guardada } from "@/lib/agente/aprender";
 
 // Solo administración. La IA se llama únicamente cuando el dueño toca un botón; nada se le envía a clientes.
 export const dynamic = "force-dynamic";
@@ -60,6 +60,14 @@ async function solucionar(db: any, tenantId: string, pendientes: Pendiente[]) {
 }
 
 const ahoraTexto = () => { const a = ahoraChile(Date.now()); return `${a.fecha} ${String(Math.floor(a.minutos / 60)).padStart(2, "0")}:${String(a.minutos % 60).padStart(2, "0")}`; };
+
+/** Horas creadas o modificadas desde `desde`, con el teléfono del cliente. Si falla, no se da nada por resuelto. */
+async function cambiosDeCitas(db: any, tenantId: string, desde: string) {
+  try {
+    const r = await fetchAllRows<any>(() => db.from("appointments").select("id,updated_at,client:clients(phone)").eq("tenant_id", tenantId).gte("updated_at", desde));
+    return r.map((a) => ({ telefono: String((Array.isArray(a.client) ? a.client[0] : a.client)?.phone ?? ""), cuando: String(a.updated_at) }));
+  } catch { return []; }
+}
 
 async function pedirIA(llave: string, system: string, content: string): Promise<string | null> {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -161,7 +169,7 @@ export async function POST(req: NextRequest) {
       const a = leerAnalisis(salida, t.contactos);
       if (!a) return error("No se pudo analizar ahora. Intenta de nuevo.", 502);
       // Lo que una persona ya respondió o cerró no se vuelve a mostrar (queda como material para «Aprender»).
-      const listas = resueltas(filas), queda = (x: { contacto: string | null }) => !x.contacto || !listas.has(x.contacto);
+      const listas = new Set([...Array.from(resueltas(filas)), ...Array.from(resueltasEnAgenda(filas, await cambiosDeCitas(db, c.tenantId, desde)))]), queda = (x: { contacto: string | null }) => !x.contacto || !listas.has(x.contacto);
       const ocultas = new Set([...a.fallas, ...a.pendientes].filter((x) => !queda(x)).map((x) => x.contacto)).size;
       return NextResponse.json({ ...base, ...a, fallas: a.fallas.filter(queda), pendientes: a.pendientes.filter(queda), ocultas });
     }
