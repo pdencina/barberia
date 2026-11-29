@@ -5,7 +5,7 @@ import { contextoChats, VENTANA_RESPUESTA_MS } from "@/lib/agente/chats-acceso";
 import { MODELO_IA } from "@/lib/agente/ia-respuesta";
 import { ahoraChile } from "@/lib/agente/disponibilidad";
 import { ORDEN_SABER_CHAT } from "@/lib/agente/consultas";
-import { armarTranscripcion, sistemaAnalisis, sistemaPreguntas, leerAnalisis, leerPreguntas, clavesValidas, type MensajeChat, type Pendiente, pendientesValidos, sistemaSolucionar, leerSoluciones, sistemaRedactarUno, leerMensaje, SISTEMA_APRENDER_UNA, leerAprendizaje, resueltas, paresRespondidos, leerFrases, type Guardada } from "@/lib/agente/aprender";
+import { armarTranscripcion, sistemaAnalisis, sistemaPreguntas, leerAnalisis, leerPreguntas, clavesValidas, type MensajeChat, type Pendiente, pendientesValidos, sistemaSolucionar, leerSoluciones, reglaDeVigencia, sistemaRedactarUno, leerMensaje, SISTEMA_APRENDER_UNA, leerAprendizaje, resueltas, paresRespondidos, leerFrases, type Guardada } from "@/lib/agente/aprender";
 
 // Solo administración. La IA se llama únicamente cuando el dueño toca un botón; nada se le envía a clientes.
 export const dynamic = "force-dynamic";
@@ -45,7 +45,7 @@ async function solucionar(db: any, tenantId: string, pendientes: Pendiente[]) {
   try {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST", headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: MODELO_IA, max_tokens: 3000, thinking: { type: "disabled" }, system: sistemaSolucionar(typeof ctx.data?.contexto === "string" ? ctx.data.contexto : ""), messages: [{ role: "user", content: `<conversaciones>\n${t.texto}</conversaciones>` }] }),
+      body: JSON.stringify({ model: MODELO_IA, max_tokens: 3000, thinking: { type: "disabled" }, system: `${reglaDeVigencia(ahoraTexto())}\n\n${sistemaSolucionar(typeof ctx.data?.contexto === "string" ? ctx.data.contexto : "")}`, messages: [{ role: "user", content: `<conversaciones>\n${t.texto}</conversaciones>` }] }),
       signal: AbortSignal.timeout(50000),
     });
     const j: any = res.ok ? await res.json().catch(() => null) : null;
@@ -58,6 +58,8 @@ async function solucionar(db: any, tenantId: string, pendientes: Pendiente[]) {
     }) });
   } catch { return error("La IA tardó demasiado o falló. Intenta de nuevo.", 502); }
 }
+
+const ahoraTexto = () => { const a = ahoraChile(Date.now()); return `${a.fecha} ${String(Math.floor(a.minutos / 60)).padStart(2, "0")}:${String(a.minutos % 60).padStart(2, "0")}`; };
 
 async function pedirIA(llave: string, system: string, content: string): Promise<string | null> {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -87,7 +89,7 @@ async function desdeRespuesta(db: any, tenantId: string, accion: "redactar" | "p
     const agenda = await agendaPorContacto(db, tenantId, ahoraChile(Date.now()).fecha, r.data);
     const t = armarTranscripcion(r.data, undefined, new Map([[contacto, `${agenda.get(contacto) ?? "sin horas de hoy en adelante"}\nPENDIENTE: ${pendiente}`]]));
     const ctx = await db.from("agent_ai_context").select("contexto").eq("tenant_id", tenantId).maybeSingle();
-    const mensaje = leerMensaje(await pedirIA(llave, sistemaRedactarUno(typeof ctx.data?.contexto === "string" ? ctx.data.contexto : ""), `<conversaciones>\n${t.texto}</conversaciones>\n<idea>${texto}</idea>`));
+    const mensaje = leerMensaje(await pedirIA(llave, `${reglaDeVigencia(ahoraTexto())}\n\n${sistemaRedactarUno(typeof ctx.data?.contexto === "string" ? ctx.data.contexto : "")}`, `<conversaciones>\n${t.texto}</conversaciones>\n<idea>${texto}</idea>`));
     return mensaje ? NextResponse.json({ mensaje }) : error("No se pudo redactar. Intenta de nuevo.", 502);
   } catch { return error("La IA tardó demasiado o falló. Intenta de nuevo.", 502); }
 }

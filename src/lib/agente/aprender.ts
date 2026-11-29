@@ -99,6 +99,8 @@ export function leerPreguntas(salida: unknown): PreguntaAprender[] | null {
 }
 
 export const MAX_SOLUCIONAR = 10;
+/** Para que no se ofrezcan horas que ya pasaron ("hoy a las 15:30" escrito de noche). `ahora` = hora de Chile "2026-11-28 23:05". */
+export const reglaDeVigencia = (ahora: string) => `AHORA ES ${ahora} (hora de Chile). No ofrezcas ni repitas horas o disponibilidades que ya pasaron o que se mencionaron antes en el chat: las listas antiguas ya no sirven. Si el cliente quería reservar, invítalo a decir qué día y hora prefiere.`;
 export interface Pendiente { contacto: string; falta: string }
 
 /** Los pendientes que llegan del navegador: validados, uno por persona (se juntan sus temas). */
