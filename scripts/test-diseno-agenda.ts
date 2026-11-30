@@ -1,7 +1,7 @@
 // npx tsx scripts/test-diseno-agenda.ts
 import assert from "node:assert/strict";
 import { ajusteDeBanner } from "../src/lib/banner-ajuste";
-import { cssMedidas, normalizarDiseno, normalizarTarjetas, textoSobre, TARJETAS_DEFECTO, TEMAS } from "../src/lib/diseno-agenda";
+import { cssMedidas, normalizarDiseno, normalizarPorPantalla, normalizarTarjetas, textoSobre, TARJETAS_DEFECTO, TEMAS } from "../src/lib/diseno-agenda";
 
 const base = (v: unknown) => { const { tema, opacidad, movimiento } = normalizarDiseno(v); return { tema, opacidad, movimiento }; };
 assert.deepEqual(base(null), { tema: "clasico", opacidad: 30, movimiento: true });
@@ -29,4 +29,11 @@ const g = { url: "a", movil: { x: -5, y: 80, zoom: 900 } };
 assert.deepEqual(ajusteDeBanner(g, "a").movil, { x: 0, y: 80, zoom: 300 });
 assert.deepEqual(ajusteDeBanner(g, "a").pc, { x: 50, y: 50, zoom: 100 });
 assert.deepEqual(ajusteDeBanner(g, "b").movil, { x: 50, y: 50, zoom: 100 });
+// Por pantalla: lo antiguo (un solo diseño) vale para las dos; lo nuevo se respeta por separado.
+const antiguo = normalizarPorPantalla({ tema: "navidad", medidas: { movil: { botones: 80 } } });
+assert.deepEqual(antiguo.movil, antiguo.pc);
+assert.equal(antiguo.movil.medidas.movil.botones, 80);
+const dos = normalizarPorPantalla({ movil: { tema: "navidad" }, pc: { tema: "clasico" } });
+assert.deepEqual([dos.movil.tema, dos.pc.tema], ["navidad", "clasico"]);
+assert.deepEqual(normalizarPorPantalla(dos), dos);
 console.log("OK diseño de agenda");

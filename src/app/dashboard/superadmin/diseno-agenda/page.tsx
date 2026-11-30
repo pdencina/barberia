@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Monitor, Smartphone } from "lucide-react";
-import { BLOQUES, COLOR_ADORNOS, COLORES_EDITABLES, ESCALA_MAX, ESCALA_MIN, MEDIDAS_DEFECTO, OPCIONES, temaPorId, TEMAS, TARJETAS_DEFECTO, OPACIDAD_MIN, OPACIDAD_MAX, type DisenoAgenda, type Medidas, type Tarjetas } from "@/lib/diseno-agenda";
+import { BLOQUES, COLOR_ADORNOS, COLORES_EDITABLES, ESCALA_MAX, ESCALA_MIN, MEDIDAS_DEFECTO, OPCIONES, temaPorId, TEMAS, TARJETAS_DEFECTO, OPACIDAD_MIN, OPACIDAD_MAX, type DisenoAgenda, type DisenoPorPantalla, type Medidas, type Tarjetas } from "@/lib/diseno-agenda";
 import { THEMES } from "@/lib/themes";
 import { BannerEncuadre } from "@/components/settings/banner-encuadre";
 import { useToast } from "@/components/ui/toast";
 import { Spinner } from "@/components/ui/spinner";
 
 // Super admin: cómo se ve la página de reservas (decoración, colores, tarjetas y etiquetas), general o por negocio, con vista previa real.
-interface Datos { general: DisenoAgenda; propios: Record<string, DisenoAgenda>; negocios: { id: string; name: string; slug: string }[] }
+interface Datos { general: DisenoPorPantalla; propios: Record<string, DisenoPorPantalla>; negocios: { id: string; name: string; slug: string }[] }
 
 const PANTALLAS = { celular: { ancho: 390, alto: 760 }, pc: { ancho: 1280, alto: 900 } };
 const caja = "rounded-2xl border border-gray-100 bg-white p-4 space-y-3";
@@ -51,7 +51,7 @@ export default function DisenoAgendaPage() {
   const [fallo, setFallo] = useState("");
   const [alcance, setAlcance] = useState(""); // "" = general; si no, id del negocio
   const [muestra, setMuestra] = useState(""); // negocio que se usa para ver el diseño general
-  const [borrador, setBorrador] = useState<DisenoAgenda | null>(null);
+  const [borradores, setBorradores] = useState<DisenoPorPantalla | null>(null);
   const [pantalla, setPantalla] = useState<"celular" | "pc">("celular");
   const [guardando, setGuardando] = useState(false);
   const [recarga, setRecarga] = useState(0); // vuelve a cargar la vista previa tras guardar la portada
@@ -59,14 +59,18 @@ export default function DisenoAgendaPage() {
   const contenedor = useRef<HTMLDivElement>(null);
   const [ancho, setAncho] = useState(360);
 
-  const cargar = useCallback(async (para: string) => {
+  // conservar: la pantalla cuyo borrador sin guardar no se pisa al recargar.
+  const cargar = useCallback(async (para: string, conservar?: "movil" | "pc") => {
     const r = await fetch("/api/superadmin/diseno-agenda", { cache: "no-store" }).catch(() => null);
     const d = await r?.json().catch(() => null);
     if (!r?.ok) { setFallo(d?.error || "No se pudo cargar"); return; }
-    setDatos(d); setBorrador((para && d.propios[para]) || d.general);
+    const publicado: DisenoPorPantalla = (para && d.propios[para]) || d.general;
+    setDatos(d); setBorradores((b) => (conservar && b ? { ...publicado, [conservar]: b[conservar] } : publicado));
     setMuestra((m) => m || (d.negocios.find((n: any) => /levels/i.test(n.name)) || d.negocios[0])?.id || "");
   }, []);
   useEffect(() => { cargar(""); }, [cargar]);
+
+  const borrador = borradores?.[pantalla === "celular" ? "movil" : "pc"] || null;
 
   // La vista previa es la página de reservas de verdad: se le envía el borrador (no publica nada).
   const enviar = useCallback(() => { if (borrador) marco.current?.contentWindow?.postMessage({ type: "rb-diseno", diseno: borrador }, window.location.origin); }, [borrador]);
@@ -85,31 +89,36 @@ export default function DisenoAgendaPage() {
   }, [datos]);
 
   if (fallo) return <p className="p-6 text-sm text-red-600">{fallo}</p>;
-  if (!datos || !borrador) return <div className="flex justify-center py-16"><Spinner /></div>;
+  if (!datos || !borradores || !borrador) return <div className="flex justify-center py-16"><Spinner /></div>;
 
+  const cual = pantalla === "celular" ? "movil" : "pc";
+  const otra = cual === "movil" ? "pc" : "movil";
+  const nombreDe = (p: "movil" | "pc") => (p === "movil" ? "celular" : "PC");
+  const nombrePantalla = nombreDe(cual);
   const propio = alcance ? datos.propios[alcance] : undefined;
-  const publicado = propio || datos.general;
-  const cambios = JSON.stringify(borrador) !== JSON.stringify(publicado);
+  const publicados = propio || datos.general;
+  const publicado = publicados[cual];
+  const cambiosEn = (p: "movil" | "pc") => JSON.stringify(borradores[p]) !== JSON.stringify(publicados[p]);
   const negocio = datos.negocios.find((n) => n.id === (alcance || muestra));
   const t = borrador.tarjetas;
-  const poner = (p: Partial<DisenoAgenda>) => setBorrador({ ...borrador, ...p });
-  const tarjetas = (p: Partial<Tarjetas>) => poner({ tarjetas: { ...t, ...p } });
+  const poner = (v: Partial<DisenoAgenda>) => setBorradores({ ...borradores, [cual]: { ...borrador, ...v } });
+  const tarjetas = (v: Partial<Tarjetas>) => poner({ tarjetas: { ...t, ...v } });
   const cambiarAlcance = (id: string) => {
-    if (cambios && !window.confirm("Tienes cambios sin publicar. ¿Descartarlos?")) return;
-    setAlcance(id); setBorrador((id && datos.propios[id]) || datos.general);
+    if ((cambiosEn("movil") || cambiosEn("pc")) && !window.confirm("Tienes cambios sin guardar. ¿Descartarlos?")) return;
+    setAlcance(id); setBorradores((id && datos.propios[id]) || datos.general);
   };
 
-  const guardar = async (cuerpo: object, mensaje: string) => {
+  const enviarCambio = async (cuerpo: object, mensaje: string, conservar?: "movil" | "pc") => {
     setGuardando(true);
     const r = await fetch("/api/superadmin/diseno-agenda", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) }).catch(() => null);
     const d = await r?.json().catch(() => null);
     if (!r?.ok) showToast(d?.error || "No se pudo guardar", "error");
-    else { showToast(mensaje, "success"); await cargar(alcance); }
+    else { showToast(mensaje, "success"); await cargar(alcance, conservar); }
     setGuardando(false);
   };
+  const guardar = (p: "movil" | "pc") => enviarCambio({ tenantId: alcance || null, pantalla: p, diseno: borradores[p] },
+    `Guardado para ${nombreDe(p)} ${alcance ? `en ${negocio?.name}` : "en todos los negocios"}`, p === "movil" ? "pc" : "movil");
 
-  const cual = pantalla === "celular" ? "movil" : "pc";
-  const nombrePantalla = pantalla === "celular" ? "celular" : "PC";
   const m = borrador.medidas[cual];
   const medidas = (v: Partial<Medidas>) => poner({ medidas: { ...borrador.medidas, [cual]: { ...m, ...v } } });
   const escalaDe = (k: keyof Medidas, titulo: string, max = ESCALA_MAX) => <Medida key={k} titulo={titulo} valor={m[k]} original={100} min={ESCALA_MIN} max={max} paso={5} unidad="%" onChange={(v) => medidas({ [k]: v ?? 100 })} />;
@@ -140,10 +149,18 @@ export default function DisenoAgendaPage() {
         </label>
         {alcance ? (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-brand-gray">
-            <span>{propio ? "Este negocio tiene un diseño propio: los cambios del general no le llegan." : "Este negocio usa el general. Si publicas aquí, quedará con diseño propio."}</span>
-            {propio && <button type="button" disabled={guardando} onClick={() => guardar({ tenantId: alcance, usarGeneral: true }, "El negocio volvió al diseño general")} className="rounded-lg border border-gray-200 px-3 py-1.5 font-semibold text-brand-dark">Volver al general</button>}
+            <span>{propio ? "Este negocio tiene un diseño propio: los cambios del general no le llegan." : "Este negocio usa el general. Si guardas aquí, quedará con diseño propio."}</span>
+            {propio && <button type="button" disabled={guardando} onClick={() => enviarCambio({ tenantId: alcance, usarGeneral: true }, "El negocio volvió al diseño general")} className="rounded-lg border border-gray-200 px-3 py-1.5 font-semibold text-brand-dark">Volver al general</button>}
           </div>
-        ) : nPropios > 0 && <p className="text-xs text-amber-700">{nPropios} negocio(s) con diseño propio no cambian al publicar el general.</p>}
+        ) : nPropios > 0 && <p className="text-xs text-amber-700">{nPropios} negocio(s) con diseño propio no cambian al guardar el general.</p>}
+      </div>
+
+      <div className="sticky top-2 z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-brand-blue bg-white p-3 shadow">
+        <p className="text-sm text-brand-dark">Todo lo de abajo es solo para <b>{nombrePantalla}</b></p>
+        <div className="flex flex-wrap items-center gap-2">
+          {selectorPantalla}
+          <button type="button" onClick={() => { if (window.confirm(`¿Reemplazar el diseño de ${nombreDe(otra)} (sin guardarlo aún) con este?`)) { setBorradores({ ...borradores, [otra]: borrador }); setPantalla(otra === "movil" ? "celular" : "pc"); } }} className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-brand-gray">Copiar a {nombreDe(otra)}</button>
+        </div>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
@@ -170,17 +187,11 @@ export default function DisenoAgendaPage() {
             <label className="flex items-center gap-2 text-sm text-brand-dark"><input type="checkbox" checked={borrador.movimiento} onChange={(e) => poner({ movimiento: e.target.checked })} /> Adornos en movimiento</label>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-brand-blue/40 bg-brand-blue/5 p-3">
-            <p className="text-sm text-brand-dark">Ajustando tamaños para: <b>{nombrePantalla}</b></p>
-            {selectorPantalla}
-          </div>
-
           <div className={caja}>
             <h2 className="text-sm font-bold text-brand-dark">Tarjetas de profesionales</h2>
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-gray">Forma (vale para celular y PC)</p>
-            <Elegir titulo="Forma de la tarjeta" opciones={OPCIONES.forma} valor={t.forma} onChange={(forma) => tarjetas({ forma })} />
+                        <Elegir titulo="Forma de la tarjeta" opciones={OPCIONES.forma} valor={t.forma} onChange={(forma) => tarjetas({ forma })} />
             <Elegir titulo="Forma de la foto" opciones={OPCIONES.foto} valor={t.foto} onChange={(foto) => tarjetas({ foto })} />
-            <p className="border-t border-gray-100 pt-3 text-[11px] font-semibold uppercase tracking-wide text-brand-blue">Tamaño y espacios en {nombrePantalla}</p>
+            <p className="border-t border-gray-100 pt-3 text-[11px] font-semibold uppercase tracking-wide text-brand-blue">Tamaño y espacios</p>
             {pantalla === "celular"
               ? <Elegir titulo="Profesionales por fila" opciones={OPCIONES.columnasMovil} valor={t.columnasMovil} onChange={(columnasMovil) => tarjetas({ columnasMovil })} />
               : <Elegir titulo="Tamaño de las tarjetas" opciones={OPCIONES.tamano} valor={t.tamano} onChange={(tamano) => tarjetas({ tamano })} />}
@@ -217,13 +228,12 @@ export default function DisenoAgendaPage() {
 
           <div className={caja}>
             <h2 className="text-sm font-bold text-brand-dark">Etiquetas (especialidades)</h2>
-            <label className="flex items-center gap-2 text-sm text-brand-dark"><input type="checkbox" checked={t.etiquetasPc} onChange={(e) => { setPantalla("pc"); tarjetas({ etiquetasPc: e.target.checked }); }} /> Mostrar en PC</label>
-            <label className="flex items-center gap-2 text-sm text-brand-dark"><input type="checkbox" checked={t.etiquetasMovil} onChange={(e) => { setPantalla("celular"); tarjetas({ etiquetasMovil: e.target.checked }); }} /> Mostrar en celular</label>
+            <label className="flex items-center gap-2 text-sm text-brand-dark"><input type="checkbox" checked={cual === "pc" ? t.etiquetasPc : t.etiquetasMovil} onChange={(e) => tarjetas(cual === "pc" ? { etiquetasPc: e.target.checked } : { etiquetasMovil: e.target.checked })} /> Mostrar etiquetas en {nombrePantalla}</label>
             <Elegir titulo="Estilo" opciones={OPCIONES.estiloEtiqueta} valor={t.estiloEtiqueta} onChange={(estiloEtiqueta) => tarjetas({ estiloEtiqueta })} />
             <Elegir titulo="Cuántas por profesional" opciones={OPCIONES.cantidadEtiquetas} valor={t.cantidadEtiquetas} onChange={(cantidadEtiquetas) => tarjetas({ cantidadEtiquetas })} />
             <p className="text-[11px] text-brand-gray">Salen las especialidades que cada profesional tiene en su ficha. Quien no tenga ninguna, sale sin etiqueta.</p>
           </div>
-          <button type="button" onClick={() => poner({ tarjetas: TARJETAS_DEFECTO, medidas: { movil: MEDIDAS_DEFECTO, pc: MEDIDAS_DEFECTO } })} className="text-xs font-semibold text-brand-gray underline">Restaurar tarjetas y tamaños originales</button>
+          <button type="button" onClick={() => poner({ tarjetas: TARJETAS_DEFECTO, medidas: { movil: MEDIDAS_DEFECTO, pc: MEDIDAS_DEFECTO } })} className="text-xs font-semibold text-brand-gray underline">Restaurar tarjetas y tamaños originales de {nombrePantalla}</button>
         </div>
 
         <div className="min-w-0 xl:sticky xl:top-4 xl:self-start">
@@ -252,11 +262,15 @@ export default function DisenoAgendaPage() {
       </div>
 
       <div className="sticky bottom-3 z-30 flex flex-wrap items-center gap-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-lg">
-        <button type="button" disabled={(!cambios && !(alcance && !propio)) || guardando} onClick={() => guardar({ tenantId: alcance || null, diseno: borrador }, alcance ? `Publicado en ${negocio?.name}` : "Publicado para todos los negocios")} className="rounded-xl bg-brand-blue px-4 py-2.5 text-sm font-bold text-white disabled:opacity-40">
-          {guardando ? "Publicando…" : alcance ? `Publicar solo en ${negocio?.name}` : "Publicar para todos"}
-        </button>
-        {cambios && <button type="button" onClick={() => setBorrador(publicado)} className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-brand-gray">Descartar cambios</button>}
-        <span className="text-xs text-brand-gray">{cambios ? "Hay cambios sin publicar." : "Todo publicado."}</span>
+        {(["movil", "pc"] as const).map((x) => (
+          <button key={x} type="button" disabled={(!cambiosEn(x) && !(alcance && !propio)) || guardando} onClick={() => guardar(x)} className="inline-flex items-center gap-2 rounded-xl bg-brand-blue px-4 py-2.5 text-sm font-bold text-white disabled:opacity-40">
+            {x === "movil" ? <Smartphone className="h-4 w-4" /> : <Monitor className="h-4 w-4" />} Guardar para {nombreDe(x)}
+          </button>
+        ))}
+        {cambiosEn(cual) && <button type="button" onClick={() => setBorradores({ ...borradores, [cual]: publicado })} className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-brand-gray">Descartar cambios de {nombrePantalla}</button>}
+        <span className="w-full text-xs text-brand-gray">
+          {cambiosEn("movil") || cambiosEn("pc") ? `Sin guardar: ${[cambiosEn("movil") && "celular", cambiosEn("pc") && "PC"].filter(Boolean).join(" y ")}.` : "Todo guardado."} {alcance ? `Solo cambia ${negocio?.name}.` : "Cambia en todos los negocios."}
+        </span>
       </div>
     </div>
   );

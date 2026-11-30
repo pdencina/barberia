@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, getCurrentUserRoleAndTenant } from "@/lib/supabase/server";
-import { claveDe, CLAVE_GENERAL, esUuid, normalizarDiseno, TEMAS } from "@/lib/diseno-agenda";
+import { claveDe, CLAVE_GENERAL, esUuid, normalizarDiseno, normalizarPorPantalla, TEMAS } from "@/lib/diseno-agenda";
 
 export const dynamic = "force-dynamic";
 
@@ -23,12 +23,13 @@ export async function GET() {
   let general: unknown = null;
   for (const f of (data as any[]) || []) {
     if (f.key === CLAVE_GENERAL) general = f.value;
-    else if (f.key.startsWith(`${CLAVE_GENERAL}:`) && !f.value?.usarGeneral) propios[f.key.slice(CLAVE_GENERAL.length + 1)] = normalizarDiseno(f.value);
+    else if (f.key.startsWith(`${CLAVE_GENERAL}:`) && !f.value?.usarGeneral) propios[f.key.slice(CLAVE_GENERAL.length + 1)] = normalizarPorPantalla(f.value);
   }
-  return NextResponse.json({ general: normalizarDiseno(general), propios, negocios: tenants || [] });
+  return NextResponse.json({ general: normalizarPorPantalla(general), propios, negocios: tenants || [] });
 }
 
-// Publica el diseño general, o el propio de un negocio ({tenantId}); con {usarGeneral:true} el negocio vuelve al general. Solo super_admin.
+// Publica el diseño de UNA pantalla (celular o PC) del general o de un negocio ({tenantId}); la otra queda como está.
+// Con {usarGeneral:true} el negocio vuelve al general. Solo super_admin.
 export async function PUT(req: NextRequest) {
   const { role } = await getCurrentUserRoleAndTenant();
   if (role !== "super_admin") return NextResponse.json({ error: "No autorizado" }, { status: 403 });
@@ -37,11 +38,21 @@ export async function PUT(req: NextRequest) {
   const tenantId = body?.tenantId;
   if (tenantId !== undefined && tenantId !== null && !esUuid(tenantId)) return NextResponse.json({ error: "Negocio no válido" }, { status: 400 });
   const volver = !!tenantId && body?.usarGeneral === true;
-  if (!volver && !TEMAS.some((t) => t.id === body?.diseno?.tema)) return NextResponse.json({ error: "Elige un diseño" }, { status: 400 });
+  const pantalla = body?.pantalla;
+  if (!volver && ((pantalla !== "movil" && pantalla !== "pc") || !TEMAS.some((t) => t.id === body?.diseno?.tema))) return NextResponse.json({ error: "Recarga la página y elige un diseño" }, { status: 400 });
 
-  const value = volver ? { usarGeneral: true } : normalizarDiseno(body.diseno);
-  const { error } = await createAdminSupabase().from("platform_settings")
-    .upsert({ key: tenantId ? claveDe(tenantId) : CLAVE_GENERAL, value, updated_at: new Date().toISOString() }, { onConflict: "key" });
+  const sb = createAdminSupabase();
+  const clave = tenantId ? claveDe(tenantId) : CLAVE_GENERAL;
+  let value: object = { usarGeneral: true };
+  if (!volver) {
+    // Se parte de lo publicado (el negocio sin diseño propio parte del general) y se reemplaza solo la pantalla pedida.
+    const { data, error: leer } = await sb.from("platform_settings").select("key, value").in("key", tenantId ? [CLAVE_GENERAL, clave] : [CLAVE_GENERAL]);
+    if (leer) return errorDe(leer.message);
+    const de = (k: string) => (data as any[] | null)?.find((f) => f.key === k)?.value;
+    const actual = de(clave) && !de(clave).usarGeneral ? de(clave) : de(CLAVE_GENERAL);
+    value = { ...normalizarPorPantalla(actual), [pantalla]: normalizarDiseno(body.diseno) };
+  }
+  const { error } = await sb.from("platform_settings").upsert({ key: clave, value, updated_at: new Date().toISOString() }, { onConflict: "key" });
   if (error) return errorDe(error.message);
   return NextResponse.json({ ok: true });
 }

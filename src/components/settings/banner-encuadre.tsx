@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Monitor, Smartphone } from "lucide-react";
 import { ajusteDeBanner, CENTRADO, estiloEncuadre, ZOOM_MAX, type AjusteBanner, type Encuadre } from "@/lib/banner-ajuste";
-import { normalizarDiseno } from "@/lib/diseno-agenda";
+import { normalizarPorPantalla } from "@/lib/diseno-agenda";
 import { useToast } from "@/components/ui/toast";
 
 // Mover y acercar la portada antes de guardar. El recuadro tiene la misma proporción que en la página de reservas.
@@ -29,8 +29,8 @@ export function BannerEncuadre({ tenantId, titulo = "Ajustar la portada", classN
       setUrl(d.banner_url); setGuardado(a); setBorrador(a);
     }).catch(() => {});
     fetch(`/api/public/agenda-design?tenant=${tenantId}`).then((r) => r.json()).then((d) => {
-      const m = normalizarDiseno(d).medidas;
-      if (!cancelado) setAlto({ movil: m.movil.banner, pc: m.pc.banner });
+      const n = normalizarPorPantalla(d);
+      if (!cancelado) setAlto({ movil: n.movil.medidas.movil.banner, pc: n.pc.medidas.pc.banner });
     }).catch(() => {});
     return () => { cancelado = true; };
   }, [tenantId]);
