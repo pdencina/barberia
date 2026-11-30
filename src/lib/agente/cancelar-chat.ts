@@ -3,7 +3,7 @@
 import { normalizar } from "./faq-fija";
 import { textoDeFecha } from "./disponibilidad";
 import { horaAmPm } from "../hora-ampm";
-import { HORAS_MIN_CANCELAR, AVISO_PLAZO } from "./acciones-cita";
+import { HORAS_MIN_CANCELAR, EMPATIA, AVISO_PLAZO } from "./acciones-cita";
 
 export interface CitaCancelable { id: string; inicio: string; nombre: string; profesional: string; conAbono: boolean }
 export interface OperacionesCancelar {
@@ -36,7 +36,7 @@ export async function cancelarPorChat(numero: number | null, ahoraPared: string,
   if (!citas.length) return { texto: "No veo una hora próxima con tu número 🤔 Si la reservaste con otro, envíame tu *código de reserva* y el equipo la revisa.", avisar: "quiere cancelar y no encuentro su hora" };
   const cita = citas.length === 1 ? citas[0] : numero ? citas[numero - 1] : undefined;
   if (!cita) return { texto: `¿Cuál quieres cancelar?\n\n${citas.map((c, i) => `${i + 1}. ${describir(c, hoy)}${c.nombre ? ` (${c.nombre})` : ""}`).join("\n")}\n\nResponde, por ejemplo: *cancelar 1*` };
-  if (faltanHoras(cita.inicio, ahoraPared) < HORAS_MIN_CANCELAR) return { texto: `Tu hora es ${describir(cita, hoy)} y faltan menos de ${HORAS_MIN_CANCELAR} horas, así que ya no se puede cancelar por este medio. Le aviso al equipo.\n\n${AVISO_PLAZO}`, avisar: "quiere cancelar fuera de plazo" };
+  if (faltanHoras(cita.inicio, ahoraPared) < HORAS_MIN_CANCELAR) return { texto: `${EMPATIA}\n\nTu hora es ${describir(cita, hoy)} y, como faltan menos de ${HORAS_MIN_CANCELAR} horas, no puedo cancelarla desde aquí. Ya le aviso al equipo.\n\n${AVISO_PLAZO}`, avisar: "quiere cancelar fuera de plazo" };
   if (cita.conAbono) return { texto: `Tu hora ${describir(cita, hoy)} tiene un abono, así que la revisa una persona. Le aviso al equipo y te responde por aquí.`, avisar: "quiere cancelar una hora con abono" };
   if (!(await ops.cancelar(cita))) return { texto: "No pude cancelarla en este momento. Le aviso al equipo para que la revise.", avisar: "quiere cancelar y no se pudo" };
   return { texto: `Listo ✅ Cancelé tu hora ${describir(cita, hoy)}.\n\nCuando quieras volver, escríbeme *reservar*.` };
@@ -48,7 +48,7 @@ export async function ofrecerCancelar(ahoraPared: string, ops: OperacionesCancel
   const c = await ops.citas();
   if (c.length !== 1 || c[0].conAbono) return null;
   const hora = describir(c[0], ahoraPared.slice(0, 10));
-  if (faltanHoras(c[0].inicio, ahoraPared) < HORAS_MIN_CANCELAR) return { texto: `Gracias por avisarnos 🙌 Tu hora es ${hora}; le aviso al equipo.\n\n${AVISO_PLAZO}`, avisar: "no va a asistir y ya pasó el plazo" };
+  if (faltanHoras(c[0].inicio, ahoraPared) < HORAS_MIN_CANCELAR) return { texto: `${EMPATIA}\n\nGracias por avisarnos. Tu hora es ${hora}; ya le aviso al equipo.\n\n${AVISO_PLAZO}`, avisar: "no va a asistir y ya pasó el plazo" };
   return { texto: `Gracias por avisarnos 🙌 Tienes hora ${hora}.\n\nSi quieres que la cancele, responde *cancelar*.` };
 }
 
@@ -68,7 +68,7 @@ export async function cambiarPorChat(numero: number | null, ahoraPared: string, 
   if (!citas.length) return { texto: "No veo una hora próxima con tu número 🤔 Si quieres una nueva, dime qué día y hora prefieres. Si la reservaste con otro número, envíame tu *código de reserva* y el equipo la revisa.", avisar: "quiere cambiar su hora y no la encuentro" };
   const cita = citas.length === 1 ? citas[0] : numero ? citas[numero - 1] : undefined;
   if (!cita) return { texto: `¿Cuál quieres cambiar?\n\n${citas.map((c, i) => `${i + 1}. ${describir(c, hoy)}${c.nombre ? ` (${c.nombre})` : ""}`).join("\n")}\n\nResponde, por ejemplo: *cambiar 1*` };
-  if (faltanHoras(cita.inicio, ahoraPared) < HORAS_MIN_CANCELAR) return { texto: `Tu hora es ${describir(cita, hoy)} y faltan menos de ${HORAS_MIN_CANCELAR} horas, así que ya no se puede cambiar por este medio. Le aviso al equipo para que lo revise.\n\n${AVISO_PLAZO}`, avisar: "quiere cambiar su hora fuera de plazo" };
+  if (faltanHoras(cita.inicio, ahoraPared) < HORAS_MIN_CANCELAR) return { texto: `${EMPATIA}\n\nTu hora es ${describir(cita, hoy)} y, como faltan menos de ${HORAS_MIN_CANCELAR} horas, no puedo cambiarla desde aquí. Ya le aviso al equipo para que lo revise.\n\n${AVISO_PLAZO}`, avisar: "quiere cambiar su hora fuera de plazo" };
   if (cita.conAbono) return { texto: `Tu hora ${describir(cita, hoy)} tiene un abono, así que el cambio lo revisa una persona. Le aviso al equipo y te responde por aquí.`, avisar: "quiere cambiar una hora con abono" };
   if (!ops.prepararCambio || !(await ops.prepararCambio(cita))) return { texto: `Tu hora es ${describir(cita, hoy)}. Para cambiarla le aviso al equipo y te responden por aquí.`, avisar: "quiere cambiar su hora y faltan datos para hacerlo solo" };
   return { texto: `Claro, te ayudo a cambiarla 🙌 Hoy tienes ${describir(cita, hoy)}.\n\nDime qué día y hora prefieres, y con quién (por ejemplo: «mañana a las 5 con Javier»). Apenas quede la nueva, cancelo la anterior.` };

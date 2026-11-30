@@ -16,7 +16,7 @@ import { responderConIA, TOPE_IA_POR_DEFECTO, MODELO_IA } from "@/lib/agente/ia-
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { getResendClient } from "@/lib/resend-client";
 import { botonesDeConsulta, avisoDeConsulta, avisoDeImagen, sistemaRedactor, ORDEN_SABER_CHAT, MAX_PREGUNTA } from "@/lib/agente/consultas";
-import { avisoCancelacion, crearRepositorioAccionesCita, AVISO_PLAZO, HORAS_MIN_CANCELAR } from "@/lib/agente/acciones-cita";
+import { avisoCancelacion, crearRepositorioAccionesCita, EMPATIA, AVISO_PLAZO, HORAS_MIN_CANCELAR } from "@/lib/agente/acciones-cita";
 import { anticipacionCita } from "@/lib/agente/recordatorios-whatsapp";
 import { textoDeFecha } from "@/lib/agente/disponibilidad";
 import { registrarChat, purgarChats } from "@/lib/agente/chats";
@@ -49,9 +49,7 @@ const handlers = () => crearManejadoresWebhook({
         const cita: any = await crearRepositorioAccionesCita(db).desdeRecordatorio({ tenantId, clienteId, referenciaRecordatorio });
         if (!cita || !["scheduled", "confirmed"].includes(String(cita.status))) return { texto: "No encuentro una cita vigente para modificar. Escríbenos y te ayudamos." };
         if (anticipacionCita(String(cita.start_time), Date.now()) <= HORAS_MIN_CANCELAR * 3600000) {
-          return { texto: `Ya no es posible modificar tu cita por este medio, porque faltan menos de 3 horas. Si no podrás asistir, avísanos por este chat.
-
-${AVISO_PLAZO}` };
+          return { texto: `${EMPATIA}\n\nComo faltan menos de 3 horas, no puedo modificar tu cita desde aquí. Si no podrás asistir, cuéntanos por este chat.\n\n${AVISO_PLAZO}` };
         }
         const up = await db.from("agent_reprogramaciones").upsert({ tenant_id: tenantId, contact_hash: contactHash, appointment_id: cita.id, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 30 * 60000).toISOString() }, { onConflict: "tenant_id,contact_hash" });
         if (up.error) throw new Error("reprogramacion");

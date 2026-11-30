@@ -32,7 +32,7 @@ import { crearClaveEventoEntrante } from "./clave-deduplicacion";
 import { evaluarLimiteDeUso, type EventoUso } from "./limite-de-uso";
 import { clasificarRespuestaCliente } from "./respuesta-cliente";
 import { extraerMensajesEntrantes, resolverDesafioWebhook, hashContactoWhatsApp, normalizarTelefonoWhatsApp } from "./whatsapp-meta";
-import { confirmarCitaPropia, cancelarCitaPropia, crearRepositorioAccionesCita, type ResultadoAccionCita, AVISO_PLAZO } from "./acciones-cita";
+import { confirmarCitaPropia, cancelarCitaPropia, crearRepositorioAccionesCita, type ResultadoAccionCita, EMPATIA, AVISO_PLAZO } from "./acciones-cita";
 
 export interface NegocioWebhook { tenantId: string; phoneNumberId: string; enabled: boolean }
 export interface RepositorioWebhook {
@@ -270,9 +270,7 @@ export function crearManejadoresWebhook(config: {
               } else if (res && res.motivo === "fuera_de_plazo" && tipo === "cancelar") {
                 // Faltan menos de 3 horas (o ya pasó): ya no se puede cancelar desde aquí.
                 totals.acciones++;
-                await responder(`Ya no es posible cancelar tu cita por este medio, porque faltan menos de 3 horas. Si no podrás asistir, avísanos por este chat.
-
-${AVISO_PLAZO}`);
+                await responder(`${EMPATIA}\n\nComo faltan menos de 3 horas, no puedo cancelar tu cita desde aquí. Si no podrás asistir, cuéntanos por este chat.\n\n${AVISO_PLAZO}`);
               } else {
                 let respuestaFaq: string | null = null;
                 let derivarChat = false;
