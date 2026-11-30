@@ -7,7 +7,7 @@ import { montoConDescuento } from "@/lib/referidos-beneficios";
 import { esLite } from "@/lib/plan-lite";
 import { sanitizeMarketing, sendCapiEvent } from "@/lib/meta-capi";
 import { evaluarPromo, montoPromo } from "@/lib/promo-codigos";
-import { esAsistente, montoAsistente } from "@/lib/asistente-whatsapp";
+import { ASISTENTE_EN_VENTA, esAsistente, montoAsistente } from "@/lib/asistente-whatsapp";
 
 // POST: A business fills /suscribirse and hits "Continuar al pago". This:
 //   1. Validates the plan + business data + professionals + billing period
@@ -108,7 +108,7 @@ async function handlePost(req: NextRequest) {
   // venga del cliente. Incluye el IVA (19%) y, si aplica, el descuento anual (20%).
   const { monto: montoPlan, frequency } = calculateSubscriptionAmount(planConfig, professionals, lite ? "monthly" : billingPeriod);
   // Asistente de WhatsApp (adicional): se cobra completo, sin descuentos. Lite no lo admite.
-  const asistente = !lite && esAsistente(whatsapp_addon) ? whatsapp_addon : null;
+  const asistente = ASISTENTE_EN_VENTA && !lite && esAsistente(whatsapp_addon) ? whatsapp_addon : null;
   const extra = asistente ? montoAsistente(asistente, billingPeriod) : 0;
   const monto = montoPlan + extra;
 
