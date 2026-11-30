@@ -162,6 +162,7 @@ export default function TerminalPosPage() {
     if (res.ok) {
       setCardProvider(provider);
       showToast(`El POS ahora cobra con ${provider === "tuu" ? "TUU" : "MercadoPago"}`, "success");
+      window.dispatchEvent(new Event("rb:pasos")); // la guía de arriba avanza al tiro
     } else {
       showToast("No se pudo cambiar la maquina activa", "error");
     }
@@ -182,6 +183,7 @@ export default function TerminalPosPage() {
     if (res.ok) {
       setMpConfigured(true);
       showToast("Token guardado", "success");
+      window.dispatchEvent(new Event("rb:pasos")); // la guía de arriba avanza al tiro
     } else {
       showToast("No se pudo guardar el token", "error");
     }
@@ -198,7 +200,7 @@ export default function TerminalPosPage() {
       body: JSON.stringify({ id: editMp.id, name: editMp.name.trim(), device_id: dev.deviceId, terminal_type: editMp.terminal_type, ...(editMp.access_token ? { access_token: editMp.access_token } : {}) }),
     });
     const d = await res.json().catch(() => ({}));
-    if (res.ok && d.id) { setMpTerminals((prev) => prev.map((x) => (x.id === d.id ? { ...x, ...d } : x))); setEditMp(null); showToast("Máquina actualizada", "success"); }
+    if (res.ok && d.id) { setMpTerminals((prev) => prev.map((x) => (x.id === d.id ? { ...x, ...d } : x))); setEditMp(null); showToast("Máquina actualizada", "success"); window.dispatchEvent(new Event("rb:pasos")); }
     else showToast(d.error || "No se pudo guardar los cambios", "error");
   };
 
@@ -221,6 +223,7 @@ export default function TerminalPosPage() {
       setShowAddMpTerminal(false);
       setNewMpTerminal({ name: "", serial: "", terminal_type: "all", access_token: "" });
       showToast("Terminal agregado", "success");
+      window.dispatchEvent(new Event("rb:pasos")); // la guía de arriba avanza al tiro
     } else {
       showToast(data.error || "No se pudo agregar la terminal", "error");
     }
@@ -266,6 +269,7 @@ export default function TerminalPosPage() {
       setShowAddTuuTerminal(false);
       setNewTuuTerminal({ name: "", device_serial: "", terminal_type: "all" });
       showToast("Terminal agregado", "success");
+      window.dispatchEvent(new Event("rb:pasos")); // la guía de arriba avanza al tiro
     } else {
       showToast(data.error || "No se pudo agregar la terminal", "error");
     }
