@@ -45,6 +45,8 @@ function FacturacionContent() {
   const [cancelling, setCancelling] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
+  const [promo, setPromo] = useState<{ code: string; discountAmount: number } | null>(null);
+
   const fetchData = () => {
     setLoading(true);
     fetch("/api/billing/summary")
@@ -52,6 +54,7 @@ function FacturacionContent() {
       .then((data) => {
         setTenant(data.tenant || null);
         setSubscription(data.subscription || null);
+        setPromo(data.promo || null);
         const lista = ((data.plans || []) as Plan[]).filter((p) => p.plan !== "lite");   // Lite no se ofrece como cambio de plan (es de entrada)
         setPlans(lista);
         const actual = lista.find((p) => p.plan === data.tenant?.plan);
@@ -238,6 +241,7 @@ function FacturacionContent() {
             </div>
             <span className="text-lg font-bold text-brand-dark">{fmt(subscription.amount)}</span>
           </div>
+          {promo && <p className="mt-2 rounded-xl bg-brand-blue/10 px-3 py-2 text-xs text-brand-dark">Promoción <b>{promo.code}</b>: pagas {fmt(promo.discountAmount)} los 3 primeros meses, el 4.º es gratis (se cobra y se devuelve) y después el precio normal.</p>}
           {subscription.plan === "lite" ? (
             <p className="text-xs text-brand-gray mt-2">Pagaste una sola vez: no tiene vencimiento ni renovación. Cuando quieras más, mejora tu plan.</p>
           ) : subscription.current_period_end && (

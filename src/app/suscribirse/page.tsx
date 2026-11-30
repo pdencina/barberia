@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { netoMensualFor } from "@/lib/subscription-pricing";
+import { evaluarPromo, montoPromo, promoVigente } from "@/lib/promo-codigos";
 import MetaPixel from "@/components/meta-pixel";
 import { track, eventId, marketingPayload } from "@/lib/meta-pixel";
 import { pasoEmbudo } from "@/lib/embudo-client";
@@ -56,6 +57,14 @@ export default function SuscribirsePage() {
   const [submitting, setSubmitting] = useState(false);
   // Invitacion de otro negocio (?ref=CODIGO). Solo se muestra con NEXT_PUBLIC_REFERIDOS=1; el servidor valida el codigo de nuevo.
   const [ref, setRef] = useState("");
+  // Código de promoción (también llega en el link: ?codigo=...). El servidor lo valida de nuevo.
+  const [codigo, setCodigo] = useState("");
+  const [hayPromo, setHayPromo] = useState(false);
+  useEffect(() => {
+    setHayPromo(promoVigente());
+    const c = new URLSearchParams(window.location.search).get("codigo");
+    if (c) setCodigo(c.slice(0, 40));
+  }, []);
   // El link de reservas sale del nombre, pero se puede cambiar (si ya está en uso, no quedan atrapados).
   const [slugEditado, setSlugEditado] = useState(false);
   const [refValido, setRefValido] = useState(false);
@@ -162,7 +171,7 @@ export default function SuscribirsePage() {
       const checkoutId = eventId("checkout");
       let marketing: Record<string, string> = {};
       try { marketing = { ...marketingPayload(), checkout_event_id: checkoutId }; } catch {}
-      track("InitiateCheckout", { value: pricing?.total, currency: "CLP", content_name: selectedPlan }, checkoutId);
+      track("InitiateCheckout", { value: conPromo ?? pricing?.total, currency: "CLP", content_name: selectedPlan }, checkoutId);
       const res = await fetch("/api/checkout/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -173,6 +182,7 @@ export default function SuscribirsePage() {
           professionals,
           billing_period: billingPeriod,
           ...(ref ? { ref } : {}),
+          ...(codigo.trim() && !lite ? { promo_code: codigo.trim() } : {}),
           marketing,
         }),
       });
@@ -196,6 +206,8 @@ export default function SuscribirsePage() {
   const lite = plan?.plan === "lite";
   const incluidos = plan ? plan.included_professionals ?? plan.max_professionals : 1;
   const neto = plan ? netoMensualFor(plan, professionals) : 0;
+  const promo = codigo.trim() && plan && !lite ? evaluarPromo(codigo, plan.plan, billingPeriod) : null;
+  const conPromo = promo?.ok && pricing ? montoPromo(pricing.totalMensual) : null;
   const slugVisible = slugEditado ? form.slug : slugify(form.name);
   const campo = "h-12 w-full rounded-xl border border-[#D5E5E3] bg-white px-4 text-sm text-[#10201F] placeholder:text-[#8A9A98] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#0A6E6B]";
   const etiqueta = "mb-1.5 block text-xs font-semibold text-[#14403E]";
@@ -346,10 +358,27 @@ export default function SuscribirsePage() {
                   </>
                 )}
                 <p className="flex items-end justify-between border-t border-white/15 pt-2">
-                  <span className="text-white/80">{lite ? "Pago único" : billingPeriod === "annual" ? "Total anual" : "Total mensual"}</span>
-                  <span className={`${titulos.className} text-3xl font-extrabold tabular-nums`}>{fmt(pricing.total)}</span>
+                  <span className="text-white/80">{lite ? "Pago único" : billingPeriod === "annual" ? "Total anual" : conPromo !== null ? "Hoy pagas" : "Total mensual"}</span>
+                  <span className={`${titulos.className} text-3xl font-extrabold tabular-nums`}>{fmt(conPromo ?? pricing.total)}</span>
                 </p>
                 <p className="text-right text-[11px] text-white/60">IVA incluido{!lite && billingPeriod === "annual" ? ` · equivale a ${fmt(pricing.totalAnual / 12)} al mes` : ""}</p>
+              </div>
+            )}
+
+            {hayPromo && !lite && (
+              <div className="space-y-2">
+                <label htmlFor="s-codigo" className="block text-xs font-semibold text-white/80">¿Tienes un código? 20% menos 3 meses + 1 mes gratis (hasta el 5 de diciembre)</label>
+                <input id="s-codigo" value={codigo} onChange={(e) => setCodigo(e.target.value.slice(0, 40))} placeholder="Escribe tu código" autoCapitalize="none"
+                  className="h-11 w-full rounded-xl border border-white/20 bg-white px-3 text-sm font-semibold text-[#10201F] focus:outline-none focus:ring-2 focus:ring-[#FFC857]" />
+                {promo && !promo.ok && <p className="text-xs font-semibold text-[#FFC857]">{promo.motivo}</p>}
+                {conPromo !== null && pricing && (
+                  <ul className="space-y-1 rounded-xl bg-white/10 p-3 text-xs">
+                    <li className="font-bold text-[#7CF0C8]">Código {promo?.ok ? promo.codigo : ""} aplicado</li>
+                    <li className="flex justify-between gap-3"><span>Hoy y meses 2 y 3</span><b className="tabular-nums">{fmt(conPromo)} al mes</b></li>
+                    <li className="flex justify-between gap-3"><span>Mes 4: gratis (se cobra y se te devuelve)</span><b>$0</b></li>
+                    <li className="flex justify-between gap-3"><span>Desde el mes 5</span><b className="tabular-nums">{fmt(pricing.totalMensual)} al mes</b></li>
+                  </ul>
+                )}
               </div>
             )}
 

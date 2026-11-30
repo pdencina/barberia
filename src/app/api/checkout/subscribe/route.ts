@@ -6,6 +6,7 @@ import { codigoValido, normalizarCodigo, esAutoReferido, PREMIO } from "@/lib/re
 import { montoConDescuento } from "@/lib/referidos-beneficios";
 import { esLite } from "@/lib/plan-lite";
 import { sanitizeMarketing, sendCapiEvent } from "@/lib/meta-capi";
+import { evaluarPromo, montoPromo } from "@/lib/promo-codigos";
 
 // POST: A business fills /suscribirse and hits "Continuar al pago". This:
 //   1. Validates the plan + business data + professionals + billing period
@@ -34,6 +35,7 @@ async function handlePost(req: NextRequest) {
     billing_period,
     ref,
     marketing: marketingRaw,
+    promo_code,
   } = body;
 
   if (plan === "enterprise") {
@@ -104,10 +106,18 @@ async function handlePost(req: NextRequest) {
   // venga del cliente. Incluye el IVA (19%) y, si aplica, el descuento anual (20%).
   const { monto, frequency } = calculateSubscriptionAmount(planConfig, professionals, lite ? "monthly" : billingPeriod);
 
+  // Código de promoción: si lo escribieron y no sirve, se avisa antes de cobrar (nunca se cobra el precio normal sin que lo sepan).
+  let promo: string | null = null;
+  if (String(promo_code || "").trim()) {
+    const e = evaluarPromo(promo_code, plan, billingPeriod);
+    if (!e.ok) return NextResponse.json({ error: e.motivo }, { status: 400 });
+    promo = e.codigo;
+  }
+
   // Referido (etapa 1: solo se registra, no cambia el cobro). Un codigo invalido o un auto-referido se ignoran en silencio: nunca bloquean el alta.
   let referrerTenantId: string | null = null;
   let refCode: string | null = null;
-  if (codigoValido(ref)) {
+  if (!promo && codigoValido(ref)) { // la promoción con código no se suma con la de invitación
     try {
       const code = normalizarCodigo(ref);
       const { data: inv } = await supabase.from("tenants").select("id, rut_empresa").eq("referral_code", code).maybeSingle();
@@ -180,6 +190,15 @@ async function handlePost(req: NextRequest) {
     }
   }
 
+  if (promo) {
+    montoPreapproval = montoPromo(monto);
+    const { error: ep } = await supabase.from("promo_redemptions").insert({ signup_id: signupRequest.id, code: promo, plan, full_amount: monto, discount_amount: montoPreapproval });
+    if (ep) {
+      console.error("[subscribe] código sin registrar (falta migración 193?):", ep.message);
+      return NextResponse.json({ error: "No pudimos aplicar tu código. Inténtalo de nuevo en unos minutos." }, { status: 500 });
+    }
+  }
+
   const appUrl = getMpPublicUrl();
   const backUrl = `${appUrl}/suscripcion/resultado?req=${signupRequest.id}`;
 
@@ -243,6 +262,11 @@ async function handlePost(req: NextRequest) {
     .from("signup_requests")
     .update({ mp_preapproval_id: data.id })
     .eq("id", signupRequest.id);
+  if (promo) {
+    const { error: ea } = await supabase.from("promo_redemptions").update({ preapproval_id: data.id }).eq("signup_id", signupRequest.id);
+    // Sin este enlace no habría mes gratis ni vuelta al precio normal: no se envía a pagar.
+    if (ea) return NextResponse.json({ error: "No pudimos aplicar tu código. Inténtalo de nuevo en unos minutos." }, { status: 500 });
+  }
 
   return NextResponse.json({
     initPoint: data.init_point,

@@ -5,6 +5,7 @@ import { Copy } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { PageHeader, Panel, inputClass, primaryButton, ghostButton, tableStyles } from "@/components/ui/premium";
 import { slugifyAd } from "@/lib/ad-tracking";
+import { PromoCodigos } from "@/components/vendedores/promo-codigos";
 import AnalisisEmbudo, { type Analisis } from "@/components/vendedores/analisis";
 
 type Stats = { iniciados: number; pagados: number; ingresos: number; conversion: number };
@@ -43,6 +44,8 @@ export default function VendedoresPage() {
     <div className="p-3 md:p-6 space-y-4 max-w-5xl animate-fade-in">
       <PageHeader title="Vendedores" subtitle="Un link para cada vendedor, con sus propias métricas de venta" />
       {!migracion && <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">Falta aplicar la migración 156.</p>}
+
+      <PromoCodigos />
 
       <Panel title="Nuevo vendedor" subtitle="Escribe su nombre. Se crea su link y un enlace privado para que vea sus ventas.">
         <div className="grid gap-2 md:grid-cols-[1fr_1fr_auto]">
