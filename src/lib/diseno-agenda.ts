@@ -155,3 +155,15 @@ export function normalizarDiseno(v: any): DisenoAgenda {
   // fondo: tema de color de la página de reservas; null = el que tenga cada negocio.
   return { colorAdornos: COLOR_ADORNOS.some(([x]) => x === v?.colorAdornos) ? v.colorAdornos : "epoca", tema: t.id, opacidad, movimiento: v?.movimiento !== false, fondo: isAppTheme(v?.fondo) ? v.fondo : null, tarjetas: normalizarTarjetas(v?.tarjetas), medidas: { movil: normalizarMedidas(v?.medidas?.movil), pc: normalizarMedidas(v?.medidas?.pc) } };
 }
+
+/** Lo publicado: un diseño completo para celular y otro para PC; cada uno se guarda por separado. */
+export type DisenoPorPantalla = Record<Pantalla, DisenoAgenda>;
+
+/** Lo guardado antes era un solo diseño: vale para las dos pantallas. */
+export function normalizarPorPantalla(v: any): DisenoPorPantalla {
+  const separado = !!(v?.movil?.tema || v?.pc?.tema);
+  return {
+    movil: normalizarDiseno(separado ? v.movil || v.pc : v),
+    pc: normalizarDiseno(separado ? v.pc || v.movil : v),
+  };
+}

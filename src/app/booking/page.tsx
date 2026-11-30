@@ -16,7 +16,7 @@ import { textoPoliticaAbono } from "@/lib/deposit-policy";
 import { applyColorTheme, clearColorTheme, isAppTheme, isDarkTheme } from "@/lib/themes";
 import { esHexAcento, variablesDeAcento } from "@/lib/accent";
 import { FormasFlotantes } from "@/components/booking/formas-flotantes";
-import { cssMedidas, normalizarDiseno, type DisenoAgenda } from "@/lib/diseno-agenda";
+import { cssMedidas, normalizarDiseno, normalizarPorPantalla, type DisenoAgenda, type DisenoPorPantalla } from "@/lib/diseno-agenda";
 import { TarjetasProfesionales } from "@/components/booking/tarjetas-profesionales";
 
 interface Service {
@@ -135,7 +135,14 @@ export default function BookingPage() {
   }, []);
   useEffect(() => { captureAdParams(); }, []);
   // Decoración de fondo elegida por el super admin; si no se puede leer, queda el diseño clásico.
-  const [disenoGuardado, setDisenoGuardado] = useState<DisenoAgenda | null>(null);
+  const [disenoGuardado, setDisenoGuardado] = useState<DisenoPorPantalla | null>(null);
+  const [esPc, setEsPc] = useState(false);
+  useEffect(() => {
+    const q = window.matchMedia("(min-width: 768px)");
+    const ver = () => setEsPc(q.matches);
+    ver(); q.addEventListener("change", ver);
+    return () => q.removeEventListener("change", ver);
+  }, []);
   // Vista previa del super admin (?vista_diseno=1 dentro de su pantalla): muestra el borrador que le envía, sin publicar nada.
   const enVistaPrevia = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("vista_diseno") === "1";
   const [borradorDiseno, setBorradorDiseno] = useState<DisenoAgenda | null>(null);
@@ -146,7 +153,7 @@ export default function BookingPage() {
     window.parent?.postMessage({ type: "rb-diseno-listo" }, window.location.origin);
     return () => window.removeEventListener("message", recibir);
   }, [enVistaPrevia]);
-  const disenoAgenda = borradorDiseno || disenoGuardado;
+  const disenoAgenda = borradorDiseno || disenoGuardado?.[esPc ? "pc" : "movil"] || null;
   // Si el negocio activó "usar los colores del sistema", la página de reservas usa su tema (migración 151).
   // vista_tema: el administrador abre su página con un tema para verla antes de activarlo (solo cambia la vista).
   const vistaTema = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("vista_tema") : null;
@@ -154,7 +161,7 @@ export default function BookingPage() {
   useEffect(() => {
     const id = (businessInfo as any)?.id;
     if (!id && /[?&](tenant|branch)=/.test(window.location.search)) return; // se espera el negocio para pedir su diseño propio
-    fetch(`/api/public/agenda-design${id ? `?tenant=${id}` : ""}`).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((d) => setDisenoGuardado(normalizarDiseno(d)));
+    fetch(`/api/public/agenda-design${id ? `?tenant=${id}` : ""}`).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((d) => setDisenoGuardado(normalizarPorPantalla(d)));
   }, [(businessInfo as any)?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const colorTheme = isAppTheme(vistaTema) ? vistaTema : disenoAgenda?.fondo || (businessInfo as any)?.color_theme;
   useEffect(() => {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
-import { claveDe, CLAVE_GENERAL, esUuid, normalizarDiseno } from "@/lib/diseno-agenda";
+import { claveDe, CLAVE_GENERAL, esUuid, normalizarPorPantalla } from "@/lib/diseno-agenda";
 
 export const dynamic = "force-dynamic";
 
@@ -11,5 +11,5 @@ export async function GET(req: NextRequest) {
   const { data } = await createAdminSupabase().from("platform_settings").select("key, value").in("key", claves);
   const de = (k: string) => (data as any[] | null)?.find((f) => f.key === k)?.value;
   const propio = esUuid(tenant) ? de(claveDe(tenant)) : null;
-  return NextResponse.json(normalizarDiseno(propio && !propio.usarGeneral ? propio : de(CLAVE_GENERAL)));
+  return NextResponse.json(normalizarPorPantalla(propio && !propio.usarGeneral ? propio : de(CLAVE_GENERAL)));
 }
