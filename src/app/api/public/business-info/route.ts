@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { resolverTemaCliente } from "@/lib/client-theme";
 import { esHexAcento } from "@/lib/accent";
+import { leerAjusteBanner } from "@/lib/banner-ajuste";
 
 // GET: información pública del negocio por slug (página de reservas).
 // Se selecciona "*" y se devuelve solo una lista blanca de campos, así funciona aunque la
@@ -69,5 +70,6 @@ export async function GET(req: NextRequest) {
     .select("day_of_week, open_time, close_time, is_closed")
     .eq("tenant_id", found.id);
 
-  return NextResponse.json({ ...toPublic(found), suspended: found.status === "suspended", hours: hours || [] });
+  const banner_ajuste = await leerAjusteBanner(supabase, found.id, found.banner_url);
+  return NextResponse.json({ ...toPublic(found), banner_ajuste, suspended: found.status === "suspended", hours: hours || [] });
 }

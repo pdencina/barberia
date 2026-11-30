@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { parsePlaceId, googleReviewUrl } from "@/lib/google-review";
+import { leerAjusteBanner } from "@/lib/banner-ajuste";
 import { createAdminSupabase, getCurrentUserRoleAndTenant, resolveTenantForRequest } from "@/lib/supabase/server";
 
 // Preferencias de la página pública de reservas: banner, descripción, Google Maps,
@@ -30,7 +31,7 @@ export async function GET(req: NextRequest) {
   if (!tenantId || tenantId === "ALL") return NextResponse.json({ error: "No se pudo determinar el negocio" }, { status: 400 });
   const { data, error } = await supabase.from("tenants").select("*").eq("id", tenantId).single();
   if (error || !data) return NextResponse.json({ error: "Negocio no encontrado" }, { status: 404 });
-  return NextResponse.json(pick(data));
+  return NextResponse.json({ ...pick(data), banner_ajuste: await leerAjusteBanner(supabase, tenantId, (data as any).banner_url) });
 }
 
 export async function POST(req: NextRequest) {

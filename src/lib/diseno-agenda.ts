@@ -39,7 +39,7 @@ export const OPCIONES = {
   forma: [["redondeada", "Redondeada"], ["recta", "Recta"], ["muy_redondeada", "Muy redondeada"], ["sin_borde", "Sin borde"]],
   foto: [["circulo", "Círculo"], ["redondeada", "Cuadrado redondeado"], ["cuadrada", "Cuadrado"], ["retrato", "Retrato grande"]],
   tamano: [["chica", "Chica"], ["mediana", "Mediana"], ["grande", "Grande"], ["muy_grande", "Muy grande"]],
-  columnasMovil: [["3", "3 por fila"], ["2", "2 por fila"], ["1", "1 por fila (lista)"]],
+  columnasMovil: [["4", "4 por fila"], ["3", "3 por fila"], ["2", "2 por fila"], ["1", "1 por fila (lista)"]],
   estiloEtiqueta: [["suave", "Suave"], ["solida", "Rellena"], ["borde", "Solo borde"]],
   cantidadEtiquetas: [["1", "1"], ["2", "2"], ["3", "3"]],
 } as const;
