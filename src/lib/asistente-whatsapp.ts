@@ -5,6 +5,8 @@ export const ASISTENTES = {
   wa350: { nombre: "Asistente 350", neto: 15000, confirmaciones: 350 },
 } as const;
 export type Asistente = keyof typeof ASISTENTES;
+/** false mientras el asistente se está construyendo: no se ofrece ni se cobra en compras nuevas. Para volver a venderlo, poner true. */
+export const ASISTENTE_EN_VENTA: boolean = false;
 
 export const esAsistente = (v: unknown): v is Asistente => typeof v === "string" && Object.prototype.hasOwnProperty.call(ASISTENTES, v);
 export const mensualAsistente = (a: unknown) => (esAsistente(a) ? Math.round(ASISTENTES[a].neto * 1.19) : 0);

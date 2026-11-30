@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { netoMensualFor } from "@/lib/subscription-pricing";
-import { ASISTENTES, esAsistente, mensualAsistente, type Asistente } from "@/lib/asistente-whatsapp";
+import { ASISTENTES, ASISTENTE_EN_VENTA, esAsistente, mensualAsistente, type Asistente } from "@/lib/asistente-whatsapp";
 import { evaluarPromo, montoPromo, promoVigente } from "@/lib/promo-codigos";
 import MetaPixel from "@/components/meta-pixel";
 import { track, eventId, marketingPayload } from "@/lib/meta-pixel";
@@ -60,7 +60,7 @@ export default function SuscribirsePage() {
   const [ref, setRef] = useState("");
   const [asistente, setAsistente] = useState<Asistente | "">("");
   const [verAsistente, setVerAsistente] = useState(false);
-  useEffect(() => { const a = new URLSearchParams(window.location.search).get("asistente"); if (esAsistente(a)) setAsistente(a); }, []);
+  useEffect(() => { const a = new URLSearchParams(window.location.search).get("asistente"); if (ASISTENTE_EN_VENTA && esAsistente(a)) setAsistente(a); }, []);
   // Código de promoción (también llega en el link: ?codigo=...). El servidor lo valida de nuevo.
   const [codigo, setCodigo] = useState("");
   const [hayPromo, setHayPromo] = useState(false);
@@ -327,7 +327,7 @@ export default function SuscribirsePage() {
             </div>
           )}
 
-          {plan && !lite && (
+          {ASISTENTE_EN_VENTA && plan && !lite && (
             <div className="rounded-2xl border border-[#E0ECEA] bg-white">
               {/* Cerrado ocupa una línea y muestra lo elegido; la flecha lo despliega. */}
               <button type="button" aria-expanded={verAsistente} aria-controls="s-asistente" onClick={() => setVerAsistente((v) => !v)} className="flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0A6E6B]">
