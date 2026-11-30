@@ -19,9 +19,11 @@ interface WalletMovement {
   payments?: { label: string; amount: number }[];
   items?: { name: string; quantity: number; total: number }[];
   abono?: { bruto: number; comision: number; sinNeto: boolean };
+  impuesto?: number;
 }
 
 interface WalletData {
+  impuesto?: { nombre: string; monto: number; real: number } | null;
   abonos?: { bruto: number; neto: number; comision: number; sinNeto: number; cantidad: number; ventas: number } | null;
   barber: { name: string; mode: string; commissionRate: number; rentalRate: number; soloDueno?: boolean };
   month: { earned: number; totalSales: number; projected: number; projectedFromAppts: number; txCount: number; upcomingAppts: number; tips?: number };
@@ -133,6 +135,14 @@ export default function MiBilleteraPage() {
             <div className="flex justify-between gap-3 border-t border-gray-100 pt-1.5"><span className="font-bold text-brand-dark">Abonos que llegan a tu cuenta</span><span className="font-bold text-brand-blue">{formatCurrency(data.abonos.neto)}</span></div>
           </div>
           {data.abonos.sinNeto > 0 && <p className="mt-2 text-[11px] text-amber-700">No pude consultar la comisión de {data.abonos.sinNeto} abono(s): por ahora van con el monto completo. Vuelve a abrir esta pantalla en un momento.</p>}
+        </div>
+      )}
+
+      {/* Impuesto automático del mes: la ganancia real */}
+      {data.impuesto && (
+        <div className="rounded-2xl border border-amber-200/70 bg-amber-50/60 p-4 text-sm">
+          <div className="flex justify-between gap-3"><span className="text-brand-gray">Impuestos de {monthName} · {data.impuesto.nombre}</span><span className="font-medium text-amber-700">−{formatCurrency(data.impuesto.monto)}</span></div>
+          <div className="mt-1.5 flex justify-between gap-3 border-t border-amber-200/70 pt-1.5"><span className="font-bold text-brand-dark">Tu ganancia real</span><span className="font-bold text-brand-blue">{formatCurrency(data.impuesto.real)}</span></div>
         </div>
       )}
 
@@ -284,6 +294,7 @@ export default function MiBilleteraPage() {
                       ? m.payments.map((p, k) => <span key={k} className="rounded-full bg-gray-100 px-2 py-0.5 font-medium text-brand-dark">{p.label} {formatCurrency(p.amount)}</span>)
                       : <span className="rounded-full bg-gray-100 px-2 py-0.5 font-medium text-brand-dark">{m.paymentMethodLabel}</span>}
                     {m.abono && !m.abono.sinNeto && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-brand-gray">Pagó {formatCurrency(m.abono.bruto)} · comisión {formatCurrency(m.abono.comision)}</span>}
+                    {(m.impuesto || 0) > 0 && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-700">Impuesto {formatCurrency(m.impuesto || 0)} · te queda {formatCurrency(m.amount - (m.impuesto || 0))}</span>}
                     {(m.tip || 0) > 0 && <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">Propina {formatCurrency(m.tip || 0)}</span>}
                   </div>
                 </div>

@@ -80,6 +80,15 @@ export async function sendReceipt(params: SendReceiptParams) {
   const receiptNumber = transactionId.slice(-8).toUpperCase();
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://re-booking.cl";
 
+  // Desglose tributario (retención o IVA) si el negocio lo pidió. Si algo falla, la boleta sale igual.
+  const desglose = await import("@/lib/supabase/server")
+    .then(async ({ createAdminSupabase }) => (await import("@/lib/impuesto-auto")).desgloseBoletaDeVenta(createAdminSupabase(), transactionId))
+    .catch(() => null);
+  const desgloseHtml = desglose ? `<tr><td style="padding:6px 36px 0 36px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F9FAFB;border-radius:12px;"><tr><td style="padding:14px 16px;">
+        <div style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#9CA3AF;font-weight:700;">Desglose tributario (incluido en el valor)</div>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${desglose.map(([n, v]) => `<tr><td style="padding:4px 0 0 0;font-size:13px;color:#6B7280;">${esc(n)}</td><td align="right" style="padding:4px 0 0 0;font-size:13px;color:#111827;font-weight:600;">${v < 0 ? "-" : ""}${money(Math.abs(v))}</td></tr>`).join("")}</table>
+      </td></tr></table></td></tr>` : "";
+
   const itemsHtml = items
     .map(
       (item) => `
@@ -176,6 +185,7 @@ export async function sendReceipt(params: SendReceiptParams) {
         </table>
       </td></tr>
 
+${desgloseHtml}
 ${receiptThanksHtml({ links: links || { reviewUrl: `${appUrl}/review/${transactionId}`, reviewLabel: "Califica tu experiencia ★", subject: "", intro: "Tu opinion nos ayuda a mejorar!", bookUrl: `${appUrl}/booking` }, barberName, businessName, accent: ACCENT })}
 
       <tr><td style="padding:0 0 12px 0;font-size:0;line-height:0;">&nbsp;</td></tr>

@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/auth-context";
 import { Spinner } from "@/components/ui/spinner";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { cacheKey, readCache, writeCache } from "@/lib/swr-cache";
+import { ImpuestoMesCard } from "@/components/finance/impuesto-mes-card";
 import { TrendingUp, TrendingDown, Wallet, Plus, MoreVertical, ArrowUpRight, ArrowDownRight, CalendarDays } from "lucide-react";
 import { PageHeader, StatCard, Panel, Segmented, tableStyles as ts, inputClass, primaryButton, ghostButton } from "@/components/ui/premium";
 
@@ -377,6 +378,9 @@ export default function FinanzasPage() {
           hint={balance >= 0 ? "Ingresos menos egresos" : "Egresos superan a los ingresos"}
         />
       </div>
+
+      {/* Impuesto automático del mes (el del mes filtrado, o el de la última fecha del rango). */}
+      {tenant?.id && <ImpuestoMesCard tenantId={tenant.id} mes={monthFilter || (dateTo || todayInChile()).slice(0, 7)} />}
 
       {/* Una sola fila: tipo, periodo y filtros (plegados). */}
       <div className="flex flex-wrap items-center gap-3">

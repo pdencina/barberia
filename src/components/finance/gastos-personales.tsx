@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus, Trash2, Lock, Pencil } from "lucide-react";
 import { formatCurrency, todayInChile } from "@/lib/utils";
 import { useToast } from "@/components/ui/toast";
+import { TortaCategorias } from "@/components/finance/torta-categorias";
 import { CATEGORIAS_GASTO, CATEGORIAS_INGRESO } from "@/lib/oti/personal";
 
 interface Item { id: string; kind: "expense" | "income"; amount: number; description: string; category: string; entry_date: string; source: string }
@@ -101,12 +102,7 @@ export function GastosPersonales() {
       {total.cats.length > 0 && (
         <div className="space-y-1.5">
           <p className="text-xs font-semibold text-brand-dark">En qué se fue</p>
-          {total.cats.map(([c, v]) => (
-            <div key={c} className="text-xs">
-              <div className="flex justify-between"><span className="text-brand-dark">{c}</span><span className="tabular-nums text-brand-gray">{formatCurrency(v)} · {Math.round((v / Math.max(1, total.g)) * 100)}%</span></div>
-              <div className="mt-0.5 h-1.5 rounded-full bg-gray-100"><div className="h-1.5 rounded-full bg-brand-blue" style={{ width: `${Math.max(3, (v / Math.max(1, total.g)) * 100)}%` }} /></div>
-            </div>
-          ))}
+          <TortaCategorias datos={total.cats.map(([nombre, monto]) => ({ nombre, monto }))} />
         </div>
       )}
 

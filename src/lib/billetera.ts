@@ -75,7 +75,7 @@ export function lecturaDelMes(r: Reparto, ahorroPct: number, gastosMesAnterior: 
   return out;
 }
 
-export interface FilaMes { mes: string; ganado: number; atendidos: number; nuevos: number }
+export interface FilaMes { mes: string; ganado: number; atendidos: number; nuevos: number; impuesto?: number }
 
 // Variación porcentual entre el último mes y el anterior (para el texto bajo cada gráfico de crecimiento).
 export function variacion(actual: number, anterior: number): number | null {

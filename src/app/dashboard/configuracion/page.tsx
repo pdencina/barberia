@@ -18,6 +18,7 @@ import { compressImage } from "@/lib/image-compress";
 import { ComisionCosmeticosCard } from "@/components/settings/comision-cosmeticos-card";
 import { ArriendoProductosCard } from "@/components/settings/arriendo-productos-card";
 import { CobrosOnlineCard } from "@/components/settings/cobros-online-card";
+import { ImpuestoAutoCard } from "@/components/settings/impuesto-auto-card";
 
 const dayNames = ["Domingo", "Lunes", "Martes", "Miercoles", "Jueves", "Viernes", "Sabado"];
 
@@ -865,6 +866,10 @@ export default function ConfiguracionPage() {
         </div>
       </details>
       )}
+      </div>
+
+      <div className={tab === "negocio" ? "space-y-3 md:space-y-6" : "hidden"}>
+      {isAdmin && <ImpuestoAutoCard />}
       </div>
 
       <div className={tab === "horario" ? "space-y-3 md:space-y-6" : "hidden"}>

@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Download, Lock } from "lucide-react";
 import { formatCurrency, todayInChile } from "@/lib/utils";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth-context";
+import { TortaCategorias } from "@/components/finance/torta-categorias";
 import { ahorroRecomendado, gastosPorCategoria, lecturaDelMes, repartoMes, type OrigenSueldo } from "@/lib/billetera";
 
 interface Mov { kind: "expense" | "income"; amount: number; category: string }
@@ -217,14 +218,7 @@ export function PresupuestoPersonal() {
           {cats.length > 0 && (
             <div className="mt-4">
               <p className="mb-2 text-xs font-semibold text-brand-gray">En qué gastaste</p>
-              <div className="space-y-2.5">
-                {cats.map((c) => (
-                  <div key={c.category}>
-                    <div className="mb-1 flex items-baseline justify-between gap-3 text-sm"><span className="truncate text-brand-dark">{c.category}</span><span className="flex-shrink-0 tabular-nums text-brand-dark"><b>{formatCurrency(c.amount)}</b> <span className="text-xs text-brand-gray">· {c.pctGastos}%</span></span></div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-black/5"><div className="h-full rounded-full bg-brand-blue/70" style={{ width: `${Math.max(c.pctGastos, 3)}%` }} /></div>
-                  </div>
-                ))}
-              </div>
+              <TortaCategorias datos={cats.map((c) => ({ nombre: c.category, monto: c.amount }))} />
             </div>
           )}
           <ul className="mt-4 space-y-1.5 rounded-xl bg-brand-light/70 p-3 text-xs leading-relaxed text-brand-dark">
