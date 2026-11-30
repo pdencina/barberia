@@ -8,11 +8,15 @@ CREATE TABLE IF NOT EXISTS public.promo_redemptions (
   full_amount integer NOT NULL,       -- precio mensual normal (CLP, IVA incluido)
   discount_amount integer NOT NULL,   -- lo que se cobra mientras dura la promoción
   preapproval_id text,                -- suscripción de Mercado Pago a la que está atada
-  free_payment_id text,               -- cobro del mes gratis (se reembolsa)
-  free_refunded_at timestamptz,
+  paused_at timestamptz,              -- pausa para el mes gratis
+  resume_at timestamptz,              -- cuándo reanudar
+  resumed_at timestamptz,
   ended_at timestamptz,               -- cuando se volvió al precio normal
   created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE public.promo_redemptions ADD COLUMN IF NOT EXISTS paused_at timestamptz;
+ALTER TABLE public.promo_redemptions ADD COLUMN IF NOT EXISTS resume_at timestamptz;
+ALTER TABLE public.promo_redemptions ADD COLUMN IF NOT EXISTS resumed_at timestamptz;
 CREATE INDEX IF NOT EXISTS promo_redemptions_preapproval_idx ON public.promo_redemptions (preapproval_id);
 ALTER TABLE public.promo_redemptions ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.promo_redemptions FROM PUBLIC, anon, authenticated;

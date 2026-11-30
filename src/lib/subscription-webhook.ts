@@ -208,8 +208,8 @@ export async function handleAuthorizedPayment(authorizedPaymentId: string, acces
       })
       .eq("id", subscription.id);
     await reactivateTenant(supabase, subscription.tenant_id);
-    // Promoción con código: en el 4.º cobro devuelve el mes y vuelve al precio normal.
-    await revisarPromoDeSuscripcion(supabase, accessToken, preapprovalId, { paymentId: authorizedPayment.payment?.id ? String(authorizedPayment.payment.id) : null, monto: Number(authorizedPayment.transaction_amount) || 0 });
+    // Promoción con código: pausa para el mes gratis y, al terminar, vuelve al precio normal.
+    await revisarPromoDeSuscripcion(supabase, accessToken, preapprovalId, true);
     // Referidos (etapas 2 y 3): vuelve al precio normal tras el descuento / reembolsa el cobro del mes gratis. Nunca rompe el registro del pago.
     try {
       const { data: sub } = await supabase.from("subscriptions").select("amount").eq("id", subscription.id).maybeSingle();

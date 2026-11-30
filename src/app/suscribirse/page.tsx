@@ -374,8 +374,9 @@ export default function SuscribirsePage() {
                 {conPromo !== null && pricing && (
                   <ul className="space-y-1 rounded-xl bg-white/10 p-3 text-xs">
                     <li className="font-bold text-[#7CF0C8]">Código {promo?.ok ? promo.codigo : ""} aplicado</li>
-                    <li className="flex justify-between gap-3"><span>Hoy y meses 2 y 3</span><b className="tabular-nums">{fmt(conPromo)} al mes</b></li>
-                    <li className="flex justify-between gap-3"><span>Mes 4: gratis (se cobra y se te devuelve)</span><b>$0</b></li>
+                    <li className="flex justify-between gap-3"><span>Hoy y mes 2</span><b className="tabular-nums">{fmt(conPromo)} al mes</b></li>
+                    <li className="flex justify-between gap-3"><span>Mes 3: gratis, no se cobra</span><b>$0</b></li>
+                    <li className="flex justify-between gap-3"><span>Mes 4</span><b className="tabular-nums">{fmt(conPromo)}</b></li>
                     <li className="flex justify-between gap-3"><span>Desde el mes 5</span><b className="tabular-nums">{fmt(pricing.totalMensual)} al mes</b></li>
                   </ul>
                 )}

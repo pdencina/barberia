@@ -16,7 +16,7 @@ export function PromoCodigos() {
     fetch("/api/superadmin/promo-codigos", { cache: "no-store" }).then(async (r) => { const j = await r.json().catch(() => null); if (!r.ok) setFallo(j?.error || "No se pudo cargar"); else setD(j); }).catch(() => setFallo("No se pudo cargar"));
   }, []);
   return (
-    <Panel title="Códigos de promoción" subtitle={`20% menos los 3 primeros meses y el 4.º gratis · hasta el 5 de diciembre${d && !d.vigente ? " (terminada)" : ""}`} flush>
+    <Panel title="Códigos de promoción" subtitle={`Meses 1, 2 y 4 con 20% menos y el mes 3 gratis · hasta el 5 de diciembre${d && !d.vigente ? " (terminada)" : ""}`} flush>
       {fallo ? <p className="px-5 pb-5 text-sm text-red-600">{fallo}</p> : !d ? <p className="px-5 pb-5 text-sm text-brand-gray">Cargando…</p> : (
         <div className={tableStyles.wrap}>
           <table className={tableStyles.table}>

@@ -15,9 +15,9 @@ export async function GET(req: NextRequest) {
   if (!token) return NextResponse.json({ omitido: true });
   const db = createAdminSupabase();
 
-  // Promociones con código que quedaron a medias (reembolso o vuelta al precio normal): se reintentan. No depende de los referidos.
+  // Promociones con código: reanuda tras el mes gratis y reintenta lo que haya quedado a medias. No depende de los referidos.
   const { data: promos } = await db.from("promo_redemptions").select("preapproval_id").is("ended_at", null).not("preapproval_id", "is", null).limit(500);
-  for (const p of (promos as any[]) || []) await revisarPromoDeSuscripcion(db, token, p.preapproval_id, null);
+  for (const p of (promos as any[]) || []) await revisarPromoDeSuscripcion(db, token, p.preapproval_id, false);
 
   if (process.env.NEXT_PUBLIC_REFERIDOS !== "1") return NextResponse.json({ omitido: true });
 

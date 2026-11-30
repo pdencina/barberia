@@ -1,14 +1,13 @@
-// Promoción con código (influencers): 20 % menos los 3 primeros meses y el 4.º gratis; desde el 5.º, precio normal.
-// El primer mes siempre se paga. Solo suscripciones mensuales (Basic, Starter y Pro). El mes gratis se entrega reembolsando ese cobro.
+// Promoción con código (influencers): meses 1 y 2 con 20 % menos, el mes 3 NO se cobra, el mes 4 con 20 % menos y desde el 5.º precio
+// normal. El primer mes siempre se paga. Solo suscripciones mensuales (Basic, Starter y Pro).
+// El mes gratis: tras el 2.º cobro se pausa la suscripción en Mercado Pago y se reanuda cuando ya pasó la fecha del mes 3.
 export const PROMO = {
   codigos: ["lookyestudio", "Nicolas-Levels", "Fernanda-masoterapia", "oscar-aburto"],
   descuentoPct: 20,
   mesesConDescuento: 3,
+  mesGratis: 3,
   hasta: "2026-12-05T23:59:59-03:00",
 } as const;
-/** El cobro que se devuelve completo (mes gratis). */
-export const MES_GRATIS = PROMO.mesesConDescuento + 1;
-
 const limpiar = (c: unknown) => String(c ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 /** El código tal como se publica (acepta mayúsculas, espacios o sin guion), o null. */
 export const codigoDePromo = (c: unknown): string | null => PROMO.codigos.find((x) => limpiar(x) === limpiar(c)) || null;
@@ -25,38 +24,58 @@ export function evaluarPromo(codigo: unknown, plan: string, periodo: string, aho
   return { ok: true, codigo: c };
 }
 
-export interface CanjePromo { id: string; fullAmount: number; discountAmount: number; freePaymentId: string | null; refunded: boolean }
+export interface CanjePromo { id: string; fullAmount: number; pausedAt: string | null; resumeAt: string | null; resumedAt: string | null }
 export interface RepoPromo {
-  marcarCobroGratis(id: string, paymentId: string): Promise<void>;
-  marcarReembolsado(id: string): Promise<void>;
+  marcarPausa(id: string, reanudar: Date): Promise<void>;
+  marcarReanudada(id: string): Promise<void>;
   cerrar(id: string): Promise<void>;
 }
 export interface MpPromo {
-  reembolsar(paymentId: string, monto: number, clave: string): Promise<boolean>;
+  pausar(preapprovalId: string): Promise<boolean>;
+  reanudar(preapprovalId: string): Promise<boolean>;
   cambiarMonto(preapprovalId: string, monto: number): Promise<boolean>;
 }
 
+const DIA = 86400000;
+export const DIAS_MARGEN = 5; // se reanuda estos días después de la fecha del mes gratis
+/** Fecha en que habría salido el cobro del mes 3: un mes después del 2.º cobro. */
+export function fechaMesGratis(segundoCobro: Date): Date {
+  const d = new Date(segundoCobro);
+  d.setUTCMonth(d.getUTCMonth() + 1);
+  return d;
+}
+
 /**
- * Se llama con cada cobro aprobado (y desde el cron para reintentar). `cobros` = cobros aprobados desde que se usó el código.
- * En el 4.º devuelve el cobro y vuelve al precio normal (el actual de la suscripción, por si cambió de plan). Repetirlo no duplica nada.
+ * Se llama con cada cobro aprobado y a diario desde el cron. `cobros` = cobros aprobados desde que se usó el código.
+ * Pausa tras el 2.º, reanuda pasado el mes 3 y, con el 3.er cobro (mes 4), vuelve al precio normal. Repetirlo no duplica nada.
  */
 export async function aplicarPromo(
-  o: { canje: CanjePromo; cobros: number; cobro: { paymentId: string | null; monto: number } | null; preapprovalId: string; precioNormal: number },
+  o: { canje: CanjePromo; cobros: number; segundoCobro: Date | null; esCobroNuevo: boolean; preapprovalId: string; precioNormal: number; ahora?: Date },
   repo: RepoPromo, mp: MpPromo
-): Promise<{ reembolsado: boolean; cerrado: boolean; avisos: string[] }> {
-  const out = { reembolsado: o.canje.refunded, cerrado: false, avisos: [] as string[] };
-  if (o.cobros < MES_GRATIS) return out;
-  let pago = o.canje.freePaymentId;
-  if (!pago && o.cobros === MES_GRATIS && o.cobro?.paymentId) { pago = o.cobro.paymentId; await repo.marcarCobroGratis(o.canje.id, pago); }
-  if (!out.reembolsado) {
-    // Se devuelve como máximo lo que costaba el mes del plan contratado con el código.
-    const monto = o.cobro && o.cobro.paymentId === pago ? Math.min(o.cobro.monto, o.canje.discountAmount) : o.canje.discountAmount;
-    if (pago && (await mp.reembolsar(pago, monto, `promo-gratis-${o.canje.id}`))) { await repo.marcarReembolsado(o.canje.id); out.reembolsado = true; }
-    else out.avisos.push("No se pudo devolver el cobro del mes gratis");
+): Promise<{ cerrado: boolean; avisos: string[] }> {
+  const out = { cerrado: false, avisos: [] as string[] };
+  const ahora = o.ahora || new Date();
+  const gratis = o.segundoCobro ? fechaMesGratis(o.segundoCobro) : null;
+  const c = o.canje;
+
+  if (o.cobros === PROMO.mesGratis - 1 && !c.pausedAt && gratis) {
+    if (ahora.getTime() > gratis.getTime() - DIA) out.avisos.push("No se alcanzó a pausar antes del mes 3: si se cobra, hay que devolverlo");
+    else if (await mp.pausar(o.preapprovalId)) await repo.marcarPausa(c.id, new Date(gratis.getTime() + DIAS_MARGEN * DIA));
+    else out.avisos.push("No se pudo pausar la suscripción para el mes gratis");
+  } else if (o.cobros === PROMO.mesGratis - 1 && c.pausedAt && !c.resumedAt && c.resumeAt && ahora.getTime() >= new Date(c.resumeAt).getTime()) {
+    if (await mp.reanudar(o.preapprovalId)) await repo.marcarReanudada(c.id);
+    else out.avisos.push("No se pudo reanudar la suscripción después del mes gratis");
   }
-  const normal = o.precioNormal > 0 ? o.precioNormal : o.canje.fullAmount;
-  if (await mp.cambiarMonto(o.preapprovalId, normal)) {
-    if (out.reembolsado) { await repo.cerrar(o.canje.id); out.cerrado = true; }
-  } else out.avisos.push("No se pudo volver al precio normal");
+
+  if (o.cobros >= PROMO.mesGratis) {
+    if (o.esCobroNuevo && o.cobros === PROMO.mesGratis) {
+      if (!c.pausedAt) out.avisos.push("El mes 3 se cobró porque no estaba pausada: hay que devolver ese cobro");
+      // El cobro del mes 4 llega cerca de un mes después de la fecha gratis; antes de eso, Mercado Pago cobró al reanudar.
+      else if (gratis && ahora.getTime() < gratis.getTime() + 20 * DIA) out.avisos.push("Mercado Pago cobró apenas se reanudó: revisar que no se haya cobrado el mes gratis");
+    }
+    const normal = o.precioNormal > 0 ? o.precioNormal : c.fullAmount;
+    if (await mp.cambiarMonto(o.preapprovalId, normal)) { await repo.cerrar(c.id); out.cerrado = true; }
+    else out.avisos.push("No se pudo volver al precio normal");
+  }
   return out;
 }
