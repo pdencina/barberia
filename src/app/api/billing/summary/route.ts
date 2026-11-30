@@ -38,8 +38,15 @@ export async function GET(req: NextRequest) {
     .neq("plan", "enterprise") // Enterprise no es self-serve (cotiza ventas)
     .order("price_clp", { ascending: true });
 
+  // Promoción con código todavía activa (si falta la migración 193, no hay).
+  let promo: { code: string; discountAmount: number } | null = null;
+  if (subscription?.mp_preapproval_id) {
+    const { data: c } = await supabase.from("promo_redemptions").select("code, discount_amount").eq("preapproval_id", subscription.mp_preapproval_id).is("ended_at", null).maybeSingle();
+    if (c) promo = { code: c.code, discountAmount: c.discount_amount };
+  }
+
   return NextResponse.json({
-    tenant, subscription,
+    tenant, subscription, promo,
     plans: (plans || []).map((p: any) => ({
       plan: p.plan, name: p.name, price_clp: p.price_clp, max_professionals: p.max_professionals,
       included_professionals: p.included_professionals, extra_professional_price_clp: p.extra_professional_price_clp,
