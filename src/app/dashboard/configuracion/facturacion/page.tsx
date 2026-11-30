@@ -241,7 +241,7 @@ function FacturacionContent() {
             </div>
             <span className="text-lg font-bold text-brand-dark">{fmt(subscription.amount)}</span>
           </div>
-          {promo && <p className="mt-2 rounded-xl bg-brand-blue/10 px-3 py-2 text-xs text-brand-dark">Promoción <b>{promo.code}</b>: meses 1, 2 y 4 a {fmt(promo.discountAmount)}, el mes 3 no se cobra y desde el 5.º el precio normal.</p>}
+          {promo && <p className="mt-2 rounded-xl bg-brand-blue/10 px-3 py-2 text-xs text-brand-dark">Promoción <b>{promo.code}</b>: el plan en los meses 1, 2 y 4 queda en {fmt(promo.discountAmount)}, en el mes 3 el plan es gratis y desde el 5.º va el precio normal.</p>}
           {subscription.plan === "lite" ? (
             <p className="text-xs text-brand-gray mt-2">Pagaste una sola vez: no tiene vencimiento ni renovación. Cuando quieras más, mejora tu plan.</p>
           ) : subscription.current_period_end && (

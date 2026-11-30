@@ -1,5 +1,6 @@
 // npx tsx scripts/test-promo-codigos.ts — sin base de datos ni Mercado Pago (todo simulado).
 import assert from "node:assert/strict";
+import { mensualAsistente, montoAsistente } from "../src/lib/asistente-whatsapp";
 import { aplicarPromo, codigoDePromo, evaluarPromo, montoPromo } from "../src/lib/promo-codigos";
 
 assert.equal(codigoDePromo("nicolas levels"), "Nicolas-Levels");
@@ -36,5 +37,11 @@ assert.equal(montoPromo(51158), 40926);
   assert.equal(pronto.avisos.length, 1); // cobró al reanudar: se avisa
   const tarde = await aplicarPromo({ ...base, cobros: 2, ahora: new Date("2027-02-03T00:00:00Z") }, repo, mp);
   assert.equal(tarde.avisos.length, 1);
+  // Con asistente: sin pausa; mes 3 se cobra solo el asistente.
+  hecho.splice(0);
+  const conAsist = { ...nuevo, discountAmount: 40926, addonAmount: 11888 };
+  for (const n of [1, 2, 3, 4]) await aplicarPromo({ ...base, canje: conAsist, precioNormal: 63046, cobros: n }, repo, mp);
+  assert.deepEqual(hecho, ["monto 11888", `monto ${40926 + 11888}`, "monto 63046", "cerrado"]);
+  assert.deepEqual([mensualAsistente("wa130"), mensualAsistente("wa350"), montoAsistente("wa130", "annual"), mensualAsistente("otro")], [11888, 17850, 142656, 0]);
   console.log("OK códigos de promoción");
 })().catch((e) => { console.error(e); process.exit(1); });

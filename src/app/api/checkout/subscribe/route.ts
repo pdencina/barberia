@@ -7,6 +7,7 @@ import { montoConDescuento } from "@/lib/referidos-beneficios";
 import { esLite } from "@/lib/plan-lite";
 import { sanitizeMarketing, sendCapiEvent } from "@/lib/meta-capi";
 import { evaluarPromo, montoPromo } from "@/lib/promo-codigos";
+import { esAsistente, montoAsistente } from "@/lib/asistente-whatsapp";
 
 // POST: A business fills /suscribirse and hits "Continuar al pago". This:
 //   1. Validates the plan + business data + professionals + billing period
@@ -36,6 +37,7 @@ async function handlePost(req: NextRequest) {
     ref,
     marketing: marketingRaw,
     promo_code,
+    whatsapp_addon,
   } = body;
 
   if (plan === "enterprise") {
@@ -104,7 +106,11 @@ async function handlePost(req: NextRequest) {
 
   // El monto SIEMPRE se calcula en el servidor — nunca se confia en un total que
   // venga del cliente. Incluye el IVA (19%) y, si aplica, el descuento anual (20%).
-  const { monto, frequency } = calculateSubscriptionAmount(planConfig, professionals, lite ? "monthly" : billingPeriod);
+  const { monto: montoPlan, frequency } = calculateSubscriptionAmount(planConfig, professionals, lite ? "monthly" : billingPeriod);
+  // Asistente de WhatsApp (adicional): se cobra completo, sin descuentos. Lite no lo admite.
+  const asistente = !lite && esAsistente(whatsapp_addon) ? whatsapp_addon : null;
+  const extra = asistente ? montoAsistente(asistente, billingPeriod) : 0;
+  const monto = montoPlan + extra;
 
   // Código de promoción: si lo escribieron y no sirve, se avisa antes de cobrar (nunca se cobra el precio normal sin que lo sepan).
   let promo: string | null = null;
@@ -144,6 +150,7 @@ async function handlePost(req: NextRequest) {
       amount: monto,
       status: "pending",
   };
+  if (asistente) Object.assign(baseSignup, { whatsapp_addon: asistente }); // sin la migración 194 falla: no se cobra algo que no queda registrado
   let { data: signupRequest, error: signupError } = await supabase
     .from("signup_requests").insert((refCode ? { ...baseSignup, referral_code: refCode } : baseSignup) as Record<string, any>).select().single();
   // Si falta la migracion 120, se reintenta sin la columna nueva (el alta nunca se pierde por esto).
@@ -181,7 +188,7 @@ async function handlePost(req: NextRequest) {
     let guardado = false;
     if (quiereDescuento) {
       const { error: e1 } = await supabase.from("referrals").insert({ ...base, discount_pct: PREMIO.referidoDescuentoPct, discount_months: PREMIO.referidoMeses, full_amount: monto });
-      if (!e1) { guardado = true; montoPreapproval = montoConDescuento(monto, PREMIO.referidoDescuentoPct); }
+      if (!e1) { guardado = true; montoPreapproval = montoConDescuento(montoPlan, PREMIO.referidoDescuentoPct) + extra; }
       else console.error("[subscribe] referido sin descuento (falta migracion 121?):", e1.message);
     }
     if (!guardado) {
@@ -191,8 +198,9 @@ async function handlePost(req: NextRequest) {
   }
 
   if (promo) {
-    montoPreapproval = montoPromo(monto);
-    const { error: ep } = await supabase.from("promo_redemptions").insert({ signup_id: signupRequest.id, code: promo, plan, full_amount: monto, discount_amount: montoPreapproval });
+    const planConDescuento = montoPromo(montoPlan);
+    montoPreapproval = planConDescuento + extra;
+    const { error: ep } = await supabase.from("promo_redemptions").insert({ signup_id: signupRequest.id, code: promo, plan, full_amount: monto, discount_amount: planConDescuento, ...(extra ? { addon_amount: extra } : {}) });
     if (ep) {
       console.error("[subscribe] código sin registrar (falta migración 193?):", ep.message);
       return NextResponse.json({ error: "No pudimos aplicar tu código. Inténtalo de nuevo en unos minutos." }, { status: 500 });
@@ -205,7 +213,7 @@ async function handlePost(req: NextRequest) {
   if (billingPeriod === "annual") {
     const pref = await createCheckoutPreference({
       accessToken,
-      title: lite ? `re-booking — Plan ${planConfig.name} (pago único)` : `re-booking — Plan ${planConfig.name} (anual)`,
+      title: asistente ? `re-booking — Plan ${planConfig.name} (anual) + asistente de WhatsApp` : lite ? `re-booking — Plan ${planConfig.name} (pago único)` : `re-booking — Plan ${planConfig.name} (anual)`,
       amount: monto,
       payerEmail: admin_email,
       externalReference: signupRequest.id,
@@ -225,7 +233,7 @@ async function handlePost(req: NextRequest) {
       Authorization: `Bearer ${accessToken}`,
     },
     body: JSON.stringify({
-      reason: `re-booking — Plan ${planConfig.name} (mensual)`,
+      reason: `re-booking — Plan ${planConfig.name} (mensual)${asistente ? " + asistente de WhatsApp" : ""}`,
       external_reference: signupRequest.id,
       payer_email: admin_email,
       back_url: backUrl,

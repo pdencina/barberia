@@ -28,7 +28,7 @@ export async function revisarPromoDeSuscripcion(db: any, accessToken: string, pr
       .eq("tenant_id", sub.tenant_id).eq("status", "approved").gte("created_at", c.created_at).order("created_at", { ascending: true }).limit(10);
     if (ec) return;
     const r = await aplicarPromo({
-      canje: { id: c.id, fullAmount: c.full_amount, pausedAt: c.paused_at, resumeAt: c.resume_at, resumedAt: c.resumed_at },
+      canje: { id: c.id, fullAmount: c.full_amount, discountAmount: c.discount_amount, addonAmount: c.addon_amount || 0, pausedAt: c.paused_at, resumeAt: c.resume_at, resumedAt: c.resumed_at },
       cobros: pagos?.length || 0, segundoCobro: pagos?.[1] ? new Date(pagos[1].created_at) : null, esCobroNuevo, preapprovalId, precioNormal: Number(sub.amount) || 0,
     }, repo(db), mp(accessToken));
     if (r.avisos.length) {

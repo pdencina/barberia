@@ -1,5 +1,6 @@
 import { calculateSubscriptionAmount } from "@/lib/subscription-pricing";
 import { createCheckoutPreference, getMpPublicUrl } from "@/lib/mercadopago";
+import { montoAsistenteDeNegocio } from "@/lib/asistente-whatsapp";
 
 // Crea el link de pago (Checkout Pro) para renovar un plan ANUAL por otro ano.
 // El monto se recalcula con el plan y los profesionales actuales del negocio.
@@ -30,7 +31,7 @@ export async function createAnnualRenewalLink(supabase: any, subscriptionId: str
     .single();
   if (!planConfig) return { ok: false as const, error: "Plan invalido" };
 
-  const { monto } = calculateSubscriptionAmount(planConfig, tenant?.max_professionals || 1, "annual");
+  const monto = calculateSubscriptionAmount(planConfig, tenant?.max_professionals || 1, "annual").monto + await montoAsistenteDeNegocio(supabase, sub.tenant_id, "annual");
 
   const pref = await createCheckoutPreference({
     accessToken,

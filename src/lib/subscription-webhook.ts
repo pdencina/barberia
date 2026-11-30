@@ -5,6 +5,7 @@ import { mpGet, MP_API } from "@/lib/mercadopago";
 import { LITE_PERIODO_DIAS, esLite } from "@/lib/plan-lite";
 import { sendCapiEvent, sanitizeMarketing } from "@/lib/meta-capi";
 import { aplicarBeneficiosReferidos, repoSupabase, mpReal } from "@/lib/referidos-beneficios";
+import { ASISTENTES, esAsistente, montoAsistenteDeNegocio } from "@/lib/asistente-whatsapp";
 import { revisarPromoDeSuscripcion } from "@/lib/promo-codigos-servidor";
 import { aplicarActivacion, leerRefActivacion, PREFIJO_ACTIVAR, type RefActivacion } from "@/lib/plan-activation";
 
@@ -54,6 +55,11 @@ export async function provisionFromSignup(signupRequest: any, supabase: any, mpP
     });
 
     await supabase.from("signup_requests").update({ status: "paid", tenant_id: tenant.id }).eq("id", signupRequest.id);
+    if (esAsistente(signupRequest.whatsapp_addon)) {
+      const a = ASISTENTES[signupRequest.whatsapp_addon as keyof typeof ASISTENTES];
+      const { error: ea } = await supabase.from("tenants").update({ whatsapp_addon: signupRequest.whatsapp_addon }).eq("id", tenant.id);
+      await avisarPagoSinAplicar("Activar asistente de WhatsApp", `${signupRequest.name} (${signupRequest.admin_email}${signupRequest.phone ? `, ${signupRequest.phone}` : ""}) compró ${a.nombre}: ${a.confirmaciones} confirmaciones al mes. Hay que conectar su número.${ea ? ` OJO: no quedó guardado (${ea.message}).` : ""}`);
+    }
     // Venta medida en Meta desde el servidor (CAPI). Mismo event_id que el navegador => se cuenta una sola vez. Nunca afecta el alta.
     try {
       await sendCapiEvent({
@@ -268,7 +274,9 @@ export async function handleOneTimePayment(paymentId: string, accessToken: strin
     if (!r || r.periodo !== "annual") return; // los cobros mensuales llegan como authorized_payment
     const { data: planConfig } = await supabase.from("plan_limits").select("*").eq("plan", r.plan).single();
     if (!planConfig) throw new Error(`activación con plan desconocido ${r.plan}`);
-    if (paidAmount + 1 < calculateSubscriptionAmount(planConfig, r.profesionales, "annual").monto) {
+    const { data: dueno } = await supabase.from("subscriptions").select("tenant_id").eq("id", r.subscriptionId).maybeSingle();
+    const extraAsistente = dueno ? await montoAsistenteDeNegocio(supabase, dueno.tenant_id, "annual") : 0;
+    if (paidAmount + 1 < calculateSubscriptionAmount(planConfig, r.profesionales, "annual").monto + extraAsistente) {
       await avisarPagoSinAplicar("Pago de activación por menos de lo debido", `Suscripción ${r.subscriptionId}: pagaron $${paidAmount.toLocaleString("es-CL")} por el plan ${r.plan}. No se activó.`);
       return;
     }
@@ -331,7 +339,7 @@ export async function handleOneTimePayment(paymentId: string, accessToken: strin
       .single();
     if (!sub || !planConfig || !professionals) return;
 
-    const { monto: newAnnual } = calculateSubscriptionAmount(planConfig, professionals, "annual");
+    const newAnnual = calculateSubscriptionAmount(planConfig, professionals, "annual").monto + await montoAsistenteDeNegocio(supabase, sub.tenant_id, "annual");
 
     await supabase.from("subscription_payments").upsert(
       { tenant_id: sub.tenant_id, plan: targetPlan, amount: paidAmount, mp_payment_id: mpPaymentId, status: "approved" },
