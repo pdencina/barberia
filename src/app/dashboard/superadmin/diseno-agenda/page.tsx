@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Monitor, Smartphone } from "lucide-react";
-import { BLOQUES, COLOR_ADORNOS, COLORES_EDITABLES, ESCALA_MAX, ESCALA_MIN, MEDIDAS_DEFECTO, OPCIONES, temaPorId, TEMAS, TARJETAS_DEFECTO, OPACIDAD_MIN, OPACIDAD_MAX, type DisenoAgenda, type DisenoPorPantalla, type Medidas, type Tarjetas } from "@/lib/diseno-agenda";
+import { BLOQUES, COLOR_ADORNOS, normalizarPorPantalla, COLORES_EDITABLES, ESCALA_MAX, ESCALA_MIN, MEDIDAS_DEFECTO, OPCIONES, temaPorId, TEMAS, TARJETAS_DEFECTO, OPACIDAD_MIN, OPACIDAD_MAX, type DisenoAgenda, type DisenoPorPantalla, type Medidas, type Tarjetas } from "@/lib/diseno-agenda";
 import { THEMES } from "@/lib/themes";
 import { BannerEncuadre } from "@/components/settings/banner-encuadre";
 import { useToast } from "@/components/ui/toast";
@@ -45,6 +45,13 @@ function Medida({ titulo, valor, original, min, max, paso, unidad, onChange }: {
   );
 }
 
+// Borrador: los cambios sin guardar quedan en este navegador y vuelven aunque se cierre o recargue la página.
+const claveBorrador = (alcance: string) => `rb-diseno-borrador:${alcance || "general"}`;
+const DONDE = "rb-diseno-donde";
+function leer(clave: string): any { try { return JSON.parse(localStorage.getItem(clave) || "null"); } catch { return null; } }
+function anotar(clave: string, valor: unknown) { try { if (valor === null) localStorage.removeItem(clave); else localStorage.setItem(clave, JSON.stringify(valor)); } catch { /* sin almacenamiento: no hay borrador */ } }
+const borradorDe = (alcance: string): DisenoPorPantalla | null => { const g = leer(claveBorrador(alcance)); return g ? normalizarPorPantalla(g) : null; };
+
 export default function DisenoAgendaPage() {
   const { showToast } = useToast();
   const [datos, setDatos] = useState<Datos | null>(null);
@@ -64,11 +71,24 @@ export default function DisenoAgendaPage() {
     const r = await fetch("/api/superadmin/diseno-agenda", { cache: "no-store" }).catch(() => null);
     const d = await r?.json().catch(() => null);
     if (!r?.ok) { setFallo(d?.error || "No se pudo cargar"); return; }
+    if (para && !d.negocios.some((n: any) => n.id === para)) para = "";
     const publicado: DisenoPorPantalla = (para && d.propios[para]) || d.general;
-    setDatos(d); setBorradores((b) => (conservar && b ? { ...publicado, [conservar]: b[conservar] } : publicado));
+    const pendiente = borradorDe(para);
+    setDatos(d); setAlcance(para);
+    setBorradores((b) => (conservar && b ? { ...publicado, [conservar]: b[conservar] } : pendiente || publicado));
     setMuestra((m) => m || (d.negocios.find((n: any) => /levels/i.test(n.name)) || d.negocios[0])?.id || "");
   }, []);
-  useEffect(() => { cargar(""); }, [cargar]);
+  useEffect(() => {
+    const donde = leer(DONDE); // vuelve al mismo negocio y pantalla donde se estaba
+    if (donde?.pantalla === "pc") setPantalla("pc");
+    cargar(typeof donde?.alcance === "string" ? donde.alcance : "");
+  }, [cargar]);
+  useEffect(() => {
+    if (!datos || !borradores) return;
+    const publicado = (alcance && datos.propios[alcance]) || datos.general;
+    anotar(claveBorrador(alcance), JSON.stringify(borradores) === JSON.stringify(publicado) ? null : borradores);
+    anotar(DONDE, { alcance, pantalla });
+  }, [datos, borradores, alcance, pantalla]);
 
   const borrador = borradores?.[pantalla === "celular" ? "movil" : "pc"] || null;
 
@@ -104,8 +124,7 @@ export default function DisenoAgendaPage() {
   const poner = (v: Partial<DisenoAgenda>) => setBorradores({ ...borradores, [cual]: { ...borrador, ...v } });
   const tarjetas = (v: Partial<Tarjetas>) => poner({ tarjetas: { ...t, ...v } });
   const cambiarAlcance = (id: string) => {
-    if ((cambiosEn("movil") || cambiosEn("pc")) && !window.confirm("Tienes cambios sin guardar. ¿Descartarlos?")) return;
-    setAlcance(id); setBorradores((id && datos.propios[id]) || datos.general);
+    setAlcance(id); setBorradores(borradorDe(id) || (id && datos.propios[id]) || datos.general); // el borrador de cada uno se conserva
   };
 
   const enviarCambio = async (cuerpo: object, mensaje: string, conservar?: "movil" | "pc") => {
@@ -150,7 +169,7 @@ export default function DisenoAgendaPage() {
         {alcance ? (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-brand-gray">
             <span>{propio ? "Este negocio tiene un diseño propio: los cambios del general no le llegan." : "Este negocio usa el general. Si guardas aquí, quedará con diseño propio."}</span>
-            {propio && <button type="button" disabled={guardando} onClick={() => enviarCambio({ tenantId: alcance, usarGeneral: true }, "El negocio volvió al diseño general")} className="rounded-lg border border-gray-200 px-3 py-1.5 font-semibold text-brand-dark">Volver al general</button>}
+            {propio && <button type="button" disabled={guardando} onClick={() => { anotar(claveBorrador(alcance), null); enviarCambio({ tenantId: alcance, usarGeneral: true }, "El negocio volvió al diseño general"); }} className="rounded-lg border border-gray-200 px-3 py-1.5 font-semibold text-brand-dark">Volver al general</button>}
           </div>
         ) : nPropios > 0 && <p className="text-xs text-amber-700">{nPropios} negocio(s) con diseño propio no cambian al guardar el general.</p>}
       </div>
@@ -269,7 +288,7 @@ export default function DisenoAgendaPage() {
         ))}
         {cambiosEn(cual) && <button type="button" onClick={() => setBorradores({ ...borradores, [cual]: publicado })} className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-brand-gray">Descartar cambios de {nombrePantalla}</button>}
         <span className="w-full text-xs text-brand-gray">
-          {cambiosEn("movil") || cambiosEn("pc") ? `Sin guardar: ${[cambiosEn("movil") && "celular", cambiosEn("pc") && "PC"].filter(Boolean).join(" y ")}.` : "Todo guardado."} {alcance ? `Solo cambia ${negocio?.name}.` : "Cambia en todos los negocios."}
+          {cambiosEn("movil") || cambiosEn("pc") ? `Borrador sin guardar en ${[cambiosEn("movil") && "celular", cambiosEn("pc") && "PC"].filter(Boolean).join(" y ")} (queda en este computador aunque salgas; los clientes aún no lo ven).` : "Todo guardado."} {alcance ? `Solo cambia ${negocio?.name}.` : "Cambia en todos los negocios."}
         </span>
       </div>
     </div>

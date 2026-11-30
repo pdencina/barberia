@@ -117,7 +117,8 @@ export function cssMedidas(d: DisenoAgenda): string {
     const si = (clase: string, css: string) => r.push(`.rb-d-${clase}.rb-d-${clase}{${css}}`);
     for (const [b] of BLOQUES) if (m[b] !== 100) {
       if (b === "banner") r.push(`.rb-d-banner.rb-d-banner img{height:${Math.round((ALTO_PORTADA[p] * m[b]) / 100)}px!important}`);
-      else si(b, `zoom:${m[b] / 100}`);
+      // La tarjeta «Primer profesional disponible» ocupa todo el ancho: al achicarla también se angosta (centrada).
+      else si(b, `zoom:${m[b] / 100}${b === "primero" && m[b] < 100 ? `;display:block!important;width:${m[b]}%!important;margin-left:auto!important;margin-right:auto!important` : ""}`);
     }
     // El retrato llena la tarjeta: se achica por ancho. En la lista del celular es una miniatura, como las demás.
     const retratoLleno = d.tarjetas.foto === "retrato" && !(p === "movil" && d.tarjetas.columnasMovil === "1");
