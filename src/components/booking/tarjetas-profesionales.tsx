@@ -17,6 +17,7 @@ const TAMANO = {
   muy_grande: { tarjeta: "md:w-[17rem] md:px-4 md:py-7", foto: "md:h-44 md:w-44", letras: "md:text-4xl", nombre: "md:text-lg" },
 };
 const MOVIL = {
+  "4": { grilla: "grid-cols-4", tarjeta: "min-w-0 flex-col px-0.5 py-2 text-center", foto: "h-14 w-14 max-w-full", nombre: "text-[11px]", texto: "items-center" },
   "3": { grilla: "grid-cols-3", tarjeta: "flex-col px-1.5 py-2.5 text-center", foto: "h-14 w-14", nombre: "text-xs", texto: "items-center" },
   "2": { grilla: "grid-cols-2", tarjeta: "flex-col px-2 py-4 text-center", foto: "h-24 w-24", nombre: "text-sm", texto: "items-center" },
   "1": { grilla: "grid-cols-1", tarjeta: "flex-row gap-3 px-3 py-2.5 text-left", foto: "h-16 w-16", nombre: "text-sm", texto: "items-start" },
