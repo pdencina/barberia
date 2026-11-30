@@ -16,7 +16,7 @@ import { textoPoliticaAbono } from "@/lib/deposit-policy";
 import { applyColorTheme, clearColorTheme, isAppTheme, isDarkTheme } from "@/lib/themes";
 import { esHexAcento, variablesDeAcento } from "@/lib/accent";
 import { FormasFlotantes } from "@/components/booking/formas-flotantes";
-import { normalizarDiseno, type DisenoAgenda } from "@/lib/diseno-agenda";
+import { cssMedidas, normalizarDiseno, type DisenoAgenda } from "@/lib/diseno-agenda";
 import { TarjetasProfesionales } from "@/components/booking/tarjetas-profesionales";
 
 interface Service {
@@ -592,6 +592,7 @@ export default function BookingPage() {
   return (
     <div className="relative isolate min-h-screen bg-brand-light text-brand-dark" style={{ opacity: aspectoListo ? 1 : 0, transition: "opacity .18s ease" }}>
       <script dangerouslySetInnerHTML={{ __html: SCRIPT_LOOK }} />
+      {disenoAgenda && <style>{cssMedidas(disenoAgenda)}</style>}
       {!kioskoQ && disenoAgenda && <FormasFlotantes diseno={disenoAgenda} />}
       {pixelDelNegocio && !enVistaPrevia && <MetaPixel pixelId={pixelDelNegocio} business={businessName || "Este negocio"} viewContent="Reserva online" />}
       {pago && (
@@ -666,7 +667,7 @@ export default function BookingPage() {
 
         {/* Botón pequeño para cambiar de vista (solo si el negocio eligió "ambas") */}
         {step === "barber" && timeViewAllowed && professionalViewAllowed && (
-          <div className="mb-3 flex justify-center">
+          <div className="rb-d-selector mb-3 flex justify-center">
             <div className="inline-flex rounded-full border border-gray-200 bg-white p-1 text-xs font-semibold shadow-sm">
               <button onClick={() => setViewMode("time")} className={`rounded-full px-4 py-1.5 transition ${activeView === "time" ? "bg-brand-blue text-white" : "text-brand-gray"}`}>{vistaAmbas ? "Primer profesional disponible" : "Por horario"}</button>
               <button onClick={() => setViewMode("professional")} className={`rounded-full px-4 py-1.5 transition ${activeView === "professional" ? "bg-brand-blue text-white" : "text-brand-gray"}`}>{vistaAmbas ? "Elegir profesional" : "Por profesional"}</button>
@@ -676,7 +677,7 @@ export default function BookingPage() {
 
         {/* Progress indicator */}
         {step !== "confirmed" && (
-          <div className="flex items-center justify-center gap-1.5 mb-4">
+          <div className="rb-d-pasos flex items-center justify-center gap-1.5 mb-4">
             {["barber", "service", "datetime", "details"].map((s, i) => (
               <div key={s} className="flex items-center gap-2">
                 <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold ${
@@ -791,7 +792,7 @@ export default function BookingPage() {
         {/* Step 1: Barber (PRIMERO) */}
         {step === "barber" && activeView === "professional" && (
           <div>
-            <h2 className="text-lg font-bold mb-2">Elige tu profesional</h2>
+            <h2 className="rb-d-titulo text-lg font-bold mb-2">Elige tu profesional</h2>
 
             {/* «Primer profesional disponible» solo tiene sentido si hay más de uno que elegir */}
             {barbers.length > 1 && (
@@ -815,7 +816,7 @@ export default function BookingPage() {
                   setError("No hay profesionales con horas libres ese día. Elige otra fecha u otro profesional.");
                 }
               }}
-              className="w-full mb-3 px-3 py-2.5 rounded-xl border-2 border-brand-blue bg-brand-blue/10 hover:bg-brand-blue/20 transition-colors text-center"
+              className="rb-d-primero w-full mb-3 px-3 py-2.5 rounded-xl border-2 border-brand-blue bg-brand-blue/10 hover:bg-brand-blue/20 transition-colors text-center"
             >
               <p className="font-bold text-brand-blue text-sm">Primer profesional disponible</p>
               <p className="text-[11px] text-brand-gray">Te asignamos al que tenga más disponibilidad</p>

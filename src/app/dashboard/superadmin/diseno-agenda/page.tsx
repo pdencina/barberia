@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Monitor, Smartphone } from "lucide-react";
-import { COLORES_EDITABLES, OPCIONES, temaPorId, TEMAS, TARJETAS_DEFECTO, OPACIDAD_MIN, OPACIDAD_MAX, type DisenoAgenda, type Tarjetas } from "@/lib/diseno-agenda";
+import { BLOQUES, COLORES_EDITABLES, ESCALA_MAX, ESCALA_MIN, MEDIDAS_DEFECTO, OPCIONES, temaPorId, TEMAS, TARJETAS_DEFECTO, OPACIDAD_MIN, OPACIDAD_MAX, type DisenoAgenda, type Medidas, type Tarjetas } from "@/lib/diseno-agenda";
 import { THEMES } from "@/lib/themes";
 import { useToast } from "@/components/ui/toast";
 import { Spinner } from "@/components/ui/spinner";
@@ -23,6 +23,23 @@ function Elegir<T extends string>({ titulo, opciones, valor, onChange }: { titul
             className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${valor === v ? "border-brand-blue bg-brand-blue/10 text-brand-blue" : "border-gray-200 bg-white text-brand-gray"}`}>{n}</button>
         ))}
       </div>
+    </div>
+  );
+}
+
+// Deslizador de un tamaño; «Original» lo deja como viene.
+function Medida({ titulo, valor, original, min, max, paso, unidad, onChange }: { titulo: string; valor: number | null; original: number; min: number; max: number; paso: number; unidad: string; onChange: (v: number | null) => void }) {
+  const cambiado = valor !== null && !(unidad === "%" && valor === 100);
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="font-semibold text-brand-gray">{titulo}</span>
+        <span className="flex items-center gap-2">
+          {cambiado && <button type="button" onClick={() => onChange(unidad === "%" ? 100 : null)} className="font-semibold text-brand-gray underline">Original</button>}
+          <span className="w-16 text-right font-bold tabular-nums text-brand-blue">{cambiado ? `${valor}${unidad}` : "Original"}</span>
+        </span>
+      </div>
+      <input type="range" aria-label={titulo} min={min} max={max} step={paso} value={valor ?? original} onChange={(e) => onChange(Number(e.target.value))} className="mt-1 w-full accent-[hsl(var(--brand-blue))]" />
     </div>
   );
 }
@@ -89,6 +106,18 @@ export default function DisenoAgendaPage() {
     setGuardando(false);
   };
 
+  const cual = pantalla === "celular" ? "movil" : "pc";
+  const nombrePantalla = pantalla === "celular" ? "celular" : "PC";
+  const m = borrador.medidas[cual];
+  const medidas = (v: Partial<Medidas>) => poner({ medidas: { ...borrador.medidas, [cual]: { ...m, ...v } } });
+  const escalaDe = (k: keyof Medidas, titulo: string, max = ESCALA_MAX) => <Medida key={k} titulo={titulo} valor={m[k]} original={100} min={ESCALA_MIN} max={max} paso={5} unidad="%" onChange={(v) => medidas({ [k]: v ?? 100 })} />;
+  const selectorPantalla = (
+    <div className="flex gap-1.5">
+      {([["celular", "Celular", Smartphone], ["pc", "PC", Monitor]] as const).map(([v, n, Icono]) => (
+        <button key={v} type="button" aria-pressed={pantalla === v} onClick={() => setPantalla(v)} className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${pantalla === v ? "border-brand-blue bg-brand-blue/10 text-brand-blue" : "border-gray-200 text-brand-gray"}`}><Icono className="h-3.5 w-3.5" /> {n}</button>
+      ))}
+    </div>
+  );
   const p = PANTALLAS[pantalla];
   const escala = Math.min(1, ancho / p.ancho);
   const nPropios = Object.keys(datos.propios).length;
@@ -138,12 +167,32 @@ export default function DisenoAgendaPage() {
             <label className="flex items-center gap-2 text-sm text-brand-dark"><input type="checkbox" checked={borrador.movimiento} onChange={(e) => poner({ movimiento: e.target.checked })} /> Adornos en movimiento</label>
           </div>
 
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-brand-blue/40 bg-brand-blue/5 p-3">
+            <p className="text-sm text-brand-dark">Ajustando tamaños para: <b>{nombrePantalla}</b></p>
+            {selectorPantalla}
+          </div>
+
           <div className={caja}>
             <h2 className="text-sm font-bold text-brand-dark">Tarjetas de profesionales</h2>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-gray">Forma (vale para celular y PC)</p>
             <Elegir titulo="Forma de la tarjeta" opciones={OPCIONES.forma} valor={t.forma} onChange={(forma) => tarjetas({ forma })} />
             <Elegir titulo="Forma de la foto" opciones={OPCIONES.foto} valor={t.foto} onChange={(foto) => tarjetas({ foto })} />
-            <Elegir titulo="Tamaño en PC" opciones={OPCIONES.tamano} valor={t.tamano} onChange={(tamano) => { setPantalla("pc"); tarjetas({ tamano }); }} />
-            <Elegir titulo="En celular" opciones={OPCIONES.columnasMovil} valor={t.columnasMovil} onChange={(columnasMovil) => { setPantalla("celular"); tarjetas({ columnasMovil }); }} />
+            <p className="border-t border-gray-100 pt-3 text-[11px] font-semibold uppercase tracking-wide text-brand-blue">Tamaño y espacios en {nombrePantalla}</p>
+            {pantalla === "celular"
+              ? <Elegir titulo="Profesionales por fila" opciones={OPCIONES.columnasMovil} valor={t.columnasMovil} onChange={(columnasMovil) => tarjetas({ columnasMovil })} />
+              : <Elegir titulo="Tamaño de las tarjetas" opciones={OPCIONES.tamano} valor={t.tamano} onChange={(tamano) => tarjetas({ tamano })} />}
+            {pantalla === "pc" && escalaDe("ancho", "Ancho de la tarjeta")}
+            {escalaDe("foto", "Tamaño de la foto")}
+            {escalaDe("nombre", "Tamaño del nombre")}
+            <Medida titulo="Separación hacia los lados" valor={m.sepX} original={pantalla === "celular" ? 8 : 12} min={0} max={32} paso={1} unidad=" px" onChange={(sepX) => medidas({ sepX })} />
+            {pantalla === "celular" && <Medida titulo="Separación entre filas" valor={m.sepY} original={8} min={0} max={32} paso={1} unidad=" px" onChange={(sepY) => medidas({ sepY })} />}
+            <Medida titulo="Espacio dentro de la tarjeta (alto)" valor={m.relleno} original={pantalla === "celular" ? 10 : 24} min={0} max={32} paso={1} unidad=" px" onChange={(relleno) => medidas({ relleno })} />
+          </div>
+
+          <div className={caja}>
+            <h2 className="text-sm font-bold text-brand-dark">Tamaños de lo de arriba · {nombrePantalla}</h2>
+            {BLOQUES.map(([k, n]) => escalaDe(k, n))}
+            <button type="button" onClick={() => medidas(MEDIDAS_DEFECTO)} className="text-xs font-semibold text-brand-gray underline">Todos los tamaños de {nombrePantalla} al original</button>
           </div>
 
           <div className={caja}>
@@ -169,18 +218,14 @@ export default function DisenoAgendaPage() {
             <Elegir titulo="Cuántas por profesional" opciones={OPCIONES.cantidadEtiquetas} valor={t.cantidadEtiquetas} onChange={(cantidadEtiquetas) => tarjetas({ cantidadEtiquetas })} />
             <p className="text-[11px] text-brand-gray">Salen las especialidades que cada profesional tiene en su ficha. Quien no tenga ninguna, sale sin etiqueta.</p>
           </div>
-          <button type="button" onClick={() => tarjetas(TARJETAS_DEFECTO)} className="text-xs font-semibold text-brand-gray underline">Restaurar tarjetas originales</button>
+          <button type="button" onClick={() => poner({ tarjetas: TARJETAS_DEFECTO, medidas: { movil: MEDIDAS_DEFECTO, pc: MEDIDAS_DEFECTO } })} className="text-xs font-semibold text-brand-gray underline">Restaurar tarjetas y tamaños originales</button>
         </div>
 
         <div className="min-w-0 xl:sticky xl:top-4 xl:self-start">
           <div className={caja}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-brand-dark">Vista previa</h2>
-              <div className="flex gap-1.5">
-                {([["celular", "Celular", Smartphone], ["pc", "PC", Monitor]] as const).map(([v, n, Icono]) => (
-                  <button key={v} type="button" aria-pressed={pantalla === v} onClick={() => setPantalla(v)} className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${pantalla === v ? "border-brand-blue bg-brand-blue/10 text-brand-blue" : "border-gray-200 text-brand-gray"}`}><Icono className="h-3.5 w-3.5" /> {n}</button>
-                ))}
-              </div>
+              {selectorPantalla}
             </div>
             {!alcance && (
               <label className="block text-xs text-brand-gray">Verlo con el negocio
