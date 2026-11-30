@@ -16,6 +16,7 @@ import { textoPoliticaAbono } from "@/lib/deposit-policy";
 import { applyColorTheme, clearColorTheme, isAppTheme, isDarkTheme } from "@/lib/themes";
 import { esHexAcento, variablesDeAcento } from "@/lib/accent";
 import { FormasFlotantes } from "@/components/booking/formas-flotantes";
+import { normalizarDiseno, type DisenoAgenda } from "@/lib/diseno-agenda";
 
 interface Service {
   id: string;
@@ -132,6 +133,9 @@ export default function BookingPage() {
       .then(({ data }) => setHasSession(!!data?.user)).catch(() => {});
   }, []);
   useEffect(() => { captureAdParams(); }, []);
+  // Decoración de fondo elegida por el super admin; si no se puede leer, queda el diseño clásico.
+  const [disenoAgenda, setDisenoAgenda] = useState<DisenoAgenda | null>(null);
+  useEffect(() => { fetch("/api/public/agenda-design").then((r) => (r.ok ? r.json() : null)).catch(() => null).then((d) => setDisenoAgenda(normalizarDiseno(d))); }, []);
   // Si el negocio activó "usar los colores del sistema", la página de reservas usa su tema (migración 151).
   // vista_tema: el administrador abre su página con un tema para verla antes de activarlo (solo cambia la vista).
   const vistaTema = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("vista_tema") : null;
@@ -571,7 +575,7 @@ export default function BookingPage() {
   return (
     <div className="relative isolate min-h-screen bg-brand-light text-brand-dark" style={{ opacity: aspectoListo ? 1 : 0, transition: "opacity .18s ease" }}>
       <script dangerouslySetInnerHTML={{ __html: SCRIPT_LOOK }} />
-      {!kioskoQ && <FormasFlotantes />}
+      {!kioskoQ && disenoAgenda && <FormasFlotantes diseno={disenoAgenda} />}
       {pixelDelNegocio && <MetaPixel pixelId={pixelDelNegocio} business={businessName || "Este negocio"} viewContent="Reserva online" />}
       {pago && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4">
@@ -811,26 +815,26 @@ export default function BookingPage() {
                   <button
                     key={b.id}
                     onClick={() => { setError(""); setAutoAssigned(false); setSelectedBarber(b); setSelectedServices([]); setStep("service"); }}
-                    className="group flex flex-col items-center rounded-xl border border-gray-200 px-1.5 py-2.5 text-center transition-all hover:border-brand-blue hover:shadow-md md:w-[8.5rem] md:shrink-0 md:snap-start md:px-2 md:py-3"
+                    className="group flex flex-col items-center rounded-xl border border-gray-200 px-1.5 py-2.5 text-center transition-all hover:border-brand-blue hover:shadow-md md:w-[12.75rem] md:shrink-0 md:snap-start md:rounded-2xl md:px-3 md:py-6"
                   >
                     {b.avatar_url ? (
-                      <img src={b.avatar_url} alt={b.name} className="h-14 w-14 rounded-full border-2 border-gray-100 object-cover transition-colors group-hover:border-brand-blue/50 md:h-16 md:w-16" />
+                      <img src={b.avatar_url} alt={b.name} className="h-14 w-14 rounded-full border-2 border-gray-100 object-cover transition-colors group-hover:border-brand-blue/50 md:h-32 md:w-32" />
                     ) : (
-                      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-gray-100 text-base font-bold text-brand-gray transition-colors group-hover:bg-brand-blue/10 group-hover:text-brand-blue md:h-16 md:w-16">
+                      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-gray-100 text-base font-bold text-brand-gray transition-colors group-hover:bg-brand-blue/10 group-hover:text-brand-blue md:h-32 md:w-32 md:text-3xl">
                         {b.name.split(" ").map((n) => n[0]).join("").slice(0, 2)}
                       </div>
                     )}
-                    <p className="mt-1.5 line-clamp-2 text-xs font-semibold leading-tight text-brand-dark">{b.name}</p>
+                    <p className="mt-1.5 line-clamp-2 text-xs font-semibold leading-tight text-brand-dark md:mt-3 md:text-base">{b.name}</p>
                     {b.specialties && b.specialties.length > 0 && (
-                      <span className="mt-1 hidden max-w-full truncate rounded-full bg-brand-blue/10 px-2 py-0.5 text-[10px] text-brand-blue md:inline-block">{b.specialties[0]}</span>
+                      <span className="mt-1 hidden max-w-full truncate rounded-full bg-brand-blue/10 px-2 py-0.5 text-[10px] text-brand-blue md:inline-block md:text-xs">{b.specialties[0]}</span>
                     )}
                   </button>
                 ))}
               </div>
               {barbers.length > 4 && (
                 <>
-                  <button type="button" aria-label="Anteriores" onClick={() => carruselPros.current?.scrollBy({ left: -300, behavior: "smooth" })} className="absolute -left-3 top-1/2 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-gray-200 bg-white text-brand-dark shadow md:flex">‹</button>
-                  <button type="button" aria-label="Siguientes" onClick={() => carruselPros.current?.scrollBy({ left: 300, behavior: "smooth" })} className="absolute -right-3 top-1/2 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-gray-200 bg-white text-brand-dark shadow md:flex">›</button>
+                  <button type="button" aria-label="Anteriores" onClick={() => carruselPros.current?.scrollBy({ left: -430, behavior: "smooth" })} className="absolute -left-3 top-1/2 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-gray-200 bg-white text-brand-dark shadow md:flex">‹</button>
+                  <button type="button" aria-label="Siguientes" onClick={() => carruselPros.current?.scrollBy({ left: 430, behavior: "smooth" })} className="absolute -right-3 top-1/2 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-gray-200 bg-white text-brand-dark shadow md:flex">›</button>
                 </>
               )}
             </div>
