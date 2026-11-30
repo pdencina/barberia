@@ -16,7 +16,7 @@ export default function PrivacidadPage() {
       <h1 className="text-2xl font-bold text-brand-dark mt-6 mb-1">Política de Privacidad</h1>
       <p className="mb-4 text-sm"><Link href="/privacidad/clientes" className="text-brand-blue hover:underline">Aviso de privacidad para clientes de los negocios →</Link></p>
       <div className={BOX}>
-<p className="text-xs text-gray-500">Última actualización: 13 de octubre de 2026 · Versión 1.0</p>
+<p className="text-xs text-gray-500">Última actualización: 30 de noviembre de 2026 · Versión 1.1</p>
 
 <h2>1. Introducción y a quién se aplica</h2>
 <p>En re-booking nos tomamos en serio la privacidad. Esta Política explica qué datos personales tratamos, para qué, con qué fundamento, con quién los compartimos, cuánto tiempo los conservamos y cómo puedes ejercer tus derechos, de acuerdo con la legislación chilena de protección de datos personales (Ley N° 19.628 y, desde su entrada en vigencia, la Ley N° 21.719).</p>
@@ -108,6 +108,16 @@ export default function PrivacidadPage() {
 <li>Rechazar mensajes promocionales <b>no afecta</b> el servicio principal.</li>
 </ul>
 
+<h3>Comunicaciones por WhatsApp</h3>
+<p>Si un negocio activa WhatsApp en re-booking, usamos la <b>WhatsApp Business Platform de Meta</b> para enviar, desde el número de WhatsApp conectado para ese negocio, mensajes sobre tus citas (confirmación, recordatorio, cancelación o cambio de hora) y para recibir y responder lo que escribas a ese número. Algunas respuestas las genera un <b>asistente automático que puede usar inteligencia artificial</b> y otras las escribe el equipo del negocio.</p>
+<ul>
+<li><b>Qué tratamos:</b> tu número de teléfono, el contenido de los mensajes y los datos de tu cita. Del registro de conversaciones no se guarda el contenido de fotos ni audios.</li>
+<li><b>Para qué:</b> gestionar tus citas y responder consultas sobre ese negocio. <b>No usamos estas conversaciones para publicidad</b> ni las compartimos con otros negocios.</li>
+<li><b>Quién decide:</b> el negocio es el responsable de tus datos y re-booking actúa por su encargo.</li>
+<li><b>Baja:</b> puedes pedir por ese mismo chat, o directamente al negocio, no recibir más mensajes.</li>
+<li>Meta trata los datos de WhatsApp además según sus propias condiciones y política de privacidad.</li>
+</ul>
+
 <h2>8. Con quién compartimos los datos</h2>
 <h3>8.1 Con el negocio</h3>
 <p>Los datos de un cliente o del equipo son visibles para el negocio al que pertenecen, según el rol de cada persona (administrador, recepción, profesional). <b>Los datos de un negocio no son visibles para otros negocios.</b></p>
@@ -117,6 +127,8 @@ export default function PrivacidadPage() {
 <tr><th>Proveedor</th><th>Para qué</th><th>Datos</th><th>Ubicación</th></tr>
 <tr><td>Supabase</td><td>Base de datos, autenticación y almacenamiento de archivos</td><td>Todos los datos de la plataforma</td><td>Estados Unidos</td></tr>
 <tr><td>Vercel</td><td>Alojamiento y entrega de la aplicación web</td><td>Datos técnicos y de tráfico</td><td>Estados Unidos</td></tr>
+<tr><td>Meta Platforms (WhatsApp Business Platform)</td><td>Envío y recepción de mensajes de WhatsApp, solo si el negocio activa el canal</td><td>Número de teléfono y contenido de los mensajes</td><td>Estados Unidos y otros países donde opera Meta</td></tr>
+<tr><td>Anthropic</td><td>Inteligencia artificial del asistente de WhatsApp: entender consultas, redactar respuestas y revisar conversaciones, solo si el negocio lo usa</td><td>Texto de los mensajes de la conversación e información del negocio</td><td>Estados Unidos</td></tr>
 <tr><td>Resend</td><td>Envío de correos (confirmaciones, recordatorios, boletas, avisos)</td><td>Correo y contenido del mensaje</td><td>Estados Unidos</td></tr>
 <tr><td>Mercado Pago</td><td>Cobro de suscripciones y depósitos de reserva</td><td>Datos de pago (los procesa directamente Mercado Pago)</td><td>Chile / Argentina</td></tr>
 <tr><td>TUU</td><td>Cobro con máquina de tarjetas, solo si el negocio la usa</td><td>Monto y referencia del cobro</td><td>Chile</td></tr>
@@ -141,6 +153,8 @@ export default function PrivacidadPage() {
 <tr><td>Registros de seguridad y auditoría</td><td><b>12</b> meses.</td></tr>
 <tr><td>Token del dispositivo (avisos)</td><td>Hasta que cierres sesión, apagues los avisos o elimines tu cuenta.</td></tr>
 <tr><td>Copias de seguridad</td><td>Rotan automáticamente y las copias antiguas se eliminan.</td></tr>
+<tr><td>Conversaciones de WhatsApp registradas</td><td><b>14 días</b>; luego se eliminan.</td></tr>
+<tr><td>Preguntas derivadas al negocio y respuestas que este guarda para el asistente</td><td>Mientras el negocio use el asistente o hasta que se pida eliminarlas.</td></tr>
 <tr><td>Mensajes de soporte</td><td><b>24</b> meses.</td></tr>
 </table>
 <p><b>Si eliminas tu cuenta</b> (Mi Perfil → “Eliminar mi cuenta”), cerramos tu acceso y anonimizamos tus datos personales del perfil. Los registros del negocio (citas, ventas, libro contable) <b>no se borran</b>, porque pertenecen al negocio y deben conservarse; quedan asociados a “Cuenta eliminada”.</p>
