@@ -13,7 +13,7 @@ export async function createAnnualRenewalLink(supabase: any, subscriptionId: str
     .select("id, tenant_id, plan, billing_period, mp_preapproval_id")
     .eq("id", subscriptionId)
     .single();
-  if (!sub || sub.billing_period !== "annual" || sub.mp_preapproval_id) {
+  if (!sub || sub.plan === "lite" || sub.billing_period !== "annual" || sub.mp_preapproval_id) {
     return { ok: false as const, error: "Esta suscripción no es un plan anual de pago unico" };
   }
 

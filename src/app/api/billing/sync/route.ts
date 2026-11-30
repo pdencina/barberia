@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, getCurrentUserRoleAndTenant, resolveTenantForRequest } from "@/lib/supabase/server";
 import { mpGet } from "@/lib/mercadopago";
 import { handlePreapprovalUpdate } from "@/lib/subscription-webhook";
+import { leerRefActivacion } from "@/lib/plan-activation";
 
 // POST { preapproval_id }: al volver de Mercado Pago tras reactivar, confirma la suscripcion
 // consultando a MP (no se confia en el cliente) y, si esta "authorized" y pertenece a este
@@ -23,12 +24,18 @@ export async function POST(req: NextRequest) {
 
   const preapproval = await mpGet(`/preapproval/${preapprovalId}`, accessToken);
   const ref: string = preapproval?.external_reference || "";
-  if (!ref.startsWith("reactivate:")) return NextResponse.json({ error: "No corresponde a una reactivación" }, { status: 400 });
+  const subId = ref.startsWith("reactivate:") ? ref.slice("reactivate:".length) : leerRefActivacion(ref)?.subscriptionId;
+  if (!subId) return NextResponse.json({ error: "No corresponde a una activación" }, { status: 400 });
 
   const supabase = createAdminSupabase();
-  const { data: sub } = await supabase.from("subscriptions").select("tenant_id").eq("id", ref.slice("reactivate:".length)).single();
+  const { data: sub } = await supabase.from("subscriptions").select("tenant_id").eq("id", subId).single();
   if (!sub || sub.tenant_id !== tenantId) return NextResponse.json({ error: "No corresponde a este negocio" }, { status: 403 });
 
-  await handlePreapprovalUpdate(preapprovalId, accessToken, supabase);
+  try {
+    await handlePreapprovalUpdate(preapprovalId, accessToken, supabase);
+  } catch (e) {
+    console.error("[billing/sync]", e);
+    return NextResponse.json({ error: "Recibimos tu autorización, pero no pudimos aplicarla todavía. Se reintenta sola." }, { status: 500 });
+  }
   return NextResponse.json({ ok: true, status: preapproval.status });
 }

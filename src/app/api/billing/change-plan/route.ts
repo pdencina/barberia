@@ -44,6 +44,10 @@ export async function POST(req: NextRequest) {
   if (!subscription || subscription.status === "cancelled" || (!subscription.mp_preapproval_id && !isAnnualOneTime)) {
     return NextResponse.json({ error: "Este negocio no tiene una suscripción de pago activa" }, { status: 400 });
   }
+  // Lite no es una suscripción que se pueda «mejorar» pagando la diferencia: se activa un plan nuevo (período nuevo desde el pago).
+  if (subscription.plan === "lite") {
+    return NextResponse.json({ error: "Desde el plan Lite usa «Activar tu plan»." }, { status: 400 });
+  }
   if (plan === "enterprise") {
     return NextResponse.json({ error: "El plan Enterprise se contrata con un ejecutivo de ventas" }, { status: 400 });
   }

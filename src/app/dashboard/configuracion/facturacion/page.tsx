@@ -6,6 +6,8 @@ import { useIsNativeApp } from "@/lib/native-app";
 import { useTenant } from "@/lib/tenant-context";
 import { Monitor } from "lucide-react";
 import { ReferidosCard } from "@/components/settings/referidos-card";
+import { puedeActivar } from "@/lib/plan-activation";
+import { calculateSubscriptionAmount } from "@/lib/subscription-pricing";
 
 interface Plan {
   plan: string;
@@ -50,9 +52,12 @@ function FacturacionContent() {
       .then((data) => {
         setTenant(data.tenant || null);
         setSubscription(data.subscription || null);
-        setPlans(((data.plans || []) as Plan[]).filter((p) => p.plan !== "lite"));   // Lite no se ofrece como cambio de plan (es de entrada)
-        setSelectedPlan(data.tenant?.plan || data.plans?.[0]?.plan || "");
-        setProfessionals(data.tenant?.max_professionals || 1);
+        const lista = ((data.plans || []) as Plan[]).filter((p) => p.plan !== "lite");   // Lite no se ofrece como cambio de plan (es de entrada)
+        setPlans(lista);
+        const actual = lista.find((p) => p.plan === data.tenant?.plan);
+        const elegido = actual || lista[0];
+        setSelectedPlan(elegido?.plan || "");
+        setProfessionals(actual ? data.tenant?.max_professionals || 1 : elegido?.included_professionals || 1);
         setLoading(false);
       })
       .catch(() => setLoading(false));
@@ -69,7 +74,7 @@ function FacturacionContent() {
       })
         .then((r) => r.json())
         .then((d) => {
-          if (d?.ok && d.status === "authorized") showToast("Suscripción reactivada", "success");
+          if (d?.ok && d.status === "authorized") showToast("Suscripción activada", "success");
         })
         .catch(() => {})
         .finally(() => {
@@ -101,6 +106,20 @@ function FacturacionContent() {
   };
 
   const plan = plans.find((p) => p.plan === selectedPlan);
+
+  const [periodo, setPeriodo] = useState<"monthly" | "annual">("monthly");
+  const handleActivate = async () => {
+    setSaving(true);
+    try {
+      const res = await fetch("/api/billing/activate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: selectedPlan, professionals, billing_period: periodo }) });
+      const data = await res.json();
+      if (!res.ok || !data.checkoutUrl) { setSaving(false); showToast(data.error || "No se pudo iniciar el pago", "error"); return; }
+      window.location.href = data.checkoutUrl;
+    } catch {
+      setSaving(false);
+      showToast("Error de conexión", "error");
+    }
+  };
 
   const handleChangePlan = async () => {
     setSaving(true);
@@ -173,8 +192,10 @@ function FacturacionContent() {
   const isCancelled = subscription?.status === "cancelled";
   const isAnnualOneTime = subscription?.billing_period === "annual" && !subscription?.mp_preapproval_id;
   const needsPayment = tenant?.status === "past_due" || tenant?.status === "suspended";
-  const canReactivateMonthly = needsPayment && subscription?.billing_period === "monthly" && !!subscription?.mp_preapproval_id;
-  const hasActiveSubscription = (!!subscription?.mp_preapproval_id || isAnnualOneTime) && !isCancelled;
+  const activable = puedeActivar(subscription, tenant?.plan);
+  const canReactivateMonthly = !activable && needsPayment && subscription?.billing_period === "monthly" && !!subscription?.mp_preapproval_id;
+  const hasActiveSubscription = !activable && (!!subscription?.mp_preapproval_id || isAnnualOneTime) && !isCancelled;
+  const total = plan ? calculateSubscriptionAmount({ ...plan }, professionals, periodo).monto : 0;
 
   return (
     <div className="p-3 md:p-6 max-w-2xl space-y-3 md:space-y-6">
@@ -247,7 +268,19 @@ function FacturacionContent() {
       )}
 
       <div className="rounded-2xl border border-gray-200 bg-white p-5 space-y-4">
-        <p className="text-sm font-semibold text-brand-dark">Mejorar tu plan</p>
+        <p className="text-sm font-semibold text-brand-dark">{activable ? "Activar tu plan" : "Mejorar tu plan"}</p>
+        {activable && (
+          <>
+            <p className="text-xs text-brand-gray">
+              {subscription?.plan === "lite" ? "Elige tu nuevo plan. Parte desde el día del pago (el pago de Lite no se descuenta)." : isCancelled ? "Elige un plan para seguir usando re-booking. Parte desde el día del pago." : "Estás en período de prueba. Elige tu plan y págalo cuando quieras: parte desde el día del pago."}
+            </p>
+            <div className="flex rounded-xl border border-gray-200 p-1">
+              {([["monthly", "Mensual"], ["annual", "Anual (20% dcto.)"]] as const).map(([v, n]) => (
+                <button key={v} type="button" aria-pressed={periodo === v} onClick={() => setPeriodo(v)} className={`h-9 flex-1 rounded-lg text-xs font-bold ${periodo === v ? "bg-brand-blue text-white" : "text-brand-gray"}`}>{n}</button>
+              ))}
+            </div>
+          </>
+        )}
 
         <div className="space-y-2">
           {plans.map((p) => (
@@ -270,7 +303,7 @@ function FacturacionContent() {
                 />
                 <span className="text-sm font-medium text-brand-dark">{p.name}</span>
               </div>
-              <span className="text-sm font-bold text-brand-dark">{fmt(p.price_clp)}/mes desde</span>
+              <span className="text-sm font-bold text-brand-dark">{fmt(p.price_clp)} + IVA /mes desde</span>
             </label>
           ))}
         </div>
@@ -307,18 +340,25 @@ function FacturacionContent() {
           </div>
         )}
 
+        {activable && plan && (
+          <div className="flex items-baseline justify-between rounded-xl bg-brand-light/70 p-3">
+            <span className="text-xs text-brand-gray">Total {periodo === "annual" ? "anual (un solo pago)" : "mensual"}, IVA incluido</span>
+            <span className="text-xl font-extrabold text-brand-blue">{fmt(total)}</span>
+          </div>
+        )}
+
         <button
           type="button"
-          onClick={handleChangePlan}
-          disabled={saving || !hasActiveSubscription || needsPayment}
+          onClick={activable ? handleActivate : handleChangePlan}
+          disabled={saving || !plan || (!activable && (!hasActiveSubscription || needsPayment))}
           className="w-full h-11 rounded-xl bg-brand-blue text-white text-sm font-bold hover:bg-brand-blue/90 disabled:opacity-50"
         >
-          {saving ? "Procesando..." : isAnnualOneTime ? "Mejorar tu plan (pagar diferencia)" : "Mejorar tu plan"}
+          {saving ? "Procesando..." : activable ? "Pagar con Mercado Pago y activar" : isAnnualOneTime ? "Mejorar tu plan (pagar diferencia)" : "Mejorar tu plan"}
         </button>
         {needsPayment && hasActiveSubscription && (
           <p className="text-[11px] text-brand-gray">Primero regulariza el pago para poder cambiar de plan.</p>
         )}
-        {!hasActiveSubscription && (
+        {!activable && !hasActiveSubscription && (
           <p className="text-[11px] text-brand-gray">
             Este negocio no tiene una suscripción de pago activa, así que este cambio no aplica todavía.
           </p>
