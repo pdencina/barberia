@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Monitor, Smartphone } from "lucide-react";
-import { BLOQUES, COLORES_EDITABLES, ESCALA_MAX, ESCALA_MIN, MEDIDAS_DEFECTO, OPCIONES, temaPorId, TEMAS, TARJETAS_DEFECTO, OPACIDAD_MIN, OPACIDAD_MAX, type DisenoAgenda, type Medidas, type Tarjetas } from "@/lib/diseno-agenda";
+import { BLOQUES, COLOR_ADORNOS, COLORES_EDITABLES, ESCALA_MAX, ESCALA_MIN, MEDIDAS_DEFECTO, OPCIONES, temaPorId, TEMAS, TARJETAS_DEFECTO, OPACIDAD_MIN, OPACIDAD_MAX, type DisenoAgenda, type Medidas, type Tarjetas } from "@/lib/diseno-agenda";
 import { THEMES } from "@/lib/themes";
 import { BannerEncuadre } from "@/components/settings/banner-encuadre";
 import { useToast } from "@/components/ui/toast";
@@ -166,6 +166,7 @@ export default function DisenoAgendaPage() {
               <span className="flex justify-between"><span>Opacidad de los adornos ({temaPorId(borrador.tema).nombre})</span><span className="tabular-nums text-brand-blue">{borrador.opacidad}%</span></span>
               <input type="range" min={OPACIDAD_MIN} max={OPACIDAD_MAX} step={5} value={borrador.opacidad} onChange={(e) => poner({ opacidad: Number(e.target.value) })} className="mt-2 w-full accent-[hsl(var(--brand-blue))]" />
             </label>
+            <Elegir titulo="Color de los adornos" opciones={COLOR_ADORNOS} valor={borrador.colorAdornos} onChange={(colorAdornos) => poner({ colorAdornos })} />
             <label className="flex items-center gap-2 text-sm text-brand-dark"><input type="checkbox" checked={borrador.movimiento} onChange={(e) => poner({ movimiento: e.target.checked })} /> Adornos en movimiento</label>
           </div>
 
