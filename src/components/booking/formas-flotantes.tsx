@@ -46,7 +46,7 @@ const DE_EPOCA: Record<string, React.ReactNode> = {
   corazon: <path {...lleno} d="M40 70C18 54 8 42 8 28a16 16 0 0 1 32-5 16 16 0 0 1 32 5c0 14-10 26-32 42Z" />,
   sol: <g><circle cx="40" cy="40" r="16" {...lleno} /><g {...linea} strokeWidth={5}>{[0, 45, 90, 135, 180, 225, 270, 315].map((g) => <path key={g} transform={`rotate(${g} 40 40)`} d="M40 6v10" />)}</g></g>,
   hoja: <g><path {...lleno} d="M66 10C30 10 12 28 14 52c1 8 6 14 14 14 24 2 40-20 38-56Z" /><path d="M10 72 48 32" {...linea} /></g>,
-  flor: <g {...lleno}>{[0, 72, 144, 216, 288].map((g) => <ellipse key={g} transform={`rotate(${g} 40 40)`} cx="40" cy="20" rx="12" ry="17" />)}<circle cx="40" cy="40" r="9" fill="#FFE08A" /></g>,
+  flor: <g {...lleno}>{[0, 72, 144, 216, 288].map((g) => <ellipse key={g} transform={`rotate(${g} 40 40)`} cx="40" cy="20" rx="12" ry="17" />)}<circle cx="40" cy="40" r="9" fill="var(--rb-detalle, #FFE08A)" /></g>,
   calabaza: <g><path {...lleno} d="M40 22c20-8 34 4 34 24S60 76 40 70C20 76 6 66 6 46s14-32 34-24Z" /><path d="M40 22c0-8 3-12 10-14" {...linea} strokeWidth={6} /><path d="M22 40l8-6 4 10ZM58 40l-8-6-4 10ZM22 54q18 14 36 0l-8 2-4-4-6 6-6-6-4 4Z" fill="#241405" fillOpacity=".75" /></g>,
   murcielago: <path {...lleno} d="M40 30l5-10 2 12c8-8 20-10 31-4-8 2-12 8-12 16-6-5-11-4-15 2-4-3-7 2-11 12-4-10-7-15-11-12-4-6-9-7-15-2 0-8-4-14-12-16 11-6 23-4 31 4l2-12Z" />,
   volantin: <g><path {...lleno} d="M40 4 66 30 40 58 14 30Z" /><path d="M40 4v54M14 30h52" stroke="#fff" strokeOpacity=".6" strokeWidth="2.5" /><path d="M40 58q12 6 0 12t4 8" {...linea} strokeWidth={2.5} /></g>,
@@ -72,6 +72,9 @@ export function FormasFlotantes({ diseno = DEFECTO, contenido = false }: { disen
   const tema = temaPorId(diseno.tema);
   const clasico = tema.id === "clasico";
   const formas = clasico ? FORMAS : deEpoca(tema.piezas);
+  // «Sin color»: todo en un mismo gris; «Color del negocio»: todo con su color principal. Si no, los colores de la época.
+  const unico = diseno.colorAdornos === "plano" ? "#9CA3AF" : diseno.colorAdornos === "negocio" ? "hsl(var(--brand-blue))" : null;
+  const pintar = (color?: string) => unico || color || "hsl(var(--brand-blue))";
   // Clásico: 30 % es exactamente el diseño original. En las épocas el porcentaje es la opacidad de cada elemento.
   const opacidad = (o: number) => Math.min(1, clasico ? o * (diseno.opacidad / 30) : o * (diseno.opacidad / 100));
   const caen = tema.cae ? Array.from({ length: 22 }, (_, i) => ({ x: (i * 47 + 3) % 100, t: 9 + ((i * 7) % 13), dur: 14 + ((i * 11) % 16), delay: -((i * 13) % 29), dx: ((i % 5) - 2) * 18 })) : [];
@@ -79,17 +82,17 @@ export function FormasFlotantes({ diseno = DEFECTO, contenido = false }: { disen
   const css = formas.map((f, i) => `@keyframes rb-flota-${i}{0%{transform:translate3d(0,0,0) rotate(0deg)}50%{transform:translate3d(${f.dx}px,${f.dy}px,0) rotate(${f.giro}deg)}100%{transform:translate3d(0,0,0) rotate(0deg)}}`).join("")
     + caen.map((c, i) => `@keyframes rb-cae-${i}{0%{transform:translate3d(0,0,0) rotate(0deg)}100%{transform:translate3d(${c.dx}px,${contenido ? "380px" : "112vh"},0) rotate(${c.dx * 4}deg)}}`).join("");
   return (
-    <div aria-hidden="true" className={`rb-formas pointer-events-none inset-0 overflow-hidden ${contenido ? "absolute" : "fixed -z-10"}`}>
+    <div aria-hidden="true" style={unico ? ({ "--rb-detalle": "#fff" } as React.CSSProperties) : undefined} className={`rb-formas pointer-events-none inset-0 overflow-hidden ${contenido ? "absolute" : "fixed -z-10"}`}>
       <style>{css + `.rb-forma{animation-timing-function:ease-in-out;animation-iteration-count:infinite;will-change:transform}.rb-cae{animation-timing-function:linear;animation-iteration-count:infinite;will-change:transform}@media (prefers-reduced-motion:reduce){.rb-forma{animation:none!important}.rb-cae{display:none}}@media (max-width:640px){.rb-forma.rb-solo-grande,.rb-cae.rb-solo-grande{display:none}}`}</style>
       {formas.map((f, i) => (
         <div key={`${tema.id}-${i}`} className={`rb-forma absolute ${i % 3 === 2 ? "rb-solo-grande" : ""}`}
-          style={{ left: `${f.x}%`, top: `${f.y}%`, width: f.t, height: f.tipo === "arco" ? f.t / 3.2 : f.t, opacity: opacidad(f.o), color: f.color || "hsl(var(--brand-blue))", animationName: diseno.movimiento ? `rb-flota-${i}` : "none", animationDuration: `${f.dur}s`, animationDelay: `${f.delay}s` }}>
+          style={{ left: `${f.x}%`, top: `${f.y}%`, width: f.t, height: f.tipo === "arco" ? f.t / 3.2 : f.t, opacity: opacidad(f.o), color: pintar(f.color), animationName: diseno.movimiento ? `rb-flota-${i}` : "none", animationDuration: `${f.dur}s`, animationDelay: `${f.delay}s` }}>
           <Dibujo tipo={f.tipo} />
         </div>
       ))}
       {diseno.movimiento && caen.map((c, i) => (
         <div key={`cae-${tema.id}-${i}`} className={`rb-cae absolute ${i % 2 ? "rb-solo-grande" : ""}`}
-          style={{ left: `${c.x}%`, top: -30, width: c.t, height: c.t, opacity: opacidad(0.85), color: colorCae || "hsl(var(--brand-blue))", animationName: `rb-cae-${i}`, animationDuration: `${c.dur}s`, animationDelay: `${c.delay}s` }}>
+          style={{ left: `${c.x}%`, top: -30, width: c.t, height: c.t, opacity: opacidad(0.85), color: pintar(colorCae), animationName: `rb-cae-${i}`, animationDuration: `${c.dur}s`, animationDelay: `${c.delay}s` }}>
           <Dibujo tipo={tema.cae!} />
         </div>
       ))}

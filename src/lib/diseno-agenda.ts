@@ -134,7 +134,11 @@ export function cssMedidas(d: DisenoAgenda): string {
   }).join("");
 }
 
-export interface DisenoAgenda { tema: string; opacidad: number; movimiento: boolean; fondo: string | null; tarjetas: Tarjetas; medidas: Record<Pantalla, Medidas> }
+// Color de los adornos del fondo.
+export const COLOR_ADORNOS = [["epoca", "Con color"], ["plano", "Sin color (gris plano)"], ["negocio", "Color del negocio"]] as const;
+export type ColorAdornos = (typeof COLOR_ADORNOS)[number][0];
+
+export interface DisenoAgenda { colorAdornos: ColorAdornos; tema: string; opacidad: number; movimiento: boolean; fondo: string | null; tarjetas: Tarjetas; medidas: Record<Pantalla, Medidas> }
 
 /** Claves en platform_settings: la general y la propia de un negocio. */
 export const CLAVE_GENERAL = "diseno_agenda";
@@ -149,5 +153,5 @@ export function normalizarDiseno(v: any): DisenoAgenda {
   const n = v?.opacidad === null || v?.opacidad === "" || v?.opacidad === undefined ? NaN : Number(v.opacidad);
   const opacidad = Number.isFinite(n) ? Math.min(OPACIDAD_MAX, Math.max(OPACIDAD_MIN, Math.round(n))) : t.opacidad;
   // fondo: tema de color de la página de reservas; null = el que tenga cada negocio.
-  return { tema: t.id, opacidad, movimiento: v?.movimiento !== false, fondo: isAppTheme(v?.fondo) ? v.fondo : null, tarjetas: normalizarTarjetas(v?.tarjetas), medidas: { movil: normalizarMedidas(v?.medidas?.movil), pc: normalizarMedidas(v?.medidas?.pc) } };
+  return { colorAdornos: COLOR_ADORNOS.some(([x]) => x === v?.colorAdornos) ? v.colorAdornos : "epoca", tema: t.id, opacidad, movimiento: v?.movimiento !== false, fondo: isAppTheme(v?.fondo) ? v.fondo : null, tarjetas: normalizarTarjetas(v?.tarjetas), medidas: { movil: normalizarMedidas(v?.medidas?.movil), pc: normalizarMedidas(v?.medidas?.pc) } };
 }
