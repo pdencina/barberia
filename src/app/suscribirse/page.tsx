@@ -8,7 +8,7 @@ import MetaPixel from "@/components/meta-pixel";
 import { track, eventId, marketingPayload } from "@/lib/meta-pixel";
 import { pasoEmbudo } from "@/lib/embudo-client";
 import { Bricolage_Grotesque } from "next/font/google";
-import { Check, ShieldCheck, Mail, RefreshCw, Lock } from "lucide-react";
+import { Check, ChevronDown, ShieldCheck, Mail, RefreshCw, Lock } from "lucide-react";
 
 // Misma tipografía de títulos que la página de inicio.
 const titulos = Bricolage_Grotesque({ subsets: ["latin"], weight: ["600", "700", "800"] });
@@ -59,6 +59,7 @@ export default function SuscribirsePage() {
   // Invitacion de otro negocio (?ref=CODIGO). Solo se muestra con NEXT_PUBLIC_REFERIDOS=1; el servidor valida el codigo de nuevo.
   const [ref, setRef] = useState("");
   const [asistente, setAsistente] = useState<Asistente | "">("");
+  const [verAsistente, setVerAsistente] = useState(false);
   useEffect(() => { const a = new URLSearchParams(window.location.search).get("asistente"); if (esAsistente(a)) setAsistente(a); }, []);
   // Código de promoción (también llega en el link: ?codigo=...). El servidor lo valida de nuevo.
   const [codigo, setCodigo] = useState("");
@@ -327,21 +328,30 @@ export default function SuscribirsePage() {
           )}
 
           {plan && !lite && (
-            <fieldset className="rounded-2xl border border-[#E0ECEA] bg-white p-4">
-              <legend className="sr-only">Asistente de WhatsApp</legend>
-              <p className={`${titulos.className} text-base font-bold`}>Suma el asistente de WhatsApp <span className="text-xs font-semibold text-[#5C6E6C]">(opcional)</span></p>
-              <p className="mt-0.5 text-xs text-[#5C6E6C]">Un chat que atiende a tus clientes por WhatsApp. Después de comprar te contactamos para conectar tu número.</p>
-              <div className="mt-3 grid gap-2 sm:grid-cols-3">
-                {([["", "Sin asistente", "$0", "Solo tu plan"], ...(Object.keys(ASISTENTES) as Asistente[]).map((k) => [k, `${ASISTENTES[k].confirmaciones} confirmaciones`, fmt(ASISTENTES[k].neto), "+ IVA al mes"])] as [Asistente | "", string, string, string][]).map(([v, titulo, precio, pie]) => (
-                  <label key={v || "no"} className={`cursor-pointer rounded-xl border-2 p-3 transition focus-within:ring-2 focus-within:ring-[#0A6E6B] ${asistente === v ? "border-[#0A6E6B] bg-[#F4FAF9]" : "border-[#E0ECEA] hover:border-[#7CC6C2]"}`}>
-                    <input type="radio" name="asistente" checked={asistente === v} onChange={() => setAsistente(v)} className="sr-only" />
-                    <span className="flex items-center justify-between gap-2 text-xs font-bold text-[#14403E]">{titulo}{asistente === v && <Check className="h-4 w-4 flex-shrink-0 text-[#0A6E6B]" strokeWidth={3} />}</span>
-                    <span className={`${titulos.className} mt-1 block text-xl font-extrabold text-[#0A6E6B]`}>{precio}</span>
-                    <span className="block text-[11px] text-[#5C6E6C]">{pie}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+            <div className="rounded-2xl border border-[#E0ECEA] bg-white">
+              {/* Cerrado ocupa una línea y muestra lo elegido; la flecha lo despliega. */}
+              <button type="button" aria-expanded={verAsistente} aria-controls="s-asistente" onClick={() => setVerAsistente((v) => !v)} className="flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0A6E6B]">
+                <span className="min-w-0">
+                  <span className={`${titulos.className} block text-sm font-bold`}>Asistente de WhatsApp <span className="text-xs font-semibold text-[#5C6E6C]">(opcional)</span></span>
+                  <span className={`block text-xs ${asistente ? "font-semibold text-[#0A6E6B]" : "text-[#5C6E6C]"}`}>{asistente ? `${ASISTENTES[asistente].confirmaciones} confirmaciones · ${fmt(ASISTENTES[asistente].neto)} + IVA al mes` : `Desde ${fmt(ASISTENTES.wa130.neto)} + IVA al mes`}</span>
+                </span>
+                <ChevronDown className={`h-5 w-5 flex-shrink-0 text-[#0A6E6B] transition-transform ${verAsistente ? "rotate-180" : ""}`} />
+              </button>
+              {verAsistente && (
+                <fieldset id="s-asistente" className="space-y-1.5 border-t border-[#E0ECEA] px-4 py-3">
+                  <legend className="sr-only">Asistente de WhatsApp</legend>
+                  <p className="text-xs text-[#5C6E6C]">Un chat que atiende a tus clientes por WhatsApp. Después de comprar te contactamos para conectar tu número.</p>
+                  {([["", "Sin asistente", "$0"], ...(Object.keys(ASISTENTES) as Asistente[]).map((k) => [k, `${ASISTENTES[k].confirmaciones} confirmaciones al mes`, `${fmt(ASISTENTES[k].neto)} + IVA`])] as [Asistente | "", string, string][]).map(([v, titulo, precio]) => (
+                    <label key={v || "no"} className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs transition focus-within:ring-2 focus-within:ring-[#0A6E6B] ${asistente === v ? "border-[#0A6E6B] bg-[#F4FAF9]" : "border-[#E0ECEA] hover:border-[#7CC6C2]"}`}>
+                      <span className="flex items-center gap-2 font-semibold text-[#14403E]">
+                        <input type="radio" name="asistente" checked={asistente === v} onChange={() => { setAsistente(v); setVerAsistente(false); }} className="accent-[#0A6E6B]" />{titulo}
+                      </span>
+                      <span className="font-bold tabular-nums text-[#0A6E6B]">{precio}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+            </div>
           )}
         </section>
 
