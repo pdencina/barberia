@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
   const futuro = mes > todayInChile().slice(0, 7);
   const previo = sumarMeses(mes, -1);
   const sistema = futuro ? null : await ganadoPorMes(sb, u.userId, previo)
-    .then((f) => f?.find((x) => x.mes === previo)?.ganado ?? null)
+    .then((f) => { const x = f?.find((v) => v.mes === previo); return x ? x.ganado - (x.impuesto || 0) : null; })
     .catch((e) => { console.error("[personal/presupuesto] ganado", e); return null; });
   const s = futuro ? { salary: 0, origen: null } : sueldoDelMes(este ? Number(este.salary) : null, sistema, ultimo ? Number(ultimo.salary) : null);
   const pct = este || ultimo;

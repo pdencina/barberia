@@ -6,6 +6,7 @@ import { isLedgerEnabled } from "@/lib/ledger";
 import { splitProductSales } from "@/lib/product-split";
 import { fetchAbonosNetos, totalAbonos } from "@/lib/abono-neto";
 import { prepaidColumnAvailable } from "@/lib/abonos-mes";
+import { impuestoDe, impuestoPorVenta, leerConfigImpuesto, nombreImpuesto } from "@/lib/impuesto-auto";
 
 const paymentMethodLabels: Record<string, string> = {
   cash: "Efectivo",
@@ -70,7 +71,7 @@ export async function GET(req: NextRequest) {
   // Earnings this month (completed transactions)
   const { data: monthTx } = await supabase
     .from("transactions")
-    .select(`id, total, created_at, tip_amount${conAbono}`)
+    .select(`id, total, created_at, tip_amount, payment_method${conAbono}`)
     .eq("barber_id", barberId)
     .eq("type", "income")
     .eq("status", "completed")
@@ -105,6 +106,19 @@ export async function GET(req: NextRequest) {
   const abonosEntre = (desde: string, hasta: string) => abonos.filter((a) => { const t = new Date(a.createdAt).getTime(); return t >= new Date(desde).getTime() && t < new Date(hasta).getTime(); });
   const abonosMes = totalAbonos(abonosEntre(monthStartUtc, monthEndUtc));
   earned += abonosMes.neto;
+
+  // Impuesto automático (si el negocio lo encendió): cuánto del mes es impuesto y cuánto queda de verdad.
+  const mesChile = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago", year: "numeric", month: "2-digit" }).format(new Date(iso)).slice(0, 7);
+  const cfgImp = soloDueno ? await leerConfigImpuesto(supabase, (barber as any).tenant_id) : null;
+  let impuesto: { nombre: string; monto: number; real: number } | null = null;
+  if (cfgImp?.enabled) {
+    const porVenta = await impuestoPorVenta(supabase, cfgImp, (monthTx || []) as any[], mesChile).catch(() => null);
+    if (porVenta) {
+      const mes = todayStr.slice(0, 7);
+      const monto = Array.from(porVenta.values()).reduce((s, v) => s + v, 0) + abonosEntre(monthStartUtc, monthEndUtc).reduce((s, a) => s + impuestoDe(cfgImp, a.bruto, mes), 0);
+      impuesto = { nombre: nombreImpuesto(cfgImp, mes), monto, real: earned - monto };
+    }
+  }
 
   // Today's earnings
   const { data: todayTx } = await supabase
@@ -209,7 +223,9 @@ export async function GET(req: NextRequest) {
       }
     }
   }
+  const impRango = cfgImp?.enabled ? await impuestoPorVenta(supabase, cfgImp, (movementsRaw || []) as any[], mesChile).catch(() => null) : null;
   const movements = (movementsRaw || []).map((t: any) => ({
+    impuesto: impRango?.get(t.id) || 0,
     id: t.id,
     createdAt: t.created_at,
     clientName: t.client?.name || "Cliente",
@@ -244,11 +260,13 @@ export async function GET(req: NextRequest) {
       payments: [],
       items: [],
       abono: { bruto: a.bruto, comision: a.bruto - a.neto, sinNeto: a.sinNeto },
+      impuesto: cfgImp?.enabled ? impuestoDe(cfgImp, a.bruto, mesChile(a.createdAt)) : 0,
     } as any);
   }
   movements.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   return NextResponse.json({
+    impuesto,
     abonos: abonosMes.cantidad ? { ...abonosMes, ventas: totalSales } : null,
     barber: { name: barber.name, mode, commissionRate: barber.commission_rate, rentalRate: soloDueno ? 0 : barber.rental_daily_rate, soloDueno },
     month: {
