@@ -60,7 +60,7 @@ const handlers = () => crearManejadoresWebhook({
       },
       aprendizaje: (tenantId) => operacionesAprender(db, tenantId),
       ultimoMensajeAgente: async (tenantId, contactHash) => {
-        const r = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").gte("created_at", new Date(Date.now() - 30 * 60000).toISOString()).order("created_at", { ascending: false }).limit(1);
+        const r = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").neq("texto", "[cerrado]").gte("created_at", new Date(Date.now() - 30 * 60000).toISOString()).order("created_at", { ascending: false }).limit(1);
         return r.error || !r.data?.length ? null : String(r.data[0].texto);
       },
       comprender: async (negocio, contactHash, texto) => {
@@ -258,7 +258,7 @@ const handlers = () => crearManejadoresWebhook({
       registrarChat: async (r) => { await registrarChat(db, r); if (Math.random() < 0.01) await purgarChats(db); },
       // El dueño le escribió a mano en las últimas 12 h (panel de conversaciones): el agente no tira el menú.
       ultimoEnvioEsConfirmacion: async (tenantId, contactHash) => {
-        const r = await db.from("agent_chats").select("tipo").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").order("created_at", { ascending: false }).limit(1);
+        const r = await db.from("agent_chats").select("tipo").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").neq("texto", "[cerrado]").order("created_at", { ascending: false }).limit(1);
         return r.error || !r.data?.length ? null : r.data[0].tipo === "plantilla";
       },
       serviciosPorProfesional: async (tenantId, ids) => {
