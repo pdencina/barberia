@@ -23,8 +23,12 @@ export function GastosPersonales() {
   const [form, setForm] = useState({ kind: "expense" as "expense" | "income", amount: "", description: "", category: "Otros", entry_date: hoy });
   const [guardando, setGuardando] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+  const [sueldo, setSueldo] = useState(0);
 
   const cargar = useCallback(async () => {
+    // El sueldo del mes es la base de los ingresos.
+    fetch(`/api/personal/presupuesto?mes=${y}-${String(m).padStart(2, "0")}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null)).then((d) => setSueldo(Number(d?.salary) || 0)).catch(() => setSueldo(0));
     try {
       const res = await fetch(`/api/personal/movimientos?desde=${y}-${String(m).padStart(2, "0")}-01&hasta=${mesFin(y, m)}`, { cache: "no-store" });
       const d = await res.json().catch(() => ({}));
@@ -32,17 +36,17 @@ export function GastosPersonales() {
       setItems(res.ok ? d.items || [] : []);
     } catch { setItems([]); }
   }, [y, m]);
-  useEffect(() => { setItems(null); cargar(); }, [cargar]);
+  useEffect(() => { setItems(null); setSueldo(0); cargar(); }, [cargar]);
   // Oti avisa cuando anota algo para refrescar la lista.
   useEffect(() => { const f = () => cargar(); window.addEventListener("personal-entries-changed", f); return () => window.removeEventListener("personal-entries-changed", f); }, [cargar]);
 
   const total = useMemo(() => {
     const g = (items || []).filter((i) => i.kind === "expense").reduce((s, i) => s + i.amount, 0);
-    const ing = (items || []).filter((i) => i.kind === "income").reduce((s, i) => s + i.amount, 0);
+    const ing = sueldo + (items || []).filter((i) => i.kind === "income").reduce((s, i) => s + i.amount, 0);
     const porCat = new Map<string, number>();
     for (const i of items || []) if (i.kind === "expense") porCat.set(i.category, (porCat.get(i.category) || 0) + i.amount);
     return { g, ing, balance: ing - g, cats: Array.from(porCat.entries()).sort((a, b) => b[1] - a[1]) };
-  }, [items]);
+  }, [items, sueldo]);
 
   const mover = (d: number) => { let nm = m + d, ny = y; if (nm < 1) { nm = 12; ny--; } if (nm > 12) { nm = 1; ny++; } setM(nm); setY(ny); };
   const guardar = async () => {
@@ -90,7 +94,7 @@ export function GastosPersonales() {
 
       <div className="grid grid-cols-3 gap-2">
         <div className="rounded-xl bg-red-50 p-3"><p className="text-[11px] text-red-600">Gastos</p><p className="text-base md:text-lg font-extrabold tabular-nums text-red-700">{formatCurrency(total.g)}</p></div>
-        <div className="rounded-xl bg-emerald-50 p-3"><p className="text-[11px] text-emerald-600">Ingresos</p><p className="text-base md:text-lg font-extrabold tabular-nums text-emerald-700">{formatCurrency(total.ing)}</p></div>
+        <div className="rounded-xl bg-emerald-50 p-3"><p className="text-[11px] text-emerald-600">Ingresos</p><p className="text-base md:text-lg font-extrabold tabular-nums text-emerald-700">{formatCurrency(total.ing)}</p>{sueldo > 0 && <p className="mt-0.5 text-[10px] leading-tight text-emerald-700/80">{total.ing > sueldo ? `Sueldo ${formatCurrency(sueldo)} + otros` : "Tu sueldo del mes"}</p>}</div>
         <div className="rounded-xl bg-gray-50 p-3"><p className="text-[11px] text-brand-gray">Balance</p><p className={`text-base md:text-lg font-extrabold tabular-nums ${total.balance < 0 ? "text-red-700" : "text-brand-dark"}`}>{total.balance < 0 ? "-" : ""}{formatCurrency(Math.abs(total.balance))}</p></div>
       </div>
 

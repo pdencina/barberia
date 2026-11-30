@@ -82,3 +82,14 @@ export function variacion(actual: number, anterior: number): number | null {
   if (!(anterior > 0)) return null;
   return Math.round(((actual - anterior) / anterior) * 100);
 }
+
+export type OrigenSueldo = "manual" | "sistema" | "anterior" | null;
+
+// Sueldo de un mes: manda lo que la persona guardó; si no guardó nada, lo que ganó el mes anterior según el sistema;
+// si tampoco hay (no vende en ningún negocio), se repite el último que anotó.
+export function sueldoDelMes(guardado: number | null, sistema: number | null, ultimo: number | null): { salary: number; origen: OrigenSueldo } {
+  if (guardado !== null) return { salary: guardado, origen: "manual" };
+  if (sistema !== null && sistema > 0) return { salary: Math.round(sistema), origen: "sistema" };
+  if (ultimo !== null && ultimo > 0) return { salary: ultimo, origen: "anterior" };
+  return { salary: 0, origen: null };
+}
