@@ -12,6 +12,7 @@ export type ResultadoSerie = { ok: true; serie: string; deviceId: string } | { o
 export function deviceIdDesdeSerie(entrada: string): ResultadoSerie {
   let t = String(entrada ?? "").toUpperCase().trim();
   t = t.replace(/^S\s*\/?\s*N\s*[:.\-]?\s*/, "");        // quita «S/N:» del inicio
+  if (/^(HW|PN)\s*[:.]/.test(t) || /^NC_\d/.test(t)) return { ok: false, error: "Ese es otro código de la etiqueta: escribe el que dice «SN»" };
   if (t.startsWith("NEWLAND")) {                           // ya viene el Device ID completo
     const m = /^NEWLAND_[A-Z0-9]+__([A-Z0-9]{6,32})$/.exec(t.replace(/\s+/g, ""));
     return m ? { ok: true, serie: completarSerie(m[1]), deviceId: t.replace(/\s+/g, "").replace(m[1], completarSerie(m[1])) } : { ok: false, error: "El Device ID no tiene el formato NEWLAND_N950__SERIE" };
