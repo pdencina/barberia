@@ -541,11 +541,11 @@ export default function TerminalPosPage() {
                   type="text"
                   value={newMpTerminal.serial}
                   onChange={(e) => setNewMpTerminal({ ...newMpTerminal, serial: e.target.value })}
-                  placeholder="Ej: N950NCD300018012"
+                  placeholder="Ej: NCC904440234"
                   autoCapitalize="characters"
                   className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm font-mono"
                 />
-                {(() => { const d = deviceIdDesdeSerie(newMpTerminal.serial); return newMpTerminal.serial.trim() ? (d.ok ? <p className="text-[10px] text-emerald-600 mt-1">Listo. Se registrará como <span className="font-mono">{d.deviceId}</span></p> : <p className="text-[10px] text-amber-600 mt-1">{d.error}</p>) : <p className="text-[10px] text-brand-gray mt-1">Solo escribe el número: el resto (modelo y formato) se completa solo.</p>; })()}
+                {(() => { const d = deviceIdDesdeSerie(newMpTerminal.serial); return newMpTerminal.serial.trim() ? (d.ok ? <p className="text-[10px] text-emerald-600 mt-1">Listo. Se registrará como <span className="font-mono">{d.deviceId}</span></p> : <p className="text-[10px] text-amber-600 mt-1">{d.error}</p>) : <p className="text-[10px] text-brand-gray mt-1">Escribe solo lo que dice «SN» en la etiqueta (ej: NCC904440234): el resto se completa solo.</p>; })()}
               </div>
               <div>
                 <label className="block text-[10px] text-brand-gray mb-1">Tipo de cobro</label>
@@ -786,7 +786,7 @@ export default function TerminalPosPage() {
                     <div>
                       <label className="text-xs text-brand-gray block mb-1">Número de serie de su máquina (S/N)</label>
                       <input type="text" value={rentalDevice} onChange={(e) => setRentalDevice(e.target.value)}
-                        placeholder="Ej: N950NCD300018012" autoCapitalize="characters"
+                        placeholder="Ej: NCC904440234" autoCapitalize="characters"
                         className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm font-mono" />
                       {rentalDevice.trim() && (() => { const d = deviceIdDesdeSerie(rentalDevice); return d.ok ? <p className="text-[10px] text-emerald-600 mt-1">Se registrará como <span className="font-mono">{d.deviceId}</span></p> : <p className="text-[10px] text-amber-600 mt-1">{d.error}</p>; })()}
                     </div>
