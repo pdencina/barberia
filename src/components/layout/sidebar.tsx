@@ -22,7 +22,7 @@ import {
   Heart, Bell, Zap, Image, Star, ChevronLeft, ChevronRight, ChevronDown,
   MessageCircle, Clock, FileText, UserCircle, PiggyBank, ClipboardList,
   Building2, ShieldCheck, Ticket, Percent, KeyRound, Truck, Briefcase, Plane, LifeBuoy, HandCoins, Gauge,
-  TrendingUp,
+  TrendingUp, Palette,
 } from "lucide-react";
 
 interface NavItem {
@@ -160,6 +160,7 @@ const sections: NavSection[] = [
       { name: "Campañas", href: "/dashboard/superadmin/campanas", icon: TrendingUp, minRole: "super_admin" },
       { name: "Vendedores", href: "/dashboard/superadmin/vendedores", icon: Users, minRole: "super_admin" },
       { name: "Reuniones", href: "/dashboard/superadmin/reuniones", icon: CalendarDays, minRole: "super_admin" },
+      { name: "Diseño de agenda", href: "/dashboard/superadmin/diseno-agenda", icon: Palette, minRole: "super_admin" },
       { name: "Auditoría", href: "/dashboard/superadmin/audit", icon: ShieldCheck, minRole: "super_admin" },
       { name: "Sesiones", href: "/dashboard/superadmin/sesiones", icon: Tablet, minRole: "super_admin" },
       { name: "Horarios", href: "/dashboard/configuracion/horarios", icon: Clock, minRole: "super_admin" },
