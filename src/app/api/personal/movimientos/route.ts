@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, getCurrentUserRoleAndTenant } from "@/lib/supabase/server";
 import { todayInChile } from "@/lib/utils";
 import { validarEntradaPersonal } from "@/lib/personal-entries";
+import { reconocerCategorias } from "@/lib/oti/personal";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,12 @@ export async function GET(req: NextRequest) {
     .eq("user_id", u.userId).gte("entry_date", desde).lte("entry_date", hasta)
     .order("entry_date", { ascending: false }).order("created_at", { ascending: false }).limit(1000);
   if (error) return NextResponse.json(faltaTabla(error.message) ? { migracionPendiente: true, items: [] } : { error: "No pude leer tus movimientos" }, { status: faltaTabla(error.message) ? 200 : 500 });
-  return NextResponse.json({ items: data || [], desde, hasta });
+  // Los gastos en «Otros» se muestran en su sección reconocida (aprende de lo que la persona ya ordenó).
+  const rows = (data || []) as any[];
+  const { data: historial } = rows.some((r) => r.kind === "expense" && r.category === "Otros")
+    ? await createAdminSupabase().from("personal_entries").select("description, category").eq("user_id", u.userId).eq("kind", "expense").neq("category", "Otros").order("created_at", { ascending: false }).limit(1000)
+    : { data: [] };
+  return NextResponse.json({ items: reconocerCategorias(rows, (historial as any[]) || []), desde, hasta });
 }
 
 export async function POST(req: NextRequest) {
