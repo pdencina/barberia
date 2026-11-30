@@ -276,6 +276,7 @@ export default function CalendarioPage() {
   const [editingApptTime, setEditingApptTime] = useState(false);
   const [editDate, setEditDate] = useState("");
   const [editStartTime, setEditStartTime] = useState("");
+  const guardandoHora = useRef(false); // un doble clic en «Guardar» mandaba el cambio (y el correo) dos veces
   const [editEndTime, setEditEndTime] = useState("");
   // Editar servicio(s) de una cita (Nico, 29-sep)
   const swipeRef = useRef<{ x: number; y: number } | null>(null);
@@ -754,7 +755,9 @@ export default function CalendarioPage() {
     if (!slot || t === null) return time;
     const anchor = hhmmToMin(schedules[barberId]?.start_time) ?? START_HOUR * 60;
     if (t < anchor) return time;
-    const snapped = anchor + Math.floor((t - anchor) / slot) * slot;
+    // Con espacios de una hora el clic respeta la media hora: tocar en la mitad de abajo agenda «y media» (antes siempre partía en punto).
+    const paso = slot === 60 ? 30 : slot;
+    const snapped = anchor + Math.floor((t - anchor) / paso) * paso;
     return `${Math.floor(snapped / 60).toString().padStart(2, "0")}:${(snapped % 60).toString().padStart(2, "0")}`;
   };
   const durationFor = (barberId: string, serviceDuration: number) => Math.max(slotOf(barberId), serviceDuration);
@@ -2778,6 +2781,8 @@ export default function CalendarioPage() {
                             Cancelar
                           </button>
                           <button onClick={async () => {
+                            if (guardandoHora.current) return;
+                            guardandoHora.current = true;
                             const rs = await fetch(`/api/appointments/${selectedApptId}`, {
                               method: "PATCH",
                               headers: { "Content-Type": "application/json" },
@@ -2786,8 +2791,9 @@ export default function CalendarioPage() {
                                 start_time: `${editDate}T${editStartTime}:00`,
                                 end_time: `${editDate}T${editEndTime}:00`,
                               }),
-                            });
-                            if (!rs.ok) { showToast((await rs.json().catch(() => ({}))).error || "No se pudo reprogramar la cita", "error"); await fetchAppointments(); return; }
+                            }).catch(() => null);
+                            guardandoHora.current = false;
+                            if (!rs?.ok) { showToast((await rs?.json().catch(() => ({})))?.error || "No se pudo reprogramar la cita", "error"); await fetchAppointments(); return; }
                             showToast("Cita reprogramada", "success");
                             setEditingApptTime(false);
                             setSelectedApptId(null);
