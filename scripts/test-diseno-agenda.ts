@@ -36,4 +36,5 @@ assert.equal(antiguo.movil.medidas.movil.botones, 80);
 const dos = normalizarPorPantalla({ movil: { tema: "navidad" }, pc: { tema: "clasico" } });
 assert.deepEqual([dos.movil.tema, dos.pc.tema], ["navidad", "clasico"]);
 assert.deepEqual(normalizarPorPantalla(dos), dos);
+assert.ok(cssMedidas(normalizarDiseno({ medidas: { movil: { primero: 60 } } })).includes("width:60%"));
 console.log("OK diseño de agenda");
