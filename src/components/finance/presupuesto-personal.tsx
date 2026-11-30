@@ -5,7 +5,6 @@ import { ChevronLeft, ChevronRight, Download, Lock } from "lucide-react";
 import { formatCurrency, todayInChile } from "@/lib/utils";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth-context";
-import { TortaCategorias } from "@/components/finance/torta-categorias";
 import { ahorroRecomendado, gastosPorCategoria, lecturaDelMes, repartoMes, type OrigenSueldo } from "@/lib/billetera";
 
 interface Mov { kind: "expense" | "income"; amount: number; category: string }
@@ -215,12 +214,6 @@ export function PresupuestoPersonal() {
               <div key={n as string} className="flex items-center justify-between gap-3"><span className="text-brand-gray">{n}</span><span className="tabular-nums text-brand-dark"><b>{formatCurrency(v as number)}</b> <span className="text-brand-gray">· {p}%</span></span></div>
             ))}
           </div>
-          {cats.length > 0 && (
-            <div className="mt-4">
-              <p className="mb-2 text-xs font-semibold text-brand-gray">En qué gastaste</p>
-              <TortaCategorias datos={cats.map((c) => ({ nombre: c.category, monto: c.amount }))} />
-            </div>
-          )}
           <ul className="mt-4 space-y-1.5 rounded-xl bg-brand-light/70 p-3 text-xs leading-relaxed text-brand-dark">
             {lectura.map((l) => <li key={l}>• {l}</li>)}
           </ul>
