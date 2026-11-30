@@ -1,3 +1,4 @@
+import { enviarAprendizajeDiario } from "@/lib/agente/aprender-diario";
 import { registrarChat, purgarChats } from "@/lib/agente/chats";
 import { hashContactoWhatsApp } from "@/lib/agente/whatsapp-meta";
 import { procesarAvisos, repoAvisoDesdeBase } from "@/lib/agente/aviso-cancelacion";
@@ -19,6 +20,7 @@ import { parseWallClock } from "@/lib/wallclock";
 // Desde 8 h antes de la cita (o de inmediato si agenda con menos): con más de 3 h por delante lleva 3 botones (confirmar, cancelar, modificar);
 // con menos de 3 h solo avisa. Las respuestas las procesa el webhook del agente.
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 const confirmaciones = crearManejadorRecordatorios({
   modo: "confirmacion",
   permitirEnvio: true,
@@ -111,6 +113,8 @@ export async function GET(req: Request) {
   if (respuesta.status === 200 && new URL(req.url).searchParams.get("dryRun") !== "1") {
     try { console.info("[agente] avisos de confirmación", JSON.stringify(await avisos())); }
     catch (e) { console.error("[agente] avisos de confirmación:", e instanceof Error ? e.message : "error"); }
+    try { await enviarAprendizajeDiario(createAdminSupabase()); }
+    catch (e) { console.error("[agente] aprendizaje diario:", e instanceof Error ? e.message : "error"); }
   }
   return respuesta;
 }

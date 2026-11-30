@@ -15,6 +15,7 @@ import { responderDisponibilidad, ahoraChile, sumar, textoDeFecha, type Dependen
 import { manejarAdmin, pideHorario, conAvisos, type OperacionesAdmin } from "./admin";
 import { manejarConsultaAdmin, botonesDeConsulta, esBotonDeConsulta, TEXTO_AL_CLIENTE, TEXTO_IMAGEN_CLIENTE, type OperacionesConsulta } from "./consultas";
 import type { Decision } from "./comprension";
+import { manejarAprendizaje, botonesDeAprender, esBotonDeAprender, type OperacionesAprender } from "./aprender-whatsapp";
 import { respuestaDeAtraso, atrasoSobreElMargen, AVISO_ATRASO_LARGO } from "./atraso";
 import { pideCambiar, cambiarPorChat, pideCancelar, cancelarPorChat, ofrecerCancelar, type OperacionesCancelar, type RespuestaCancelar } from "./cancelar-chat";
 import { paredSantiago } from "./recordatorios-whatsapp";
@@ -68,6 +69,8 @@ export interface DependenciasWebhook {
   serviciosPorProfesional?: (tenantId: string, ids: string[]) => Promise<ServiciosPorProfesional>;
   /** Horario de trabajo de cada profesional (Profesionales > Horario). Sin esto no se responde "¿Nicolás atiende en las mañanas?". */
   horariosProfesionales?: (tenantId: string, ids: string[]) => Promise<HorariosProfesionales>;
+  /** Aprender por WhatsApp (aprender-whatsapp.ts): preguntas al dueño y lo que responde. */
+  aprendizaje?: (tenantId: string) => OperacionesAprender;
   /** Lo último que el agente le dijo a este contacto (sin registro de conversaciones: null). */
   ultimoMensajeAgente?: (tenantId: string, contactHash: string) => Promise<string | null>;
   /** Entender antes de responder (comprension.ts). Sin esto, o con el interruptor apagado, se responde como siempre. */
@@ -200,20 +203,21 @@ export function crearManejadoresWebhook(config: {
               await guardar("saliente","texto",body);
             };
             // Número administrador (solo el registrado): sus comandos claros (ayuda, reporte, aviso:, avisos, borrar, guardar) los atiende manejarAdmin; lo demás se responde como a cualquier cliente.
-            if (deps.admin && typeof text === "string" && (p.tipo === "text" || esBoton || esBotonDeConsulta(text))) {
+            if (deps.admin && typeof text === "string" && (p.tipo === "text" || esBoton || esBotonDeConsulta(text) || esBotonDeAprender(text))) {
               let esAdmin = false;
               try { esAdmin = await deps.admin.esAdmin(n.tenantId,para); } catch { /* sin tabla o falla: se atiende como cliente */ }
               if (esAdmin) {
                 let respuestaAdmin: string | null = null;
                 // Primero las consultas difíciles ("3: dile que sí...", o citando el aviso); si no es una, los comandos de siempre.
                 if (deps.consultas) { try { respuestaAdmin = await manejarConsultaAdmin(text,p.context_id,deps.consultas.operaciones(n)); } catch { respuestaAdmin = null; } }
+                if (respuestaAdmin === null && deps.aprendizaje) { try { respuestaAdmin = await manejarAprendizaje(text,deps.aprendizaje(n.tenantId)); } catch { respuestaAdmin = null; } }
                 if (respuestaAdmin === null) {
                 try { respuestaAdmin = await manejarAdmin(text,deps.admin.operaciones(n.tenantId),deps.ahora()); }
                 catch { respuestaAdmin = null; /* sin tabla o falla: se atiende como cliente */ }
                 }
                 // null = no es un comando de administrador: el mensaje sigue el camino normal de cualquier cliente.
                 if (respuestaAdmin !== null) {
-                  const botones = botonesDeConsulta(respuestaAdmin);
+                  const botones = botonesDeConsulta(respuestaAdmin) ?? botonesDeAprender(respuestaAdmin);
                   let conBotones = false;
                   if (botones && deps.responderBotones && await habilitado(false)) {
                     try { const r: any = await deps.responderBotones(n,para,respuestaAdmin,botones); conBotones = r?.estado === "aceptado"; } catch { /* sale como texto */ }
@@ -428,7 +432,14 @@ export function crearManejadoresWebhook(config: {
                       else if (op === 3 && infoGeneral(datosNegocio)) { const info = infoGeneral(datosNegocio) as string; respuestaFaq = deps.conCta ? conLlamadaAReservar(info,datosNegocio?.negocio.linkReserva) : info; await contar("respuestas_automaticas"); }
                       else if (op === 2 || (op === null && pideInfoCursoGeneral(text))) { respuestaFaq = textoCurso(); await contar("respuestas_automaticas"); }
                       else if (op === 5) { respuestaFaq = textoManicure(); await contar("respuestas_automaticas"); } // sin reserva en curso, el 5 del menú es Manicure
-                      else if (op !== null) { consulta = CONSULTA_POR_OPCION[op]; desdeMenu = true; }
+                      else if (op !== null) {
+                        // "1. Deseo reservar" cuando ya vio horas: se le pregunta con quién, en vez de repetir la misma lista.
+                        let yaVio = false;
+                        if (op === 1 && chat) { try { yaVio = (await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()))?.etapa === "oferta"; } catch { yaVio = false; } }
+                        const preferencia = yaVio ? preguntaPreferencia(datosNegocio) : null;
+                        if (preferencia) { respuestaFaq = preferencia; await contar("respuestas_automaticas"); }
+                        else { consulta = CONSULTA_POR_OPCION[op]; desdeMenu = true; }
+                      }
                     }
                     // Pide el video del curso: el enlace va tal cual, sin pasar por la IA.
                     if (respuestaFaq === null && tipo === "desconocido") {
