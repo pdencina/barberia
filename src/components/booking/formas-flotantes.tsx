@@ -1,6 +1,6 @@
 "use client";
 
-import { temaPorId, type DisenoAgenda, type TipoForma } from "@/lib/diseno-agenda";
+import { normalizarDiseno, temaPorId, type DisenoAgenda, type TipoForma } from "@/lib/diseno-agenda";
 
 // Decoración detrás de la página de reservas: formas que flotan despacio (diseño clásico, con el color del negocio) o elementos de la época
 // elegida por el super admin. Solo decoración: no recibe clics y no se mueve si la persona prefiere menos movimiento.
@@ -65,7 +65,7 @@ function deEpoca(piezas: { tipo: TipoForma; color?: string }[]): Forma[] {
   });
 }
 
-const DEFECTO: DisenoAgenda = { tema: "clasico", opacidad: 30, movimiento: true };
+const DEFECTO: DisenoAgenda = normalizarDiseno(null);
 
 /** `contenido` dibuja la decoración dentro de su caja (vista previa del super admin) en vez de cubrir la pantalla. */
 export function FormasFlotantes({ diseno = DEFECTO, contenido = false }: { diseno?: DisenoAgenda; contenido?: boolean }) {

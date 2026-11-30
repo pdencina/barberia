@@ -1,10 +1,19 @@
 // npx tsx scripts/test-diseno-agenda.ts
 import assert from "node:assert/strict";
-import { normalizarDiseno, TEMAS } from "../src/lib/diseno-agenda";
+import { normalizarDiseno, normalizarTarjetas, textoSobre, TARJETAS_DEFECTO, TEMAS } from "../src/lib/diseno-agenda";
 
-assert.deepEqual(normalizarDiseno(null), { tema: "clasico", opacidad: 30, movimiento: true });
-assert.deepEqual(normalizarDiseno({ tema: "navidad" }), { tema: "navidad", opacidad: 60, movimiento: true });
-assert.deepEqual(normalizarDiseno({ tema: "navidad", opacidad: 500, movimiento: false }), { tema: "navidad", opacidad: 100, movimiento: false });
+const base = (v: unknown) => { const { tema, opacidad, movimiento } = normalizarDiseno(v); return { tema, opacidad, movimiento }; };
+assert.deepEqual(base(null), { tema: "clasico", opacidad: 30, movimiento: true });
+assert.deepEqual(base({ tema: "navidad" }), { tema: "navidad", opacidad: 60, movimiento: true });
+assert.deepEqual(base({ tema: "navidad", opacidad: 500, movimiento: false }), { tema: "navidad", opacidad: 100, movimiento: false });
+// Lo publicado antes (sin tarjetas ni fondo) se ve igual que hoy.
+assert.deepEqual(normalizarDiseno({ tema: "navidad" }).tarjetas, TARJETAS_DEFECTO);
+assert.equal(normalizarDiseno({ fondo: "x" }).fondo, null);
+assert.equal(normalizarDiseno({ fondo: "dark" }).fondo, "dark");
+const t = normalizarTarjetas({ forma: "recta", tamano: "gigante", colores: { principal: "#ABCDEF", tarjeta: "red;x" } });
+assert.deepEqual([t.forma, t.tamano, t.colores.principal, t.colores.tarjeta], ["recta", "grande", "#ABCDEF", null]);
+assert.equal(textoSobre("#FFFFFF"), "#111827");
+assert.equal(textoSobre("#111111"), "#FFFFFF");
 assert.equal(normalizarDiseno({ tema: "navidad", opacidad: 1 }).opacidad, 10);
 assert.equal(normalizarDiseno({ tema: "no-existe" }).tema, "clasico");
 assert.equal(new Set(TEMAS.map((t) => t.id)).size, TEMAS.length);
