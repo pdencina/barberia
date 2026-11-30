@@ -7,6 +7,7 @@ import { getSlotCapacity, fullSegments, peakOverlap } from "@/lib/capacity";
 import { isOnVacation } from "@/lib/vacations";
 import { getWindowDays, isBeyondWindow } from "@/lib/booking-window";
 import { limpiarHoldsVencidos } from "@/lib/deposit-hold";
+import { diasExtra } from "@/lib/dias-extra";
 
 // La exclusión solo la pasa el servidor después de validar el enlace de la cita.
 export async function publicAvailability(req: NextRequest, own?: { appointmentId: string; tenantId: string }) {
@@ -50,7 +51,14 @@ export async function publicAvailability(req: NextRequest, own?: { appointmentId
   let closeTime: string;
   let dayBreaks: BreakItem[] = [];
 
-  if (barberSchedule) {
+  // Dia extra (migracion 195): esa fecha puntual atiende con ese horario, aunque su semana o el negocio lo tengan cerrado.
+  const [extra] = await diasExtra(supabase, [barberId], date, date);
+
+  if (extra) {
+    openTime = extra.start_time;
+    closeTime = extra.end_time;
+    if (barberSchedule?.is_working) dayBreaks = breaksForDay(await loadBreaks(supabase, [barberId]), barberId, { day_of_week: dayOfWeek, ...(barberSchedule as any) });
+  } else if (barberSchedule) {
     // Use per-barber schedule
     if (!barberSchedule.is_working) {
       return NextResponse.json({ slots: [], date, barberId, closed: true });

@@ -27,7 +27,7 @@ function anoCompleto(a: string | undefined): number | null { if (!a) return null
 
 interface Fecha { iso: string; pos: number; fin: number }
 // Todas las fechas que aparecen en el texto, en orden.
-function fechas(t: string, hoy: string): Fecha[] {
+export function fechas(t: string, hoy: string): Fecha[] {
   const out: Fecha[] = [];
   const add = (iso_: string | null, m: RegExpMatchArray) => { if (iso_) out.push({ iso: iso_, pos: m.index ?? 0, fin: (m.index ?? 0) + m[0].length }); };
   for (const m of Array.from(t.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g))) add(valida(+m[1], +m[2], +m[3]) ? `${m[1]}-${m[2]}-${m[3]}` : null, m);
@@ -43,7 +43,16 @@ function fechas(t: string, hoy: string): Fecha[] {
   for (const m of Array.from(t.matchAll(/\bpasado manana\b/g))) add(iso(ms(hoy) + 2 * DAY), m);
   for (const m of Array.from(t.matchAll(/\b(?<!pasado )manana\b/g))) add(iso(ms(hoy) + DAY), m);
   for (const m of Array.from(t.matchAll(/\bhoy\b/g))) add(hoy, m);
-  for (const m of Array.from(t.matchAll(new RegExp(`\\b(?:el |este |proximo )?(${DIA_RE})\\b`, "g")))) {
+  // «domingo 13»: manda el numero (el proximo dia 13), no el proximo domingo.
+  for (const m of Array.from(t.matchAll(new RegExp(`\\b(?:${DIA_RE}) (\\d{1,2})\\b(?!(?: de)? (?:${MES_RE})|[/:-]\\d)`, "g")))) {
+    const d = +m[1], y = Number(hoy.slice(0, 4)), mes = Number(hoy.slice(5, 7));
+    for (let k = 0; k < 3; k++) {
+      const yy = y + Math.floor((mes - 1 + k) / 12), mm = ((mes - 1 + k) % 12) + 1;
+      const f = `${yy}-${String(mm).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      if (valida(yy, mm, d) && ms(f) >= ms(hoy)) { add(f, m); break; }
+    }
+  }
+  for (const m of Array.from(t.matchAll(new RegExp(`\\b(?:el |este |proximo )?(${DIA_RE})\\b(?!,? (?:el )?\\d{1,2}(?:(?: de)? (?:${MES_RE})|[/-]\\d|\\b(?![:])))`, "g")))) {
     const wd = SEMANA[m[1]];
     let t0 = ms(hoy) + DAY; // el proximo, nunca hoy
     while (new Date(t0).getUTCDay() !== wd) t0 += DAY;

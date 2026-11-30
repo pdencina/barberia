@@ -81,6 +81,12 @@ export const TAREAS: EntradaOti[] = [
     ruta: "/dashboard/barberos",
   },
   {
+    id: "t-dia-extra", titulo: "Abrir un dia extra (ej. un domingo)", para: "Administrador y recepcion",
+    claves: ["dia extra", "horario extra", "abrir un domingo", "atender un domingo", "agendar un domingo", "no me deja agendar el domingo", "trabajar un feriado", "abrir solo un dia", "horario especial", "extra horario"],
+    resumen: "Puedes abrir una fecha puntual sin cambiar tu horario semanal. Lo hago yo: escribeme, por ejemplo, «abre el domingo 6 de 10 a 14».",
+    ruta: "/dashboard/calendario",
+  },
+  {
     id: "t-vacaciones-bloqueos", titulo: "Vacaciones, permisos y bloqueos", para: "Administrador",
     claves: ["salir de vacaciones", "se va de vacaciones", "permiso de un profesional", "licencia", "no va a estar", "bloquear una semana", "bloquear la tarde", "cerrar una hora", "reunion", "imprevisto", "dia libre de un profesional", "me voy de viaje", "me voy una semana", "me voy una semana de viaje", "salgo de viaje"],
     resumen: "Para varios dias seguidos usa «Vacaciones» (menu Mi negocio). Para una hora o un dia puntual, bloquea desde el Calendario. Tambien puedo bloquearlo yo: escribeme, por ejemplo, «cierra manana a Nicolas».",
