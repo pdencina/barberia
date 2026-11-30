@@ -17,6 +17,7 @@ import { applyColorTheme, clearColorTheme, isAppTheme, isDarkTheme } from "@/lib
 import { esHexAcento, variablesDeAcento } from "@/lib/accent";
 import { FormasFlotantes } from "@/components/booking/formas-flotantes";
 import { normalizarDiseno, type DisenoAgenda } from "@/lib/diseno-agenda";
+import { TarjetasProfesionales } from "@/components/booking/tarjetas-profesionales";
 
 interface Service {
   id: string;
@@ -134,12 +135,28 @@ export default function BookingPage() {
   }, []);
   useEffect(() => { captureAdParams(); }, []);
   // Decoración de fondo elegida por el super admin; si no se puede leer, queda el diseño clásico.
-  const [disenoAgenda, setDisenoAgenda] = useState<DisenoAgenda | null>(null);
-  useEffect(() => { fetch("/api/public/agenda-design").then((r) => (r.ok ? r.json() : null)).catch(() => null).then((d) => setDisenoAgenda(normalizarDiseno(d))); }, []);
+  const [disenoGuardado, setDisenoGuardado] = useState<DisenoAgenda | null>(null);
+  // Vista previa del super admin (?vista_diseno=1 dentro de su pantalla): muestra el borrador que le envía, sin publicar nada.
+  const enVistaPrevia = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("vista_diseno") === "1";
+  const [borradorDiseno, setBorradorDiseno] = useState<DisenoAgenda | null>(null);
+  useEffect(() => {
+    if (!enVistaPrevia) return;
+    const recibir = (e: MessageEvent) => { if (e.origin === window.location.origin && e.data?.type === "rb-diseno") setBorradorDiseno(normalizarDiseno(e.data.diseno)); };
+    window.addEventListener("message", recibir);
+    window.parent?.postMessage({ type: "rb-diseno-listo" }, window.location.origin);
+    return () => window.removeEventListener("message", recibir);
+  }, [enVistaPrevia]);
+  const disenoAgenda = borradorDiseno || disenoGuardado;
   // Si el negocio activó "usar los colores del sistema", la página de reservas usa su tema (migración 151).
   // vista_tema: el administrador abre su página con un tema para verla antes de activarlo (solo cambia la vista).
   const vistaTema = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("vista_tema") : null;
-  const colorTheme = isAppTheme(vistaTema) ? vistaTema : (businessInfo as any)?.color_theme;
+  // El diseño de agenda del super admin manda sobre el aspecto del negocio solo si eligió un fondo o un color.
+  useEffect(() => {
+    const id = (businessInfo as any)?.id;
+    if (!id && /[?&](tenant|branch)=/.test(window.location.search)) return; // se espera el negocio para pedir su diseño propio
+    fetch(`/api/public/agenda-design${id ? `?tenant=${id}` : ""}`).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((d) => setDisenoGuardado(normalizarDiseno(d)));
+  }, [(businessInfo as any)?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const colorTheme = isAppTheme(vistaTema) ? vistaTema : disenoAgenda?.fondo || (businessInfo as any)?.color_theme;
   useEffect(() => {
     if (!isAppTheme(colorTheme)) return;
     applyColorTheme(document.documentElement, colorTheme);
@@ -147,7 +164,7 @@ export default function BookingPage() {
   }, [colorTheme]);
   // Color principal del negocio (migración 178). vista_color: el administrador lo prueba antes de guardar (solo cambia la vista).
   const vistaColor = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("vista_color") : null;
-  const acento = esHexAcento(vistaColor ? `#${vistaColor}` : null) ? `#${vistaColor}` : (businessInfo as any)?.accent_color;
+  const acento = esHexAcento(vistaColor ? `#${vistaColor}` : null) ? `#${vistaColor}` : disenoAgenda?.tarjetas.colores.principal || (businessInfo as any)?.accent_color;
   useEffect(() => {
     if (!esHexAcento(acento)) return;
     const vars = variablesDeAcento(acento, isDarkTheme(colorTheme));
@@ -158,7 +175,7 @@ export default function BookingPage() {
   }, [acento, colorTheme]);
   // Recuerda el aspecto de este negocio para la próxima visita (se aplica antes de pintar). Solo con los datos ya cargados.
   useEffect(() => {
-    if (!businessInfo) return;
+    if (!businessInfo || enVistaPrevia) return;
     try {
       const slug = slugDeLaRuta();
       if (!slug) return;
@@ -533,9 +550,9 @@ export default function BookingPage() {
   // Vista por horario disponible solo si el negocio la eligió y hay link de negocio.
   const viewPref = vistaAmbas ? "both" : (businessInfo?.booking_view_mode || "professional");
   const timeViewAllowed = !!tenantSlugState && (viewPref === "time" || viewPref === "both");
-  const professionalViewAllowed = viewPref !== "time";
+  const professionalViewAllowed = viewPref !== "time" || enVistaPrevia;
   const activeView: "time" | "professional" =
-    timeViewAllowed && !professionalViewAllowed ? "time" : !timeViewAllowed ? "professional" : viewMode;
+    enVistaPrevia ? "professional" : timeViewAllowed && !professionalViewAllowed ? "time" : !timeViewAllowed ? "professional" : viewMode;
   const closedWeekdays = (businessInfo?.hours || []).filter((h) => h.is_closed).map((h) => h.day_of_week);
 
   const handleTimePick = (p: TimePick) => {
@@ -576,7 +593,7 @@ export default function BookingPage() {
     <div className="relative isolate min-h-screen bg-brand-light text-brand-dark" style={{ opacity: aspectoListo ? 1 : 0, transition: "opacity .18s ease" }}>
       <script dangerouslySetInnerHTML={{ __html: SCRIPT_LOOK }} />
       {!kioskoQ && disenoAgenda && <FormasFlotantes diseno={disenoAgenda} />}
-      {pixelDelNegocio && <MetaPixel pixelId={pixelDelNegocio} business={businessName || "Este negocio"} viewContent="Reserva online" />}
+      {pixelDelNegocio && !enVistaPrevia && <MetaPixel pixelId={pixelDelNegocio} business={businessName || "Este negocio"} viewContent="Reserva online" />}
       {pago && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4">
           <div className="w-full max-w-sm space-y-4 rounded-2xl bg-white p-6 text-center shadow-2xl">
@@ -809,28 +826,8 @@ export default function BookingPage() {
             {barbers.length > 1 && <p className="text-center text-[11px] text-brand-gray mb-2">o elige directamente:</p>}
 
             <div className="relative">
-              {/* Celular: cuadrícula de 3 tarjetas pequeñas (se ven más de una vez). PC: carrusel horizontal con flechas. */}
-              <div ref={carruselPros} className="grid grid-cols-3 gap-2 md:flex md:snap-x md:snap-mandatory md:gap-3 md:overflow-x-auto md:scroll-smooth md:pb-1 md:[scrollbar-width:none] md:[&::-webkit-scrollbar]:hidden">
-                {barbers.map((b) => (
-                  <button
-                    key={b.id}
-                    onClick={() => { setError(""); setAutoAssigned(false); setSelectedBarber(b); setSelectedServices([]); setStep("service"); }}
-                    className="group flex flex-col items-center rounded-xl border border-gray-200 px-1.5 py-2.5 text-center transition-all hover:border-brand-blue hover:shadow-md md:w-[12.75rem] md:shrink-0 md:snap-start md:rounded-2xl md:px-3 md:py-6"
-                  >
-                    {b.avatar_url ? (
-                      <img src={b.avatar_url} alt={b.name} className="h-14 w-14 rounded-full border-2 border-gray-100 object-cover transition-colors group-hover:border-brand-blue/50 md:h-32 md:w-32" />
-                    ) : (
-                      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-gray-100 text-base font-bold text-brand-gray transition-colors group-hover:bg-brand-blue/10 group-hover:text-brand-blue md:h-32 md:w-32 md:text-3xl">
-                        {b.name.split(" ").map((n) => n[0]).join("").slice(0, 2)}
-                      </div>
-                    )}
-                    <p className="mt-1.5 line-clamp-2 text-xs font-semibold leading-tight text-brand-dark md:mt-3 md:text-base">{b.name}</p>
-                    {b.specialties && b.specialties.length > 0 && (
-                      <span className="mt-1 hidden max-w-full truncate rounded-full bg-brand-blue/10 px-2 py-0.5 text-[10px] text-brand-blue md:inline-block md:text-xs">{b.specialties[0]}</span>
-                    )}
-                  </button>
-                ))}
-              </div>
+              <TarjetasProfesionales barbers={barbers} config={disenoAgenda?.tarjetas} carrusel={carruselPros}
+                onElegir={(b) => { setError(""); setAutoAssigned(false); setSelectedBarber(b); setSelectedServices([]); setStep("service"); }} />
               {barbers.length > 4 && (
                 <>
                   <button type="button" aria-label="Anteriores" onClick={() => carruselPros.current?.scrollBy({ left: -430, behavior: "smooth" })} className="absolute -left-3 top-1/2 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-gray-200 bg-white text-brand-dark shadow md:flex">‹</button>

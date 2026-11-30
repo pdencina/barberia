@@ -1,11 +1,15 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
-import { normalizarDiseno } from "@/lib/diseno-agenda";
+import { claveDe, CLAVE_GENERAL, esUuid, normalizarDiseno } from "@/lib/diseno-agenda";
 
 export const dynamic = "force-dynamic";
 
-// Decoración de la página de reservas (igual para todos los negocios). Solo lectura y sin datos privados.
-export async function GET() {
-  const { data } = await createAdminSupabase().from("platform_settings").select("value").eq("key", "diseno_agenda").maybeSingle();
-  return NextResponse.json(normalizarDiseno((data as any)?.value));
+// Cómo se ve la página de reservas: el diseño propio del negocio si tiene; si no, el general. Solo lectura y sin datos privados.
+export async function GET(req: NextRequest) {
+  const tenant = req.nextUrl.searchParams.get("tenant");
+  const claves = esUuid(tenant) ? [CLAVE_GENERAL, claveDe(tenant)] : [CLAVE_GENERAL];
+  const { data } = await createAdminSupabase().from("platform_settings").select("key, value").in("key", claves);
+  const de = (k: string) => (data as any[] | null)?.find((f) => f.key === k)?.value;
+  const propio = esUuid(tenant) ? de(claveDe(tenant)) : null;
+  return NextResponse.json(normalizarDiseno(propio && !propio.usarGeneral ? propio : de(CLAVE_GENERAL)));
 }
