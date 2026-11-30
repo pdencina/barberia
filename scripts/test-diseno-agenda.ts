@@ -1,5 +1,6 @@
 // npx tsx scripts/test-diseno-agenda.ts
 import assert from "node:assert/strict";
+import { ajusteDeBanner } from "../src/lib/banner-ajuste";
 import { cssMedidas, normalizarDiseno, normalizarTarjetas, textoSobre, TARJETAS_DEFECTO, TEMAS } from "../src/lib/diseno-agenda";
 
 const base = (v: unknown) => { const { tema, opacidad, movimiento } = normalizarDiseno(v); return { tema, opacidad, movimiento }; };
@@ -23,4 +24,9 @@ assert.equal(cssMedidas(normalizarDiseno(null)), "");
 const css = cssMedidas(normalizarDiseno({ medidas: { movil: { botones: 80, sepY: 2, sepX: 99, titulo: "x" } } }));
 assert.ok(css.startsWith("@media (max-width:767px)") && !css.includes("min-width"));
 assert.ok(css.includes("zoom:0.8") && css.includes("row-gap:2px") && css.includes("column-gap:32px") && !css.includes("rb-d-titulo"));
+// Portada: lo guardado solo vale para la misma foto.
+const g = { url: "a", movil: { x: -5, y: 80, zoom: 900 } };
+assert.deepEqual(ajusteDeBanner(g, "a").movil, { x: 0, y: 80, zoom: 300 });
+assert.deepEqual(ajusteDeBanner(g, "a").pc, { x: 50, y: 50, zoom: 100 });
+assert.deepEqual(ajusteDeBanner(g, "b").movil, { x: 50, y: 50, zoom: 100 });
 console.log("OK diseño de agenda");

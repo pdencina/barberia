@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, getCurrentUserRoleAndTenant, resolveTenantForRequest } from "@/lib/supabase/server";
+import { claveBanner, normalizarEncuadre } from "@/lib/banner-ajuste";
 
 // Imagen del negocio (banner de la página de reservas), guardada en tenants.banner_url.
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -37,6 +38,27 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: missing ? "Falta aplicar la migración 082 en la base de datos." : error.message }, { status: 500 });
   }
   return NextResponse.json({ url });
+}
+
+// Guarda el encuadre de la portada (qué parte se ve), aparte para celular y PC.
+export async function PATCH(req: NextRequest) {
+  const { role } = await getCurrentUserRoleAndTenant();
+  if (role !== "admin" && role !== "super_admin") return NextResponse.json({ error: "Solo el administrador puede cambiar esto" }, { status: 403 });
+  const body = await req.json().catch(() => ({}));
+  const { tenantId } = await resolveTenantForRequest(body.tenantId);
+  if (!tenantId || tenantId === "ALL") return NextResponse.json({ error: "tenantId requerido" }, { status: 400 });
+
+  const supabase = createAdminSupabase();
+  const { data: t } = await supabase.from("tenants").select("banner_url").eq("id", tenantId).single();
+  const url = (t as any)?.banner_url;
+  if (!url) return NextResponse.json({ error: "Primero sube una foto de portada" }, { status: 400 });
+  const value = { url, movil: normalizarEncuadre(body.movil), pc: normalizarEncuadre(body.pc) };
+  const { error } = await supabase.from("platform_settings").upsert({ key: claveBanner(tenantId), value, updated_at: new Date().toISOString() }, { onConflict: "key" });
+  if (error) {
+    const falta = /platform_settings/.test(error.message) && /does not exist|schema cache/i.test(error.message);
+    return NextResponse.json({ error: falta ? "Falta aplicar la migración 192" : error.message }, { status: falta ? 503 : 500 });
+  }
+  return NextResponse.json({ ok: true });
 }
 
 export async function DELETE(req: NextRequest) {

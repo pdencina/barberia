@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Monitor, Smartphone } from "lucide-react";
 import { BLOQUES, COLORES_EDITABLES, ESCALA_MAX, ESCALA_MIN, MEDIDAS_DEFECTO, OPCIONES, temaPorId, TEMAS, TARJETAS_DEFECTO, OPACIDAD_MIN, OPACIDAD_MAX, type DisenoAgenda, type Medidas, type Tarjetas } from "@/lib/diseno-agenda";
 import { THEMES } from "@/lib/themes";
+import { BannerEncuadre } from "@/components/settings/banner-encuadre";
 import { useToast } from "@/components/ui/toast";
 import { Spinner } from "@/components/ui/spinner";
 
@@ -53,6 +54,7 @@ export default function DisenoAgendaPage() {
   const [borrador, setBorrador] = useState<DisenoAgenda | null>(null);
   const [pantalla, setPantalla] = useState<"celular" | "pc">("celular");
   const [guardando, setGuardando] = useState(false);
+  const [recarga, setRecarga] = useState(0); // vuelve a cargar la vista previa tras guardar la portada
   const marco = useRef<HTMLIFrameElement>(null);
   const contenedor = useRef<HTMLDivElement>(null);
   const [ancho, setAncho] = useState(360);
@@ -195,6 +197,8 @@ export default function DisenoAgendaPage() {
             <button type="button" onClick={() => medidas(MEDIDAS_DEFECTO)} className="text-xs font-semibold text-brand-gray underline">Todos los tamaños de {nombrePantalla} al original</button>
           </div>
 
+          {negocio && <BannerEncuadre key={negocio.id} tenantId={negocio.id} titulo={`Portada de ${negocio.name} (se guarda aparte)`} className="rounded-2xl border border-gray-100 bg-white p-4" onGuardado={() => setRecarga((n) => n + 1)} />}
+
           <div className={caja}>
             <h2 className="text-sm font-bold text-brand-dark">Colores</h2>
             <Elegir titulo="Fondo de la página" opciones={[["", "El del negocio"] as const, ...THEMES.map((x) => [x.value as string, x.label] as const)]} valor={borrador.fondo || ""} onChange={(v) => poner({ fondo: v || null })} />
@@ -237,7 +241,7 @@ export default function DisenoAgendaPage() {
             <div ref={contenedor} className="w-full">
               {negocio && (
                 <div className="mx-auto overflow-hidden rounded-2xl border-4 border-gray-800" style={{ width: p.ancho * escala + 8, height: p.alto * escala + 8 }}>
-                  <iframe ref={marco} key={negocio.slug} title={`Vista previa de ${negocio.name}`} src={`/booking?tenant=${encodeURIComponent(negocio.slug)}&vista_diseno=1`} onLoad={enviar}
+                  <iframe ref={marco} key={`${negocio.slug}-${recarga}`} title={`Vista previa de ${negocio.name}`} src={`/booking?tenant=${encodeURIComponent(negocio.slug)}&vista_diseno=1`} onLoad={enviar}
                     style={{ width: p.ancho, height: p.alto, transform: `scale(${escala})`, transformOrigin: "top left", border: 0 }} />
                 </div>
               )}

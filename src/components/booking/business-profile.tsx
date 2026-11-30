@@ -1,5 +1,6 @@
 "use client";
 
+import { CENTRADO, estiloEncuadre, type AjusteBanner } from "@/lib/banner-ajuste";
 import { useEffect, useState } from "react";
 import { Clock, Globe, MapPin, MessageCircle, Navigation, Phone, Star } from "lucide-react";
 
@@ -10,6 +11,7 @@ export interface BusinessInfo {
   name: string;
   logo_url?: string | null;
   banner_url?: string | null;
+  banner_ajuste?: AjusteBanner | null;
   description?: string | null;
   address?: string | null;
   website?: string | null;
@@ -54,11 +56,14 @@ export default function BusinessProfile({ info }: { info: BusinessInfo }) {
 
   // Compacto: banner bajo, logo chico, descripción en 2 líneas y los datos de contacto como una fila de botones pequeños (el horario se abre debajo).
   const chip = "inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-brand-dark transition hover:border-brand-blue/50";
+  const bm = estiloEncuadre(info.banner_ajuste?.movil || CENTRADO), bp = estiloEncuadre(info.banner_ajuste?.pc || CENTRADO);
+  const encuadre = { "--bm-pos": bm.objectPosition, "--bm-z": bm.transform, "--bp-pos": bp.objectPosition, "--bp-z": bp.transform } as React.CSSProperties;
+
   return (
     <div className="mb-4 space-y-3">
       {info.banner_url && (
         <div className="rb-d-banner overflow-hidden rounded-2xl bg-gray-100">
-          <img src={info.banner_url} alt={info.name} className="h-24 w-full object-cover sm:h-32" />
+          <img src={info.banner_url} alt={info.name} style={encuadre} className="h-24 w-full object-cover [object-position:var(--bm-pos)] [transform-origin:var(--bm-pos)] [transform:var(--bm-z)] sm:h-32 md:[object-position:var(--bp-pos)] md:[transform-origin:var(--bp-pos)] md:[transform:var(--bp-z)]" />
         </div>
       )}
 

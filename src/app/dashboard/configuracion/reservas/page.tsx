@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, ExternalLink, ImagePlus, Trash2 } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { useTenant } from "@/lib/tenant-context";
+import { BannerEncuadre } from "@/components/settings/banner-encuadre";
 import { LinkEditor } from "@/components/settings/link-editor";
 import { ColoresClientesPanel } from "@/components/settings/colores-clientes-panel";
 import { compressImage } from "@/lib/image-compress";
@@ -163,6 +164,7 @@ export default function PreferenciasReservasPage() {
             {bannerUrl && <button onClick={() => remove("banner")} className="mt-1 flex items-center gap-1 text-xs text-red-500 hover:underline"><Trash2 className="h-3 w-3" /> Quitar</button>}
           </div>
         </div>
+        {bannerUrl && tenant?.id && <div className="mt-5 border-t border-gray-100 pt-4"><BannerEncuadre key={bannerUrl} tenantId={tenant.id} /></div>}
       </Panel>
 
       <Panel title="Presentación" subtitle="Un texto corto sobre tu negocio (opcional)">
