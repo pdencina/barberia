@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, Plus, Trash2, Lock, Pencil } from "lucide-re
 import { formatCurrency, todayInChile } from "@/lib/utils";
 import { useToast } from "@/components/ui/toast";
 import { TortaCategorias } from "@/components/finance/torta-categorias";
-import { CATEGORIAS_GASTO, CATEGORIAS_INGRESO } from "@/lib/oti/personal";
+import { CATEGORIAS_GASTO, CATEGORIAS_INGRESO, categoriaPara } from "@/lib/oti/personal";
 
 interface Item { id: string; kind: "expense" | "income"; amount: number; description: string; category: string; entry_date: string; source: string }
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
@@ -25,6 +25,7 @@ export function GastosPersonales() {
   const [guardando, setGuardando] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [sueldo, setSueldo] = useState(0);
+  const [categoriaElegida, setCategoriaElegida] = useState(false); // si no la elige, se reconoce sola al escribir
 
   const cargar = useCallback(async () => {
     // El sueldo del mes es la base de los ingresos.
@@ -61,15 +62,15 @@ export function GastosPersonales() {
         : await fetch("/api/personal/movimientos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, amount: monto, source: "manual" }) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) { showToast(d?.error || "No se pudo guardar", "error"); return; }
-      setForm({ kind: form.kind, amount: "", description: "", category: "Otros", entry_date: hoy }); setAbierto(false); setEditId(null); showToast(editId ? "Cambios guardados" : "Anotado", "success"); cargar();
+      setForm({ kind: form.kind, amount: "", description: "", category: "Otros", entry_date: hoy }); setAbierto(false); setEditId(null); setCategoriaElegida(false); showToast(editId ? "Cambios guardados" : "Anotado", "success"); cargar();
     } finally { setGuardando(false); }
   };
   const editar = (i: Item) => {
     setForm({ kind: i.kind, amount: String(i.amount), description: i.description, category: i.category, entry_date: i.entry_date });
-    setEditId(i.id); setAbierto(true);
+    setEditId(i.id); setAbierto(true); setCategoriaElegida(true);
     setTimeout(() => document.getElementById("form-gasto-personal")?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
   };
-  const cancelarEdicion = () => { setEditId(null); setAbierto(false); setForm({ kind: "expense", amount: "", description: "", category: "Otros", entry_date: hoy }); };
+  const cancelarEdicion = () => { setCategoriaElegida(false); setEditId(null); setAbierto(false); setForm({ kind: "expense", amount: "", description: "", category: "Otros", entry_date: hoy }); };
   const borrar = async (id: string) => {
     if (!window.confirm("¿Borrar este movimiento?")) return;
     const res = await fetch(`/api/personal/movimientos?id=${id}`, { method: "DELETE" });
@@ -112,15 +113,15 @@ export function GastosPersonales() {
           {editId && <p className="text-xs font-bold text-brand-dark">Editando un movimiento</p>}
           <div className="flex gap-2">
             {(["expense", "income"] as const).map((k) => (
-              <button key={k} type="button" onClick={() => setForm({ ...form, kind: k, category: "Otros" })} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${form.kind === k ? (k === "expense" ? "bg-red-600 text-white" : "bg-emerald-600 text-white") : "bg-white text-brand-gray border border-gray-200"}`}>{k === "expense" ? "Gasto" : "Ingreso"}</button>
+              <button key={k} type="button" onClick={() => { setCategoriaElegida(false); setForm({ ...form, kind: k, category: categoriaPara(form.description, k === "expense" ? "gasto" : "ingreso") }); }} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${form.kind === k ? (k === "expense" ? "bg-red-600 text-white" : "bg-emerald-600 text-white") : "bg-white text-brand-gray border border-gray-200"}`}>{k === "expense" ? "Gasto" : "Ingreso"}</button>
             ))}
           </div>
           <div className="grid grid-cols-2 gap-2">
             <input inputMode="numeric" placeholder="Monto ($)" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm" />
             <input type="date" max={hoy} value={form.entry_date} onChange={(e) => setForm({ ...form, entry_date: e.target.value })} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm" />
           </div>
-          <input placeholder="¿En qué fue? (ej: pan, metro, máquina de cortar)" maxLength={200} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm" />
-          <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm">{[...cats, "Otros"].filter((c, i, a) => a.indexOf(c) === i).map((c) => <option key={c} value={c}>{c}</option>)}</select>
+          <input placeholder="¿En qué fue? (ej: pan, metro, máquina de cortar)" maxLength={200} value={form.description} onChange={(e) => { const d = e.target.value; setForm({ ...form, description: d, ...(categoriaElegida ? {} : { category: categoriaPara(d, form.kind === "expense" ? "gasto" : "ingreso") }) }); }} className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm" />
+          <select value={form.category} onChange={(e) => { setCategoriaElegida(true); setForm({ ...form, category: e.target.value }); }} className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm">{[...cats, "Otros"].filter((c, i, a) => a.indexOf(c) === i).map((c) => <option key={c} value={c}>{c}</option>)}</select>
           <button onClick={guardar} disabled={guardando} className="w-full rounded-lg bg-brand-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{guardando ? "Guardando…" : editId ? "Guardar cambios" : "Guardar"}</button>
           {editId && <button onClick={cancelarEdicion} className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-brand-gray">Cancelar</button>}
         </div>

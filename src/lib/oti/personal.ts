@@ -2,7 +2,7 @@
 // «compré pan me salió $1.200» o «pagué el metro $1.200» y arma el movimiento para que la persona lo confirme. Sin IA: reglas simples.
 // Nunca guarda solo: Oti muestra lo que entendió y la persona confirma. El permiso y el dueño del dato lo valida SIEMPRE el servidor.
 export type TipoPersonal = "gasto" | "ingreso";
-export const CATEGORIAS_GASTO = ["Comida", "Transporte", "Herramientas y trabajo", "Hogar y cuentas", "Salud", "Ropa", "Ocio", "Educación", "Otros"] as const;
+export const CATEGORIAS_GASTO = ["Comida", "Transporte", "Herramientas y trabajo", "Hogar y cuentas", "Salud", "Ropa", "Ocio", "Educación", "Familia", "Mascotas", "Regalos y donaciones", "Deudas y créditos", "Impuestos y trámites", "Otros"] as const;
 export const CATEGORIAS_INGRESO = ["Trabajo extra", "Venta", "Regalo", "Otros ingresos"] as const;
 export interface MovimientoPersonal { tipo: TipoPersonal; monto: number; descripcion: string; categoria: string; fecha: string }
 export type PedidoPersonal = { ok: true; movimiento: MovimientoPersonal } | { ok: false; falta: "monto" };
@@ -59,15 +59,21 @@ export function extraerFecha(texto: string, hoy: string): { fecha: string; token
   return { fecha: hoy, token: null };
 }
 
+// El ORDEN importa: gana la primera sección que calce (ej.: «comida de gatos» es Mascotas, «deuda del colegio» es Educación).
 const CATEGORIAS: Array<[string, RegExp]> = [
-  ["Transporte", /\b(metro|bus|micro|uber|cabify|didi|taxi|colectivo|bencina|combustible|petroleo|estacionamiento|peaje|tag|pasaje|bip|tren|moto|bicicleta)\b/],
-  ["Comida", /\b(pan|almuerzo|desayuno|cena|comida|cafe|bebida|jugo|agua|super|supermercado|once|colacion|empanada|pizza|sushi|helado|fruta|verdura|carne|leche|huevos|snack|completo|hamburguesa|menu)\b/],
-  ["Herramientas y trabajo", /\b(maquina|tijera|tijeras|navaja|navajas|cuchilla|cuchillas|peineta|peinetas|capa|secador|plancha|herramienta|herramientas|insumo|insumos|tintura|gel|cera|aceite|shampoo|tonico|cortadora|trimmer|brocha|toalla|toallas|silla|espejo)\b/],
-  ["Hogar y cuentas", /\b(luz|agua potable|gas|internet|wifi|arriendo|dividendo|gastos comunes|celular|plan|cuenta|cuentas|supermercado hogar|ferreteria|mueble|muebles|electrodomestico)\b/],
-  ["Salud", /\b(farmacia|remedio|remedios|doctor|medico|dentista|examen|examenes|consulta|lentes|kine|psicologo)\b/],
-  ["Ropa", /\b(ropa|zapatillas|zapatos|polera|poleras|pantalon|chaqueta|polerón|poleron|jeans|calcetines|gorro)\b/],
-  ["Ocio", /\b(cine|netflix|spotify|salida|bar|copete|cerveza|fiesta|juego|juegos|concierto|entrada|entradas|regalo|paseo|viaje|gym|gimnasio)\b/],
-  ["Educación", /\b(curso|taller|libro|libros|clase|clases|capacitacion|matricula|universidad|colegio|diplomado)\b/],
+  ["Mascotas", /\b(mascotas?|veterinari\w*|gatos?|perros?|perritos?|gatitos?|arena sanitaria|pet ?shop)\b/],
+  ["Herramientas y trabajo", /\b(re-?booking|supabase|vercel|resend|dominios?|hosting|servidor(es)?|software|canva|chatgpt|openai|claude|anthropic|capcut|adobe|publicidad|anuncios?|meta ads|google ads|monitor(es)?|pantallas?|pedestal(es)?|notebook|computador(es)?|impresora|proveedor(es)?|local comercial|maquinas?|tijeras?|navajas?|cuchillas?|peinetas?|capas?|secador(es)?|herramientas?|insumos?|tintura|cera|shampoo|tonico|cortadora|trimmer|brochas?|toallas?|sillon(es)?)\b/],
+  ["Impuestos y trámites", /\b(impuestos?|iva|sii|contribuciones|patente|permiso de circulacion|multas?|aduana|dhl|notaria|tramites?|registro civil|contador(a)?)\b/],
+  ["Educación", /\b(cursos?|taller(es)?|libros?|clases?|capacitacion|matricula|universidad|colegio|jardin infantil|diplomado|congresos?|seminarios?|mensualidad escolar|utiles escolares|educacion)\b/],
+  ["Salud", /\b(salud|farmacias?|salcobrand|cruz verde|ahumada|remedios?|medicamentos?|doctor(a)?|medic[oa]s?|dentista|examen(es)?|consulta|lentes|kine\w*|psicolog\w*|clinica|hospital|isapre|fonasa|seguro de vida|seguro vida|seguro complementario|gimnasio|gym|smart ?fit|vitaminas?|proteina|creatina)\b/],
+  ["Deudas y créditos", /\b(creditos?|prestamos?|deudas?|avance|tarjeta de credito|cuota credito|intereses|cae|repactacion)\b/],
+  ["Regalos y donaciones", /\b(diezmo|ofrendas?|donacion(es)?|teleton|regalos?|aguinaldo)\b/],
+  ["Transporte", /\b(transporte|metro|bus(es)?|micro|uber(?! eats)|cabify|didi|indrive|taxi|colectivo|bencina|copec|shell|petrobras|combustible|petroleo|estacionamiento|peaje|autopista|tag|pasajes?|bip|tren|auto|vehiculo|moto|bicicleta|neumaticos?|mecanico|revision tecnica|soap|lavado de auto|vuelos?)\b/],
+  ["Hogar y cuentas", /\b(hogar|luz|electricidad|enel|cge|agua potable|aguas andinas|essbio|esval|gas|metrogas|lipigas|abastible|gasco|internet|wifi|wom|entel|movistar|claro|vtr|mundo pacifico|telefono|celular|plan|cuentas?|arriendo|dividendo|gastos comunes|contribucion|ferreteria|sodimac|easy|muebles?|electrodomestico|detergente|limpieza|aseo|youtube|netflix|spotify|disney|hbo|prime video|icloud|almacenamiento|suscripcion(es)?)\b/],
+  ["Ropa", /\b(vestuario|ropa|zapatillas?|zapatos?|chalas|poleras?|pantalon(es)?|chaquetas?|poleron(es)?|jeans|calcetines|gorros?|vestidos?|camisas?|shein)\b/],
+  ["Comida", /\b(alimentacion|alimentos?|pan|almuerzos?|desayunos?|cenas?|comidas?|cafe|bebidas?|jugos?|agua|super|supermercado|lider|jumbo|unimarc|tottus|santa isabel|acuenta|feria|once|colacion(es)?|empanadas?|pizza|sushi|helados?|frutas?|verduras?|carnes?|pollo|jamon|quesos?|leche|huevos|snack|completos?|hamburguesas?|menu|mcdonald\w*|burger|kfc|doggis|rappi|uber eats|pedidos ?ya|restaurant\w*|panaderia|negocio de la esquina|minimarket)\b/],
+  ["Familia", /\b(hij[oa]s?|ninos?|guagua|bebe|panales|cumpleanos|mama|papa|pension de alimentos|mesada)\b/],
+  ["Ocio", /\b(ocio|cine|salidas?|bar|copete|cerveza|fiestas?|juegos?|concierto|entradas?|paseo|viajes?|vacaciones|hotel|cabana|playstation|steam)\b/],
 ];
 const CATEGORIAS_INGRESO_RE: Array<[string, RegExp]> = [
   ["Venta", /\b(vendi|venta|ventas)\b/],
@@ -78,6 +84,16 @@ export function categoriaPara(texto: string, tipo: TipoPersonal): string {
   const t = base(texto);
   for (const [c, re] of tipo === "gasto" ? CATEGORIAS : CATEGORIAS_INGRESO_RE) if (re.test(t)) return c;
   return tipo === "gasto" ? "Otros" : "Otros ingresos";
+}
+
+const claveAprendida = (d: string) => base(d).replace(/[^a-z0-9 ]/g, "").trim();
+
+// Reconoce la sección de un gasto que quedó en «Otros»: primero lo que la persona ya eligió para ese mismo nombre y,
+// si no, las palabras de la descripción. No cambia lo guardado ni una sección elegida distinta de «Otros».
+export function reconocerCategorias<T extends { kind: string; description: string; category: string }>(items: T[], historial: { description: string; category: string }[] = []): T[] {
+  const aprendido = new Map<string, string>();
+  for (const h of historial) { const k = claveAprendida(h.description); if (k && h.category !== "Otros" && !aprendido.has(k)) aprendido.set(k, h.category); }
+  return items.map((i) => (i.kind !== "expense" || i.category !== "Otros" ? i : { ...i, category: aprendido.get(claveAprendida(i.description)) || categoriaPara(i.description, "gasto") }));
 }
 
 // Limpia la frase para dejar solo «que fue»: «hoy gaste $123.000 en una maquina de cortar el pelo» -> «Máquina de cortar el pelo».
