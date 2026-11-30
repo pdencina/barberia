@@ -21,6 +21,7 @@ import { anticipacionCita } from "@/lib/agente/recordatorios-whatsapp";
 import { textoDeFecha } from "@/lib/agente/disponibilidad";
 import { registrarChat, purgarChats } from "@/lib/agente/chats";
 import { MARCA_MANUAL } from "@/lib/agente/chats-acceso";
+import { operacionesAprender } from "@/lib/agente/aprender-whatsapp-datos";
 import { sistemaComprension, leerDecision } from "@/lib/agente/comprension";
 import { resumenParaDueno } from "@/lib/agente/resumen-datos";
 import { avisoDeAtencion } from "@/lib/agente/aviso-atencion";
@@ -31,6 +32,7 @@ import { resolverRemitente } from "@/lib/agente/informe-diario-email";
 import { fetchAllRows } from "@/lib/accounting";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // «aprender» arma preguntas con IA
 const handlers = () => crearManejadoresWebhook({
   secretoFirma: process.env.WHATSAPP_APP_SECRET,
   tokenVerificacion: process.env.WHATSAPP_VERIFY_TOKEN,
@@ -56,6 +58,7 @@ const handlers = () => crearManejadoresWebhook({
         const hhmm = String(cita.start_time).slice(11, 16);
         return { texto: `Claro, te ayudo a cambiar tu hora 🙌\nHoy la tienes ${prof?.data?.name ? `con *${prof.data.name}* ` : ""}${textoDeFecha(String(cita.date).slice(0, 10), ahoraChile(Date.now()).fecha)} a las *${hhmm}*.\n\nDime qué día y hora prefieres (por ejemplo: «mañana a las 5» o «el viernes en la tarde») y con quién, y te busco horas disponibles. Apenas quede la nueva, cancelo la anterior.` };
       },
+      aprendizaje: (tenantId) => operacionesAprender(db, tenantId),
       ultimoMensajeAgente: async (tenantId, contactHash) => {
         const r = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").gte("created_at", new Date(Date.now() - 30 * 60000).toISOString()).order("created_at", { ascending: false }).limit(1);
         return r.error || !r.data?.length ? null : String(r.data[0].texto);
