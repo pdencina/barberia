@@ -2,10 +2,10 @@
 export interface PasoGuia { id: string; titulo: string; como: string; hecho: boolean; ruta?: string }
 export interface Guia { id: "negocio" | "terminal" | "abono"; titulo: string; pasos: PasoGuia[] }
 
-export interface EstadoTerminal { tokenGuardado: boolean; proveedor: string | null; maquinas: number; cobros: number }
+export interface EstadoTerminal { tokenGuardado: boolean; proveedor: string | null; maquinas: number; cobros: number; pdv?: boolean }
 const TERMINAL = "/dashboard/terminal-pos";
 
-/** Máquina Mercado Pago. null si usa TUU. Un cobro enviado a la máquina confirma el modo Punto de Venta y la prueba. */
+/** Máquina Mercado Pago. null si usa TUU. `cobros` = cobros aprobados en la máquina (confirman todo); `pdv` = Mercado Pago aceptó el modo. */
 export function guiaTerminal(e: EstadoTerminal): Guia | null {
   if (e.proveedor === "tuu") return null;
   const cobro = e.cobros > 0;
@@ -16,8 +16,8 @@ export function guiaTerminal(e: EstadoTerminal): Guia | null {
       paso("token", "Conecta tu cuenta de Mercado Pago", "En Terminal POS pega tu Access Token de producción y aprieta «Guardar Token». La guía de esa pantalla muestra dónde sacarlo. No se lo mandes a nadie.", e.tokenGuardado),
       paso("activa", "Elige Mercado Pago como máquina activa", "Arriba, en «Máquina activa para cobrar con tarjeta», deja marcado MercadoPago.", e.tokenGuardado && e.proveedor === "mercadopago"),
       paso("maquina", "Registra tu máquina con su número de serie", "Aprieta «+ Añadir terminal», escribe el S/N de la etiqueta trasera, ponle un nombre y guarda.", e.maquinas > 0),
-      paso("pdv", "Activa el modo Punto de Venta", "Abre la guía de esta pantalla (etapa 3): envía el mensaje al asistente de Mercado Pago; después, en la máquina: Configuración → Modo de vinculación → Punto de venta, y reiníciala.", false),
-      paso("probar", "Haz un cobro de prueba", "En Punto de Venta cobra un monto pequeño con débito o crédito: debe aparecer en la máquina.", false),
+      paso("pdv", "Activa el modo Punto de Venta", "En tu máquina registrada, aprieta «Activar modo Punto de Venta» (se pide solo al agregarla). Después actualízala si lo ofrece y reiníciala. Si Mercado Pago no lo acepta, usa la etapa 3 de la guía de abajo.", !!e.pdv),
+      paso("probar", "Haz un cobro de prueba", "Aprieta «Cobrar $100 de prueba» en tu máquina y pasa una tarjeta.", false),
     ],
   };
 }
