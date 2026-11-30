@@ -28,6 +28,19 @@ export default function EliminarCuentaPage() {
       </section>
 
       <section className="space-y-2">
+        <h2 className="text-lg font-semibold">Eliminar datos de WhatsApp</h2>
+        <p className="text-sm">
+          Si escribiste o recibiste mensajes de un negocio que usa WhatsApp con re-booking, o conectaste el WhatsApp de tu negocio, puedes pedir que eliminemos esos datos (tu número, los mensajes y la conexión):
+        </p>
+        <ol className="list-decimal space-y-1 pl-5 text-sm">
+          <li>Escribe a <a className="underline" href="mailto:contactorebooking@gmail.com">contactorebooking@gmail.com</a> con el asunto &quot;Eliminar datos de WhatsApp&quot;.</li>
+          <li>Indica el número de teléfono y el nombre del negocio.</li>
+          <li>Podemos pedirte que confirmes que el número es tuyo antes de borrar. Respondemos en un máximo de 30 días corridos.</li>
+        </ol>
+        <p className="text-sm text-brand-gray">Las conversaciones registradas se eliminan además de forma automática a los 14 días. Si eres cliente de un negocio, también puedes pedírselo directamente a él.</p>
+      </section>
+
+      <section className="space-y-2">
         <h2 className="text-lg font-semibold">¿No puedes entrar a tu cuenta?</h2>
         <p className="text-sm">
           {support ? (
