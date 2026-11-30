@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
 
   await supabase
     .from("subscriptions")
-    .update({ status: "cancelled", cancelled_at: new Date().toISOString() })
+    .update({ status: "cancelled", cancelled_at: new Date().toISOString(), grace_until: null })
     .eq("id", subscription.id);
 
   try {

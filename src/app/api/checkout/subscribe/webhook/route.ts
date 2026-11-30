@@ -52,9 +52,9 @@ export async function POST(req: NextRequest) {
       await handleOneTimePayment(dataId, accessToken, supabase);
     }
   } catch (e: any) {
-    // Se responde 200 igual: los errores se ven en logs y el pago queda pendiente de
-    // revision (nunca se pierde: signup_requests sigue "pending").
+    // Se responde con error para que Mercado Pago repita el aviso (aplicar dos veces no hace daño).
     console.error("[subscribe/webhook] error procesando notificacion:", e?.message || e);
+    return NextResponse.json({ error: "No se pudo procesar" }, { status: 500 });
   }
 
   return NextResponse.json({ received: true });

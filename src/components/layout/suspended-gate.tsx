@@ -27,8 +27,8 @@ export function SuspendedGate({
         <div className="text-4xl mb-3">⛔</div>
         <h1 className="text-xl font-bold text-brand-dark dark:text-white">Cuenta suspendida</h1>
         <p className="text-sm text-brand-gray mt-2">
-          Suspendimos el acceso de este negocio porque no pudimos cobrar la suscripción. Tus datos están a salvo:
-          apenas se regularice el pago, todo vuelve a funcionar.
+          El acceso de este negocio está suspendido porque la suscripción no está al día. Tus datos están a salvo:
+          apenas se pague un plan, todo vuelve a funcionar.
         </p>
         {isAdmin && !inApp ? (
           <a

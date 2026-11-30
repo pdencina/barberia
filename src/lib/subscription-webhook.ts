@@ -5,6 +5,15 @@ import { mpGet, MP_API } from "@/lib/mercadopago";
 import { LITE_PERIODO_DIAS, esLite } from "@/lib/plan-lite";
 import { sendCapiEvent, sanitizeMarketing } from "@/lib/meta-capi";
 import { aplicarBeneficiosReferidos, repoSupabase, mpReal } from "@/lib/referidos-beneficios";
+import { aplicarActivacion, leerRefActivacion, PREFIJO_ACTIVAR, type RefActivacion } from "@/lib/plan-activation";
+
+// Un pago confirmado que no se pudo aplicar nunca queda en silencio: aviso a los super admin.
+async function avisarPagoSinAplicar(titulo: string, detalle: string) {
+  try {
+    const { notifyPlatform } = await import("@/lib/platform-alerts");
+    await notifyPlatform({ kind: "payment_failed", title: titulo, body: detalle, url: "/dashboard/superadmin/tenants" });
+  } catch {}
+}
 
 // ---------------------------------------------------------------------------
 // Alta de negocio (compartida por el primer pago mensual y el pago anual)
@@ -17,6 +26,12 @@ export async function provisionFromSignup(signupRequest: any, supabase: any, mpP
     .single();
 
   const billingPeriod: BillingPeriod = signupRequest.billing_period === "annual" ? "annual" : "monthly";
+
+  // Se «toma» el registro antes de crear: si el aviso de Mercado Pago y el regreso del cliente llegan juntos, solo uno crea el negocio.
+  const { data: tomado, error: errorToma } = await supabase.from("signup_requests").update({ status: "creating" })
+    .eq("id", signupRequest.id).eq("status", "pending").select("id").maybeSingle();
+  if (errorToma) throw new Error(errorToma.message);
+  if (!tomado) return null;
 
   try {
     const { tenant } = await provisionTenant({
@@ -55,10 +70,11 @@ export async function provisionFromSignup(signupRequest: any, supabase: any, mpP
     return tenant;
   } catch (e: any) {
     // Pago/autorizacion confirmados pero fallo el alta (p. ej. slug tomado entretanto):
-    // signup_request queda "pending" para que sea visible y reintentable. Nunca se
-    // descarta en silencio a un negocio que ya pago.
+    // signup_request vuelve a "pending" (visible y reintentable: Mercado Pago repite el aviso) y se avisa al super admin.
     console.error("[subscribe/webhook] provisioning failed after confirmed payment:", e.message);
-    return null;
+    await supabase.from("signup_requests").update({ status: "pending" }).eq("id", signupRequest.id).eq("status", "creating");
+    await avisarPagoSinAplicar("Pagaron y NO se creó la cuenta", `${signupRequest.name} (${signupRequest.admin_email}), plan ${signupRequest.plan}, $${Number(signupRequest.amount || 0).toLocaleString("es-CL")}. Motivo: ${e.message}`);
+    throw e;
   }
 }
 
@@ -82,6 +98,19 @@ export async function handlePreapprovalUpdate(preapprovalId: string, accessToken
     return;
   }
 
+  // Activación de un plan en un negocio que ya existe (prueba, Lite o cancelado).
+  if (typeof signupRequestId === "string" && signupRequestId.startsWith(PREFIJO_ACTIVAR)) {
+    const r = leerRefActivacion(signupRequestId);
+    if (r && preapproval.status === "authorized") {
+      await activar(supabase, r, { preapprovalId, monto: Number(preapproval.auto_recurring?.transaction_amount) || 0, accessToken });
+      const found = await mpGet(`/authorized_payments/search?preapproval_id=${preapprovalId}`, accessToken);
+      for (const p of found?.results || []) if (p?.id) await handleAuthorizedPayment(String(p.id), accessToken, supabase);
+    } else if (preapproval.status === "cancelled") {
+      await marcarCancelada(supabase, preapprovalId);
+    }
+    return;
+  }
+
   const { data: signupRequest } = await supabase.from("signup_requests").select("*").eq("id", signupRequestId).single();
   if (!signupRequest) return;
 
@@ -102,10 +131,23 @@ export async function handlePreapprovalUpdate(preapprovalId: string, accessToken
   }
 
   if (preapproval.status === "cancelled" && signupRequest.tenant_id) {
-    await supabase
-      .from("subscriptions")
-      .update({ status: "cancelled", cancelled_at: new Date().toISOString() })
-      .eq("mp_preapproval_id", preapprovalId);
+    await marcarCancelada(supabase, preapprovalId);
+  }
+}
+
+// Solo la primera vez (no se pisa la fecha de corte ya avisada). grace_until se limpia: pasa a significar «corte avisado».
+async function marcarCancelada(supabase: any, preapprovalId: string) {
+  await supabase.from("subscriptions")
+    .update({ status: "cancelled", cancelled_at: new Date().toISOString(), grace_until: null })
+    .eq("mp_preapproval_id", preapprovalId).neq("status", "cancelled");
+}
+
+async function activar(supabase: any, r: RefActivacion, pago: { preapprovalId: string | null; monto: number; accessToken: string }) {
+  try {
+    return await aplicarActivacion(supabase, r, pago);
+  } catch (e: any) {
+    await avisarPagoSinAplicar("Pagaron y NO se activó el plan", `Suscripción ${r.subscriptionId}, plan ${r.plan}, $${pago.monto.toLocaleString("es-CL")}. Motivo: ${e.message}`);
+    throw e;
   }
 }
 
@@ -217,6 +259,24 @@ export async function handleOneTimePayment(paymentId: string, accessToken: strin
 
   const paidAmount = Number(payment.transaction_amount || 0);
 
+  // --- Activación anual (prueba, Lite o cancelado) ----------------------
+  if (ref.startsWith(PREFIJO_ACTIVAR)) {
+    const r = leerRefActivacion(ref);
+    if (!r || r.periodo !== "annual") return; // los cobros mensuales llegan como authorized_payment
+    const { data: planConfig } = await supabase.from("plan_limits").select("*").eq("plan", r.plan).single();
+    if (!planConfig) throw new Error(`activación con plan desconocido ${r.plan}`);
+    if (paidAmount + 1 < calculateSubscriptionAmount(planConfig, r.profesionales, "annual").monto) {
+      await avisarPagoSinAplicar("Pago de activación por menos de lo debido", `Suscripción ${r.subscriptionId}: pagaron $${paidAmount.toLocaleString("es-CL")} por el plan ${r.plan}. No se activó.`);
+      return;
+    }
+    const hecho = await activar(supabase, r, { preapprovalId: null, monto: paidAmount, accessToken });
+    if (hecho) await supabase.from("subscription_payments").upsert(
+      { tenant_id: hecho.tenantId, plan: r.plan, amount: paidAmount, mp_payment_id: mpPaymentId, status: "approved" },
+      { onConflict: "mp_payment_id" }
+    );
+    return;
+  }
+
   // --- Renovacion anual --------------------------------------------------
   if (ref.startsWith("renew:")) {
     const subscriptionId = ref.slice("renew:".length);
@@ -285,10 +345,13 @@ export async function handleOneTimePayment(paymentId: string, accessToken: strin
   // --- Primer pago anual: se crea el negocio ----------------------------
   const { data: signupRequest } = await supabase.from("signup_requests").select("*").eq("id", ref).single();
   if (!signupRequest || signupRequest.status !== "pending") return;
+  // En el plan mensual el negocio lo crea la autorización de la suscripción (así queda enlazada a sus cobros), no este aviso de pago.
+  if (signupRequest.billing_period !== "annual") return;
 
   // Defensa extra: lo pagado debe cubrir lo que calculamos al iniciar el registro.
   if (signupRequest.amount && paidAmount + 1 < Number(signupRequest.amount)) {
     console.error("[subscribe/webhook] monto pagado menor al esperado", { paidAmount, expected: signupRequest.amount });
+    await avisarPagoSinAplicar("Pago por menos de lo debido", `${signupRequest.name} (${signupRequest.admin_email}) pagó $${paidAmount.toLocaleString("es-CL")} y eran $${Number(signupRequest.amount).toLocaleString("es-CL")}. No se creó la cuenta.`);
     return;
   }
 
