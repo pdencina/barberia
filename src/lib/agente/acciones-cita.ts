@@ -5,8 +5,9 @@ import type { NotifyInput } from "../notify";
 
 /** Se puede cancelar o modificar hasta 3 horas antes de la cita. */
 export const HORAS_MIN_CANCELAR = 3;
-/** Al cancelar o cambiar tarde: se explica el plazo y se menciona (sin afirmarlo) que a futuro podría haber bloqueos. */
-export const AVISO_PLAZO = `Las cancelaciones y cambios se hacen con al menos ${HORAS_MIN_CANCELAR} horas de anticipación. Te pedimos tenerlo presente: si se repite, en futuras ocasiones podría haber bloqueos en la agenda para reservar.`;
+/** Cancelar o cambiar tarde: primero se reconoce el inconveniente; el plazo se recuerda con amabilidad y se menciona (sin afirmarlo) que a futuro podría haber bloqueos. */
+export const EMPATIA = "Lamentamos que se te haya presentado un inconveniente, entendemos que a veces pasa 🙏";
+export const AVISO_PLAZO = `Para otra ocasión, te contamos que las cancelaciones y cambios se hacen con al menos ${HORAS_MIN_CANCELAR} horas de anticipación, así podemos ofrecer ese espacio a otra persona. Si se repitiera, podría haber algún bloqueo en la agenda.`;
 export const PROPOSITO_RECORDATORIO_CITA = "recordatorio-cita-v1";
 /** El segundo mensaje ("no has respondido"): responder citándolo vale igual que la confirmación. */
 export const PROPOSITO_AVISO_CANCELACION = "aviso-cancelacion-v1";
