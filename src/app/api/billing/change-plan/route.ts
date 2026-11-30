@@ -15,6 +15,7 @@ import { MP_API, createCheckoutPreference, getMpPublicUrl } from "@/lib/mercadop
 // anual no se cobra ni se aplica aqui: rige desde la renovacion (contactar soporte).
 // Cambiar de mensual a anual (o viceversa) no esta cubierto todavía.
 import { contarAsientos } from "@/lib/seats";
+import { montoAsistenteDeNegocio } from "@/lib/asistente-whatsapp";
 
 export async function POST(req: NextRequest) {
   const { role } = await getCurrentUserRoleAndTenant();
@@ -82,7 +83,7 @@ export async function POST(req: NextRequest) {
   }
 
   const billingPeriod = subscription.billing_period === "annual" ? "annual" : "monthly";
-  const { monto } = calculateSubscriptionAmount(planConfig, professionals, billingPeriod);
+  const monto = calculateSubscriptionAmount(planConfig, professionals, billingPeriod).monto + await montoAsistenteDeNegocio(supabase, tenantId, billingPeriod);
 
   const accessToken = process.env.MP_PLATFORM_ACCESS_TOKEN;
   if (!accessToken) {

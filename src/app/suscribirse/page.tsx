@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { netoMensualFor } from "@/lib/subscription-pricing";
+import { ASISTENTES, esAsistente, mensualAsistente, type Asistente } from "@/lib/asistente-whatsapp";
 import { evaluarPromo, montoPromo, promoVigente } from "@/lib/promo-codigos";
 import MetaPixel from "@/components/meta-pixel";
 import { track, eventId, marketingPayload } from "@/lib/meta-pixel";
@@ -57,6 +58,8 @@ export default function SuscribirsePage() {
   const [submitting, setSubmitting] = useState(false);
   // Invitacion de otro negocio (?ref=CODIGO). Solo se muestra con NEXT_PUBLIC_REFERIDOS=1; el servidor valida el codigo de nuevo.
   const [ref, setRef] = useState("");
+  const [asistente, setAsistente] = useState<Asistente | "">("");
+  useEffect(() => { const a = new URLSearchParams(window.location.search).get("asistente"); if (esAsistente(a)) setAsistente(a); }, []);
   // Código de promoción (también llega en el link: ?codigo=...). El servidor lo valida de nuevo.
   const [codigo, setCodigo] = useState("");
   const [hayPromo, setHayPromo] = useState(false);
@@ -171,7 +174,7 @@ export default function SuscribirsePage() {
       const checkoutId = eventId("checkout");
       let marketing: Record<string, string> = {};
       try { marketing = { ...marketingPayload(), checkout_event_id: checkoutId }; } catch {}
-      track("InitiateCheckout", { value: conPromo ?? pricing?.total, currency: "CLP", content_name: selectedPlan }, checkoutId);
+      track("InitiateCheckout", { value: conPromo ?? (pricing ? total : undefined), currency: "CLP", content_name: selectedPlan }, checkoutId);
       const res = await fetch("/api/checkout/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -183,6 +186,7 @@ export default function SuscribirsePage() {
           billing_period: billingPeriod,
           ...(ref ? { ref } : {}),
           ...(codigo.trim() && !lite ? { promo_code: codigo.trim() } : {}),
+          ...(asistente && !lite ? { whatsapp_addon: asistente } : {}),
           marketing,
         }),
       });
@@ -206,8 +210,12 @@ export default function SuscribirsePage() {
   const lite = plan?.plan === "lite";
   const incluidos = plan ? plan.included_professionals ?? plan.max_professionals : 1;
   const neto = plan ? netoMensualFor(plan, professionals) : 0;
+  const extraMes = lite ? 0 : mensualAsistente(asistente);
+  const extra = extraMes * (billingPeriod === "annual" ? 12 : 1);
+  const total = pricing ? pricing.total + extra : 0;
   const promo = codigo.trim() && plan && !lite ? evaluarPromo(codigo, plan.plan, billingPeriod) : null;
-  const conPromo = promo?.ok && pricing ? montoPromo(pricing.totalMensual) : null;
+  const planConPromo = promo?.ok && pricing ? montoPromo(pricing.totalMensual) : null;
+  const conPromo = planConPromo !== null ? planConPromo + extraMes : null;
   const slugVisible = slugEditado ? form.slug : slugify(form.name);
   const campo = "h-12 w-full rounded-xl border border-[#D5E5E3] bg-white px-4 text-sm text-[#10201F] placeholder:text-[#8A9A98] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#0A6E6B]";
   const etiqueta = "mb-1.5 block text-xs font-semibold text-[#14403E]";
@@ -317,6 +325,24 @@ export default function SuscribirsePage() {
               </div>
             </div>
           )}
+
+          {plan && !lite && (
+            <fieldset className="rounded-2xl border border-[#E0ECEA] bg-white p-4">
+              <legend className="sr-only">Asistente de WhatsApp</legend>
+              <p className={`${titulos.className} text-base font-bold`}>Suma el asistente de WhatsApp <span className="text-xs font-semibold text-[#5C6E6C]">(opcional)</span></p>
+              <p className="mt-0.5 text-xs text-[#5C6E6C]">Un chat que atiende a tus clientes por WhatsApp. Después de comprar te contactamos para conectar tu número.</p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                {([["", "Sin asistente", "$0", "Solo tu plan"], ...(Object.keys(ASISTENTES) as Asistente[]).map((k) => [k, `${ASISTENTES[k].confirmaciones} confirmaciones`, fmt(ASISTENTES[k].neto), "+ IVA al mes"])] as [Asistente | "", string, string, string][]).map(([v, titulo, precio, pie]) => (
+                  <label key={v || "no"} className={`cursor-pointer rounded-xl border-2 p-3 transition focus-within:ring-2 focus-within:ring-[#0A6E6B] ${asistente === v ? "border-[#0A6E6B] bg-[#F4FAF9]" : "border-[#E0ECEA] hover:border-[#7CC6C2]"}`}>
+                    <input type="radio" name="asistente" checked={asistente === v} onChange={() => setAsistente(v)} className="sr-only" />
+                    <span className="flex items-center justify-between gap-2 text-xs font-bold text-[#14403E]">{titulo}{asistente === v && <Check className="h-4 w-4 flex-shrink-0 text-[#0A6E6B]" strokeWidth={3} />}</span>
+                    <span className={`${titulos.className} mt-1 block text-xl font-extrabold text-[#0A6E6B]`}>{precio}</span>
+                    <span className="block text-[11px] text-[#5C6E6C]">{pie}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
         </section>
 
         <section className="min-w-0 space-y-4">
@@ -357,11 +383,14 @@ export default function SuscribirsePage() {
                     <p className="flex justify-between text-[#7CF0C8]"><span>Descuento anual (20%)</span><span className="tabular-nums">−{fmt(pricing.totalMensual * 12 - pricing.totalAnual)}</span></p>
                   </>
                 )}
+                {extra > 0 && asistente && (
+                  <p className="flex justify-between gap-3 text-white/75"><span>{ASISTENTES[asistente].nombre} de WhatsApp{billingPeriod === "annual" ? " (12 meses)" : ""}, IVA incl.</span><span className="tabular-nums">{fmt(extra)}</span></p>
+                )}
                 <p className="flex items-end justify-between border-t border-white/15 pt-2">
                   <span className="text-white/80">{lite ? "Pago único" : billingPeriod === "annual" ? "Total anual" : conPromo !== null ? "Hoy pagas" : "Total mensual"}</span>
-                  <span className={`${titulos.className} text-3xl font-extrabold tabular-nums`}>{fmt(conPromo ?? pricing.total)}</span>
+                  <span className={`${titulos.className} text-3xl font-extrabold tabular-nums`}>{fmt(conPromo ?? total)}</span>
                 </p>
-                <p className="text-right text-[11px] text-white/60">IVA incluido{!lite && billingPeriod === "annual" ? ` · equivale a ${fmt(pricing.totalAnual / 12)} al mes` : ""}</p>
+                <p className="text-right text-[11px] text-white/60">IVA incluido{!lite && billingPeriod === "annual" ? ` · equivale a ${fmt(total / 12)} al mes` : ""}</p>
               </div>
             )}
 
@@ -375,9 +404,9 @@ export default function SuscribirsePage() {
                   <ul className="space-y-1 rounded-xl bg-white/10 p-3 text-xs">
                     <li className="font-bold text-[#7CF0C8]">Código {promo?.ok ? promo.codigo : ""} aplicado</li>
                     <li className="flex justify-between gap-3"><span>Hoy y mes 2</span><b className="tabular-nums">{fmt(conPromo)} al mes</b></li>
-                    <li className="flex justify-between gap-3"><span>Mes 3: gratis, no se cobra</span><b>$0</b></li>
+                    <li className="flex justify-between gap-3"><span>{extraMes ? "Mes 3: plan gratis, solo el asistente" : "Mes 3: gratis, no se cobra"}</span><b className="tabular-nums">{fmt(extraMes)}</b></li>
                     <li className="flex justify-between gap-3"><span>Mes 4</span><b className="tabular-nums">{fmt(conPromo)}</b></li>
-                    <li className="flex justify-between gap-3"><span>Desde el mes 5</span><b className="tabular-nums">{fmt(pricing.totalMensual)} al mes</b></li>
+                    <li className="flex justify-between gap-3"><span>Desde el mes 5</span><b className="tabular-nums">{fmt(pricing.totalMensual + extraMes)} al mes</b></li>
                   </ul>
                 )}
               </div>

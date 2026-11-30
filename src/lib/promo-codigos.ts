@@ -24,7 +24,7 @@ export function evaluarPromo(codigo: unknown, plan: string, periodo: string, aho
   return { ok: true, codigo: c };
 }
 
-export interface CanjePromo { id: string; fullAmount: number; pausedAt: string | null; resumeAt: string | null; resumedAt: string | null }
+export interface CanjePromo { id: string; fullAmount: number; discountAmount?: number; addonAmount?: number; pausedAt: string | null; resumeAt: string | null; resumedAt: string | null }
 export interface RepoPromo {
   marcarPausa(id: string, reanudar: Date): Promise<void>;
   marcarReanudada(id: string): Promise<void>;
@@ -57,6 +57,16 @@ export async function aplicarPromo(
   const ahora = o.ahora || new Date();
   const gratis = o.segundoCobro ? fechaMesGratis(o.segundoCobro) : null;
   const c = o.canje;
+
+  // Con asistente de WhatsApp (que no tiene descuento) no se pausa: en el mes 3 se cobra solo el asistente y el plan va gratis.
+  const extra = c.addonAmount || 0;
+  if (extra > 0) {
+    const siguiente = o.cobros === PROMO.mesGratis - 1 ? extra : o.cobros === PROMO.mesGratis ? (c.discountAmount || 0) + extra : o.cobros > PROMO.mesGratis ? (o.precioNormal > 0 ? o.precioNormal : c.fullAmount) : null;
+    if (siguiente === null) return out;
+    if (!(await mp.cambiarMonto(o.preapprovalId, siguiente))) out.avisos.push(`No se pudo cambiar el cobro a $${siguiente.toLocaleString("es-CL")}`);
+    else if (o.cobros > PROMO.mesGratis) { await repo.cerrar(c.id); out.cerrado = true; }
+    return out;
+  }
 
   if (o.cobros === PROMO.mesGratis - 1 && !c.pausedAt && gratis) {
     if (ahora.getTime() > gratis.getTime() - DIA) out.avisos.push("No se alcanzó a pausar antes del mes 3: si se cobra, hay que devolverlo");

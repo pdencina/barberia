@@ -10,12 +10,13 @@ type Fila = { codigo: string; empezaron: number; pagaron: number; gratis: number
 // Contador de la promoción con códigos de influencers.
 export function PromoCodigos() {
   const { showToast } = useToast();
-  const [d, setD] = useState<{ vigente: boolean; codigos: Fila[] } | null>(null);
+  const [d, setD] = useState<{ vigente: boolean; codigos: Fila[]; asistentes: { nombre: string; tipo: string; mensual: number; estado: string }[] } | null>(null);
   const [fallo, setFallo] = useState("");
   useEffect(() => {
     fetch("/api/superadmin/promo-codigos", { cache: "no-store" }).then(async (r) => { const j = await r.json().catch(() => null); if (!r.ok) setFallo(j?.error || "No se pudo cargar"); else setD(j); }).catch(() => setFallo("No se pudo cargar"));
   }, []);
   return (
+    <>
     <Panel title="Códigos de promoción" subtitle={`Meses 1, 2 y 4 con 20% menos y el mes 3 gratis · hasta el 5 de diciembre${d && !d.vigente ? " (terminada)" : ""}`} flush>
       {fallo ? <p className="px-5 pb-5 text-sm text-red-600">{fallo}</p> : !d ? <p className="px-5 pb-5 text-sm text-brand-gray">Cargando…</p> : (
         <div className={tableStyles.wrap}>
@@ -41,5 +42,13 @@ export function PromoCodigos() {
         </div>
       )}
     </Panel>
+    {d && (
+      <Panel title="Asistente de WhatsApp vendido" subtitle={`${d.asistentes.length} negocio(s) · $${d.asistentes.filter((a) => a.estado === "active").reduce((s, a) => s + a.mensual, 0).toLocaleString("es-CL")} al mes en activos`}>
+        {d.asistentes.length === 0 ? <p className="text-sm text-brand-gray">Todavía nadie lo ha comprado.</p> : (
+          <ul className="space-y-1 text-sm">{d.asistentes.map((a) => <li key={a.nombre} className="flex justify-between gap-3"><span>{a.nombre} · {a.tipo}{a.estado !== "active" ? ` (${a.estado})` : ""}</span><b className="tabular-nums">${a.mensual.toLocaleString("es-CL")}</b></li>)}</ul>
+        )}
+      </Panel>
+    )}
+    </>
   );
 }

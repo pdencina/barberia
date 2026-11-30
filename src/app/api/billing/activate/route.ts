@@ -4,6 +4,7 @@ import { calculateSubscriptionAmount, validateProfessionals } from "@/lib/subscr
 import { MP_API, createCheckoutPreference, getMpPublicUrl } from "@/lib/mercadopago";
 import { puedeActivar, refActivacion, type Periodo } from "@/lib/plan-activation";
 import { contarAsientos } from "@/lib/seats";
+import { montoAsistenteDeNegocio } from "@/lib/asistente-whatsapp";
 
 // POST { plan, professionals, billing_period }: un negocio en prueba, en Lite o que canceló paga y activa su plan.
 // Devuelve el link de Mercado Pago; el cambio se aplica solo cuando Mercado Pago confirma (webhook o /api/billing/sync).
@@ -35,7 +36,7 @@ export async function POST(req: NextRequest) {
   if (profesionales < usados) return NextResponse.json({ error: `Tienes ${usados} profesionales activos (los administradores que atienden también cuentan). Elige al menos ${usados} o desactiva a quienes sobren.` }, { status: 400 });
 
   const periodo: Periodo = body.billing_period === "annual" ? "annual" : "monthly";
-  const { monto } = calculateSubscriptionAmount(planConfig, profesionales, periodo);
+  const monto = calculateSubscriptionAmount(planConfig, profesionales, periodo).monto + await montoAsistenteDeNegocio(supabase, tenantId, periodo);
   const referencia = refActivacion({ periodo, subscriptionId: sub!.id, plan, profesionales });
   const appUrl = getMpPublicUrl();
   const volver = `${appUrl}/dashboard/configuracion/facturacion`;
