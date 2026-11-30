@@ -5,6 +5,19 @@ import { netoMensualFor } from "@/lib/subscription-pricing";
 import MetaPixel from "@/components/meta-pixel";
 import { track, eventId, marketingPayload } from "@/lib/meta-pixel";
 import { pasoEmbudo } from "@/lib/embudo-client";
+import { Bricolage_Grotesque } from "next/font/google";
+import { Check, ShieldCheck, Mail, RefreshCw, Lock } from "lucide-react";
+
+// Misma tipografía de títulos que la página de inicio.
+const titulos = Bricolage_Grotesque({ subsets: ["latin"], weight: ["600", "700", "800"] });
+
+// Textos de cada plan, tomados de la sección de precios de la página de inicio.
+const INFO: Record<string, { ideal: string; incluye: string[]; marca?: string }> = {
+  lite: { ideal: "Empezar hoy, sin compromiso.", marca: "Oferta de inicio", incluye: ["Agenda", "Oti, tu asistente", "Billetera y plan de ahorro", "Horarios y breaks"] },
+  basic: { ideal: "Profesionales independientes.", incluye: ["Agenda y Dashboard", "60 confirmaciones WhatsApp", "60 correos de marketing", "Reportes básicos e informes semanales", "Oti y Billetera", "Importa tus clientes desde Excel"] },
+  starter: { ideal: "Equipos que quieren crecer y ordenarse.", incluye: ["Acceso para cada profesional", "150 confirmaciones WhatsApp y 150 correos", "Mensajes masivos y cupones", "Fichas de clientes", "Reportes avanzados", "Modo Standby para tablet"] },
+  pro: { ideal: "Negocios que necesitan control y automatización.", marca: "Más elegido", incluye: ["Todo lo de Starter, con 350 confirmaciones y correos", "Caja e integración con sistemas de pago", "Inventario y solicitud de insumos", "Fidelización y facturas", "Comisiones o arriendo de estación", "Personalización de colores"] },
+};
 
 interface Plan {
   plan: string;
@@ -43,6 +56,8 @@ export default function SuscribirsePage() {
   const [submitting, setSubmitting] = useState(false);
   // Invitacion de otro negocio (?ref=CODIGO). Solo se muestra con NEXT_PUBLIC_REFERIDOS=1; el servidor valida el codigo de nuevo.
   const [ref, setRef] = useState("");
+  // El link de reservas sale del nombre, pero se puede cambiar (si ya está en uso, no quedan atrapados).
+  const [slugEditado, setSlugEditado] = useState(false);
   const [refValido, setRefValido] = useState(false);
   useEffect(() => {
     if (process.env.NEXT_PUBLIC_REFERIDOS !== "1") return;
@@ -134,6 +149,12 @@ export default function SuscribirsePage() {
       return;
     }
 
+    const slug = (slugEditado ? slugify(form.slug) : slugify(form.name));
+    if (!slug) {
+      setError("Escribe tu link de reservas con letras o números");
+      return;
+    }
+
     setSubmitting(true);
     try {
       pasoEmbudo("pay_click", selectedPlan);
@@ -147,7 +168,7 @@ export default function SuscribirsePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
-          slug: form.slug || slugify(form.name),
+          slug,
           plan: selectedPlan,
           professionals,
           billing_period: billingPeriod,
@@ -172,180 +193,188 @@ export default function SuscribirsePage() {
     }
   };
 
+  const lite = plan?.plan === "lite";
+  const incluidos = plan ? plan.included_professionals ?? plan.max_professionals : 1;
+  const neto = plan ? netoMensualFor(plan, professionals) : 0;
+  const slugVisible = slugEditado ? form.slug : slugify(form.name);
+  const campo = "h-12 w-full rounded-xl border border-[#D5E5E3] bg-white px-4 text-sm text-[#10201F] placeholder:text-[#8A9A98] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#0A6E6B]";
+  const etiqueta = "mb-1.5 block text-xs font-semibold text-[#14403E]";
+  const nombreCampo = (k: keyof typeof form, texto: string, tipo = "text", requerido = true, ejemplo = "") => (
+    <div>
+      <label htmlFor={`s-${k}`} className={etiqueta}>{texto}</label>
+      <input id={`s-${k}`} type={tipo} placeholder={ejemplo} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} required={requerido} className={campo} />
+    </div>
+  );
+  const paso = (n: number, texto: string) => (
+    <h2 className={`${titulos.className} flex items-center gap-2.5 text-lg font-bold text-[#10201F]`}>
+      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#0A6E6B] text-sm text-white">{n}</span>{texto}
+    </h2>
+  );
+
   return (
     <>
     <MetaPixel viewContent="Planes re-booking" />
-    <div className="min-h-screen flex items-center justify-center bg-brand-light p-4">
-      <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white shadow-xl p-6 md:p-8">
-        <div className="text-center mb-6">
-          <img src="/logo-icon.png" alt="re-booking" className="w-14 h-14 mx-auto mb-3" />
-          <img src="/logo-horizontal.png" alt="re-booking" className="h-7 w-auto mx-auto mb-2" />
-          <p className="text-xs text-brand-gray mt-1">Contrata re-booking para tu negocio</p>
-        </div>
+    <div className="relative isolate min-h-screen overflow-hidden bg-[#F4FAF9] text-[#10201F]" style={{ colorScheme: "light" }}>
+      <style>{`@keyframes rbSusc{from{transform:translate3d(0,0,0) rotate(0)}to{transform:translate3d(22px,-30px,0) rotate(24deg)}}.rb-susc{animation:rbSusc 16s ease-in-out infinite alternate}@media (prefers-reduced-motion:reduce){.rb-susc{animation:none}}`}</style>
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
+        <span className="rb-susc absolute -left-16 top-24 h-48 w-48 rounded-full bg-[#14B8A6]/10" />
+        <span className="rb-susc absolute right-[6%] top-12 h-20 w-20 rounded-3xl border-4 border-[#0A6E6B]/10" style={{ animationDelay: "-6s" }} />
+        <span className="rb-susc absolute -right-20 top-[55%] h-64 w-64 rounded-full bg-[#FFC857]/15" style={{ animationDelay: "-11s" }} />
+        <span className="rb-susc absolute bottom-16 left-[8%] h-16 w-16 rounded-full border-4 border-[#14B8A6]/20" style={{ animationDelay: "-3s" }} />
+      </div>
 
-        {refValido && <p className="mb-3 rounded-xl border border-brand-blue/30 bg-brand-blue/5 px-3 py-2 text-sm text-brand-dark">Llegaste por la invitación de otro negocio de re-booking: tienes 50% de descuento en tus primeros 2 meses (plan mensual).</p>}
-        <form onSubmit={handleSubmit} onFocusCapture={(ev) => { const t = ev.target as unknown as HTMLInputElement; if (!["text", "email", "tel"].includes(t.type)) return; if (!(window as any).__rbFormStarted) { (window as any).__rbFormStarted = true; pasoEmbudo("form_started"); } }} className="space-y-4">
+      <header className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-5">
+        <a href="/" aria-label="Volver al inicio"><img src="/logo-horizontal.png" alt="re-booking" className="h-8 w-auto" /></a>
+        <a href="/login" className="rounded-xl border border-[#D5E5E3] bg-white px-4 py-2 text-sm font-semibold text-[#0A6E6B] hover:border-[#0A6E6B]">Iniciar sesión</a>
+      </header>
+
+      <div className="mx-auto max-w-6xl px-4 pb-4">
+        <div className="flex items-center justify-between gap-4">
           <div>
-            <label className="text-xs font-medium text-brand-dark mb-1.5 block">Plan</label>
-            {loadingPlans ? (
-              <p className="text-xs text-brand-gray">Cargando planes...</p>
-            ) : (
-              <div className="space-y-2">
-                {plans.map((p) => (
-                  <label
-                    key={p.plan}
-                    className={`flex items-center justify-between rounded-xl border p-3 cursor-pointer transition-all ${
-                      selectedPlan === p.plan ? "border-brand-blue bg-brand-blue/5" : "border-gray-200"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="radio"
-                        name="plan"
-                        checked={selectedPlan === p.plan}
-                        onChange={() => selectPlan(p)}
-                        className="accent-brand-blue"
-                      />
-                      <span className="text-sm font-medium text-brand-dark">{p.name}</span>
-                    </div>
-                    <span className="text-sm font-bold text-brand-dark">
-                      {p.plan === "lite" ? `${fmt(1000)} pago único` : `${fmt(p.price_clp)}/mes desde`}
-                    </span>
-                  </label>
+            <h1 className={`${titulos.className} text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl`}>Contrata re-booking.<br /><span className="text-[#0A6E6B]">Un solo sistema.</span></h1>
+            <p className="mt-3 max-w-lg text-sm text-[#5C6E6C] sm:text-base">Elige tu plan, completa tus datos y paga con Mercado Pago. Tus datos de acceso llegan a tu correo.</p>
+          </div>
+          <img src="/landing-nuevo/assets/oti-thumbsup.png" alt="" className="hidden h-40 w-auto sm:block" />
+        </div>
+        {refValido && <p className="mt-4 rounded-xl border border-[#0A6E6B]/30 bg-white px-4 py-3 text-sm">Llegaste por la invitación de otro negocio de re-booking: tienes 50% de descuento en tus primeros 2 meses (plan mensual).</p>}
+      </div>
+
+      <form onSubmit={handleSubmit} onFocusCapture={(ev) => { const t = ev.target as unknown as HTMLInputElement; if (!["text", "email", "tel"].includes(t.type)) return; if (!(window as any).__rbFormStarted) { (window as any).__rbFormStarted = true; pasoEmbudo("form_started"); } }}
+        className="mx-auto grid max-w-6xl gap-6 px-4 pb-12 lg:grid-cols-[1.35fr_1fr] lg:items-start">
+
+        <section className="min-w-0 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {paso(1, "Elige tu plan")}
+            {!lite && (
+              <div className="flex rounded-full border border-[#D5E5E3] bg-white p-1">
+                {([["monthly", "Mensual"], ["annual", "Anual −20%"]] as const).map(([v, n]) => (
+                  <button key={v} type="button" aria-pressed={billingPeriod === v} onClick={() => setBillingPeriod(v)}
+                    className={`rounded-full px-4 py-2 text-xs font-bold transition ${billingPeriod === v ? "bg-[#0A6E6B] text-white" : "text-[#14403E]"}`}>{n}</button>
                 ))}
               </div>
             )}
           </div>
 
-          {plan && plan.plan !== "lite" && (
-            <div className="flex items-center justify-between rounded-xl border border-gray-200 p-3">
+          {loadingPlans ? (
+            <p className="rounded-2xl bg-white p-6 text-sm text-[#5C6E6C]">Cargando planes…</p>
+          ) : (
+            <div className="grid gap-3 pt-2 sm:grid-cols-2">
+              {plans.map((p) => {
+                const info = INFO[p.plan];
+                const activo = selectedPlan === p.plan;
+                const esLitePlan = p.plan === "lite";
+                return (
+                  <label key={p.plan} className={`relative flex cursor-pointer flex-col rounded-2xl border-2 p-4 transition focus-within:ring-2 focus-within:ring-[#0A6E6B] focus-within:ring-offset-2 ${
+                    esLitePlan ? `text-white ${activo ? "border-[#FFC857] shadow-xl shadow-[#0A6E6B]/30" : "border-transparent"}`
+                    : activo ? "border-[#0A6E6B] bg-white shadow-xl shadow-[#0A6E6B]/15" : "border-[#E0ECEA] bg-white hover:border-[#7CC6C2]"}`}
+                    style={esLitePlan ? { background: "linear-gradient(160deg,#0A6E6B 0%,#0F9A84 62%,#19B58A 100%)" } : undefined}>
+                    <input type="radio" name="plan" checked={activo} onChange={() => selectPlan(p)} className="sr-only" />
+                    {info?.marca && <span className="absolute -top-2.5 left-4 rounded-full bg-[#FFC857] px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#5A3A00]">{info.marca}</span>}
+                    <span className="flex items-center justify-between gap-2">
+                      <span className={`${titulos.className} text-lg font-extrabold uppercase`}>{p.name}</span>
+                      <span className={`flex h-6 w-6 items-center justify-center rounded-full border-2 ${activo ? (esLitePlan ? "border-white bg-white text-[#0A6E6B]" : "border-[#0A6E6B] bg-[#0A6E6B] text-white") : esLitePlan ? "border-white/60 text-transparent" : "border-[#C5DAD8] text-transparent"}`}><Check className="h-3.5 w-3.5" strokeWidth={3} /></span>
+                    </span>
+                    <span className="mt-2 block">
+                      <span className={`${titulos.className} text-3xl font-extrabold tracking-tight ${esLitePlan ? "" : "text-[#0A6E6B]"}`}>{esLitePlan ? fmt(1000) : fmt(p.price_clp)}</span>
+                      <span className={`mt-0.5 block text-xs ${esLitePlan ? "text-white/85" : "text-[#5C6E6C]"}`}>{esLitePlan ? "Pago único · IVA incluido" : `+ IVA al mes · ${(p.included_professionals || 1) > 1 ? `desde ${p.included_professionals} profesionales` : "1 profesional"}`}</span>
+                    </span>
+                    {info && <span className={`mt-2 block text-xs font-semibold ${esLitePlan ? "text-white" : "text-[#14403E]"}`}>{info.ideal}</span>}
+                    {/* En el celular el detalle se abre solo en el plan elegido, para no alargar la página. */}
+                    <span className={`mt-2 space-y-1 ${activo ? "block" : "hidden sm:block"}`}>
+                      {info?.incluye.map((x) => (
+                        <span key={x} className={`flex items-start gap-1.5 text-xs leading-snug ${esLitePlan ? "text-white/95" : "text-[#3F5351]"}`}><Check className={`mt-0.5 h-3 w-3 flex-shrink-0 ${esLitePlan ? "text-[#FFE08A]" : "text-[#14B8A6]"}`} strokeWidth={3} />{x}</span>
+                      ))}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+
+          {plan && !lite && plan.max_professionals > incluidos && (
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E0ECEA] bg-white p-4">
               <div>
-                <p className="text-sm font-medium text-brand-dark">Profesionales</p>
-                <p className="text-[11px] text-brand-gray">
-                  {plan.included_professionals || plan.max_professionals} incluidos en el plan
-                </p>
+                <p className={`${titulos.className} text-base font-bold`}>¿Cuántos profesionales?</p>
+                <p className="text-xs text-[#5C6E6C]">{incluidos} incluidos en el plan {plan.name} · hasta {plan.max_professionals}</p>
+                {plan.seat_prices?.["6"] ? <p className="mt-1 text-xs font-semibold text-[#9A6400]">Con 6 profesionales tienes precio especial: {fmt(plan.seat_prices["6"])} + IVA al mes.</p> : null}
               </div>
               <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={decProf}
-                  disabled={professionals <= (plan.included_professionals ?? plan.max_professionals)}
-                  className="w-8 h-8 rounded-lg border border-gray-300 text-brand-dark font-bold disabled:opacity-30"
-                >
-                  –
-                </button>
-                <span className="text-base font-bold text-brand-dark w-5 text-center">{professionals}</span>
-                <button
-                  type="button"
-                  onClick={incProf}
-                  disabled={professionals >= plan.max_professionals}
-                  className="w-8 h-8 rounded-lg border border-gray-300 text-brand-dark font-bold disabled:opacity-30"
-                >
-                  +
-                </button>
+                <button type="button" aria-label="Quitar un profesional" onClick={decProf} disabled={professionals <= incluidos} className="h-11 w-11 rounded-xl border border-[#C5DAD8] text-xl font-bold text-[#0A6E6B] disabled:opacity-30">–</button>
+                <span className={`${titulos.className} w-8 text-center text-2xl font-extrabold`}>{professionals}</span>
+                <button type="button" aria-label="Agregar un profesional" onClick={incProf} disabled={professionals >= plan.max_professionals} className="h-11 w-11 rounded-xl bg-[#0A6E6B] text-xl font-bold text-white disabled:opacity-30">+</button>
               </div>
             </div>
           )}
+        </section>
 
-          {plan?.plan === "lite" ? (
-            <p className="rounded-xl border border-brand-blue/30 bg-brand-blue/5 px-3 py-2 text-xs text-brand-dark">
-              <b>Plan Lite:</b> pagas <b>una sola vez</b>. Incluye Agenda, Oti con Billetera y horarios y breaks personalizados. Sin renovación.
+        <section className="min-w-0 space-y-4">
+          <div className="space-y-3 rounded-3xl border border-[#E0ECEA] bg-white p-5 shadow-xl shadow-[#0A6E6B]/10">
+            {paso(2, "Tus datos")}
+            {nombreCampo("name", "Nombre del negocio", "text", true, "Ej: Barbería Central")}
+            <div>
+              <label htmlFor="s-slug" className={etiqueta}>Tu link de reservas</label>
+              <div className="flex h-12 items-center rounded-xl border border-[#D5E5E3] bg-white pl-4 focus-within:ring-2 focus-within:ring-[#0A6E6B]">
+                <span className="text-sm text-[#8A9A98]">re-booking.cl/</span>
+                <input id="s-slug" type="text" value={slugVisible} placeholder="tu-negocio" autoCapitalize="none"
+                  onChange={(e) => { setSlugEditado(true); setForm({ ...form, slug: e.target.value.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "") }); }}
+                  className="h-full min-w-0 flex-1 rounded-r-xl bg-transparent pr-3 text-sm font-semibold text-[#10201F] focus:outline-none" />
+              </div>
+            </div>
+            {nombreCampo("admin_name", "Tu nombre completo")}
+            {nombreCampo("admin_email", "Correo (ahí llega tu acceso)", "email", true, "tu@correo.com")}
+            <div className="grid grid-cols-2 gap-3">
+              {nombreCampo("phone", "Teléfono (opcional)", "tel", false, "+56 9…")}
+              {nombreCampo("rut_empresa", "RUT empresa (opcional)", "text", false)}
+            </div>
+          </div>
+
+          <div className="space-y-4 rounded-3xl bg-[#0E2F2D] p-5 text-white shadow-xl">
+            <h2 className={`${titulos.className} flex items-center gap-2.5 text-lg font-bold`}><span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FFC857] text-sm text-[#5A3A00]">3</span>Paga y listo</h2>
+            {plan && pricing && (
+              <div className="space-y-1.5 text-sm">
+                <p className="font-semibold">Plan {plan.name}{lite ? "" : ` · ${professionals} ${professionals === 1 ? "profesional" : "profesionales"}`}</p>
+                {!lite && billingPeriod === "monthly" && (
+                  <>
+                    <p className="flex justify-between text-white/75"><span>Valor mensual</span><span className="tabular-nums">{fmt(neto)}</span></p>
+                    <p className="flex justify-between text-white/75"><span>IVA (19%)</span><span className="tabular-nums">{fmt(pricing.totalMensual - neto)}</span></p>
+                  </>
+                )}
+                {!lite && billingPeriod === "annual" && (
+                  <>
+                    <p className="flex justify-between text-white/75"><span>12 meses, IVA incluido</span><span className="tabular-nums">{fmt(pricing.totalMensual * 12)}</span></p>
+                    <p className="flex justify-between text-[#7CF0C8]"><span>Descuento anual (20%)</span><span className="tabular-nums">−{fmt(pricing.totalMensual * 12 - pricing.totalAnual)}</span></p>
+                  </>
+                )}
+                <p className="flex items-end justify-between border-t border-white/15 pt-2">
+                  <span className="text-white/80">{lite ? "Pago único" : billingPeriod === "annual" ? "Total anual" : "Total mensual"}</span>
+                  <span className={`${titulos.className} text-3xl font-extrabold tabular-nums`}>{fmt(pricing.total)}</span>
+                </p>
+                <p className="text-right text-[11px] text-white/60">IVA incluido{!lite && billingPeriod === "annual" ? ` · equivale a ${fmt(pricing.totalAnual / 12)} al mes` : ""}</p>
+              </div>
+            )}
+
+            {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-center text-xs font-semibold text-red-700">{error}</p>}
+
+            <button type="submit" disabled={submitting || loadingPlans}
+              className={`${titulos.className} flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#19B58A] text-base font-extrabold text-white shadow-lg shadow-black/25 transition hover:bg-[#12A27B] disabled:opacity-50`}>
+              <Lock className="h-4 w-4" /> {submitting ? "Redirigiendo a Mercado Pago…" : "Continuar con Mercado Pago"}
+            </button>
+
+            <p className="text-center text-[11px] leading-relaxed text-white/70">
+              {lite
+                ? "Pagas $1.000 una sola vez con Mercado Pago. No se renueva ni se cobra nada más."
+                : billingPeriod === "annual"
+                ? "Pagas una sola vez por todo el año con Mercado Pago. Te avisaremos por email antes de que venza para que renueves cuando quieras."
+                : "Autorizarás a Mercado Pago a cobrar tu suscripción automáticamente cada mes. Usa el mismo email de tu cuenta de Mercado Pago. Puedes cancelarla cuando quieras."}
             </p>
-          ) : (
-          <div className="flex rounded-xl border border-gray-200 p-1 bg-brand-light/50">
-            <button
-              type="button"
-              onClick={() => setBillingPeriod("monthly")}
-              className={`flex-1 h-9 rounded-lg text-xs font-bold transition-all ${
-                billingPeriod === "monthly" ? "bg-white shadow text-brand-dark" : "text-brand-gray"
-              }`}
-            >
-              Mensual
-            </button>
-            <button
-              type="button"
-              onClick={() => setBillingPeriod("annual")}
-              className={`flex-1 h-9 rounded-lg text-xs font-bold transition-all ${
-                billingPeriod === "annual" ? "bg-white shadow text-brand-dark" : "text-brand-gray"
-              }`}
-            >
-              Anual (20% dcto.)
-            </button>
+            <ul className="grid grid-cols-3 gap-2 border-t border-white/10 pt-3 text-center text-[10px] text-white/75">
+              <li className="flex flex-col items-center gap-1"><ShieldCheck className="h-4 w-4 text-[#7CF0C8]" />Pago seguro</li>
+              <li className="flex flex-col items-center gap-1"><Mail className="h-4 w-4 text-[#7CF0C8]" />Acceso por correo</li>
+              <li className="flex flex-col items-center gap-1"><RefreshCw className="h-4 w-4 text-[#7CF0C8]" />{lite ? "Sin renovación" : billingPeriod === "annual" ? "Sin cobro automático" : "Cancela cuando quieras"}</li>
+            </ul>
           </div>
-          )}
-
-          {pricing && (
-            <div className="rounded-xl border border-gray-200 p-4 bg-brand-light/40">
-              <div className="flex items-baseline justify-between">
-                <span className="text-sm font-semibold text-brand-dark">
-                  {plan?.plan === "lite" ? "Total (pago único)" : `Total ${billingPeriod === "annual" ? "anual" : "mensual"}`}
-                </span>
-                <span className="text-xl font-bold text-brand-blue">{fmt(pricing.total)}</span>
-              </div>
-              <p className="text-[10px] text-brand-gray mt-1">IVA incluido</p>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 gap-3">
-            <input
-              type="text"
-              placeholder="Nombre del negocio"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              required
-              className="w-full h-11 rounded-xl border border-gray-200 bg-brand-light/50 px-4 text-sm text-brand-dark focus:ring-2 focus:ring-brand-blue focus:border-transparent focus:outline-none"
-            />
-            <input
-              type="text"
-              placeholder="RUT empresa (opcional)"
-              value={form.rut_empresa}
-              onChange={(e) => setForm({ ...form, rut_empresa: e.target.value })}
-              className="w-full h-11 rounded-xl border border-gray-200 bg-brand-light/50 px-4 text-sm text-brand-dark focus:ring-2 focus:ring-brand-blue focus:border-transparent focus:outline-none"
-            />
-            <input
-              type="text"
-              placeholder="Tu nombre completo"
-              value={form.admin_name}
-              onChange={(e) => setForm({ ...form, admin_name: e.target.value })}
-              required
-              className="w-full h-11 rounded-xl border border-gray-200 bg-brand-light/50 px-4 text-sm text-brand-dark focus:ring-2 focus:ring-brand-blue focus:border-transparent focus:outline-none"
-            />
-            <input
-              type="email"
-              placeholder="tu@email.com"
-              value={form.admin_email}
-              onChange={(e) => setForm({ ...form, admin_email: e.target.value })}
-              required
-              className="w-full h-11 rounded-xl border border-gray-200 bg-brand-light/50 px-4 text-sm text-brand-dark focus:ring-2 focus:ring-brand-blue focus:border-transparent focus:outline-none"
-            />
-            <input
-              type="tel"
-              placeholder="Telefono (opcional)"
-              value={form.phone}
-              onChange={(e) => setForm({ ...form, phone: e.target.value })}
-              className="w-full h-11 rounded-xl border border-gray-200 bg-brand-light/50 px-4 text-sm text-brand-dark focus:ring-2 focus:ring-brand-blue focus:border-transparent focus:outline-none"
-            />
-          </div>
-
-          {error && <p className="text-xs text-red-500 text-center bg-red-50 rounded-lg py-2">{error}</p>}
-
-          <button
-            type="submit"
-            disabled={submitting || loadingPlans}
-            className="w-full h-11 rounded-xl bg-brand-blue text-white text-sm font-bold hover:bg-brand-blue/90 disabled:opacity-50 transition-all"
-          >
-            {submitting ? "Redirigiendo a Mercado Pago..." : "Continuar con Mercado Pago"}
-          </button>
-
-          <p className="text-[10px] text-brand-gray text-center">
-            {plan?.plan === "lite"
-              ? "Pagas $1.000 una sola vez con Mercado Pago. No se renueva ni se cobra nada más."
-              : billingPeriod === "annual"
-              ? "Pagas una sola vez por todo el año con Mercado Pago. Te avisaremos por email antes de que venza para que renueves cuando quieras."
-              : "Autorizarás a Mercado Pago a cobrar tu suscripción automáticamente cada mes. Usa el mismo email de tu cuenta de Mercado Pago. Puedes cancelarla cuando quieras."}
-          </p>
-        </form>
-      </div>
+        </section>
+      </form>
     </div>
     </>
   );
