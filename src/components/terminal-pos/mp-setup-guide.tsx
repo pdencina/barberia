@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Check, ChevronDown, Copy, ExternalLink, Smartphone, KeyRound, Link2 } from "lucide-react";
+import { deviceIdDesdeSerie } from "@/lib/mp-terminal";
 
 /**
  * Guía paso a paso para conectar una máquina Mercado Pago Point con re-booking.
@@ -80,7 +81,8 @@ export default function MpSetupGuide({ onUseDeviceId }: { onUseDeviceId?: (devic
 
   // El serial se escribe sin espacios y en mayúsculas; el usuario suele copiar "S/N: xxxx".
   const cleanSerial = serial.replace(/^\s*(s\/n|sn|serie|serial)\s*[:.]?\s*/i, "").replace(/\s+/g, "").toUpperCase();
-  const deviceId = cleanSerial ? (cleanSerial.startsWith("NEWLAND") ? cleanSerial : `${MP_DEVICE_PREFIX}${cleanSerial}`) : "";
+  const armado = deviceIdDesdeSerie(serial);
+  const deviceId = armado.ok ? armado.deviceId : cleanSerial ? (cleanSerial.startsWith("NEWLAND") ? cleanSerial : `${MP_DEVICE_PREFIX}${cleanSerial}`) : "";
 
   const stages: Stage[] = [
     {

@@ -541,7 +541,7 @@ export default function TerminalPosPage() {
                   type="text"
                   value={newMpTerminal.serial}
                   onChange={(e) => setNewMpTerminal({ ...newMpTerminal, serial: e.target.value })}
-                  placeholder="Ej: NCD300018012"
+                  placeholder="Ej: N950NCD300018012"
                   autoCapitalize="characters"
                   className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm font-mono"
                 />
@@ -786,7 +786,7 @@ export default function TerminalPosPage() {
                     <div>
                       <label className="text-xs text-brand-gray block mb-1">Número de serie de su máquina (S/N)</label>
                       <input type="text" value={rentalDevice} onChange={(e) => setRentalDevice(e.target.value)}
-                        placeholder="Ej: NCD300018012" autoCapitalize="characters"
+                        placeholder="Ej: N950NCD300018012" autoCapitalize="characters"
                         className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm font-mono" />
                       {rentalDevice.trim() && (() => { const d = deviceIdDesdeSerie(rentalDevice); return d.ok ? <p className="text-[10px] text-emerald-600 mt-1">Se registrará como <span className="font-mono">{d.deviceId}</span></p> : <p className="text-[10px] text-amber-600 mt-1">{d.error}</p>; })()}
                     </div>
