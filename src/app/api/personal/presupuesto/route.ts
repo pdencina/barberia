@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, getCurrentUserRoleAndTenant } from "@/lib/supabase/server";
 import { todayInChile } from "@/lib/utils";
+import { ganadoPorMes, sumarMeses } from "@/lib/ganado-mes";
+import { sueldoDelMes } from "@/lib/billetera";
 
 export const dynamic = "force-dynamic";
 
-// Sueldo del mes (anotado a mano) y % de ahorro de Mi Billetera. Privado: cada persona ve y toca SOLO lo suyo
+// Sueldo del mes (automático desde el sistema o anotado a mano) y % de ahorro de Mi Billetera. Privado: cada persona ve y toca SOLO lo suyo
 // (el user_id sale de la sesión, nunca del navegador). Tolera que falte la migración 137.
 async function yo() {
   const { userId, role, tenantId } = await getCurrentUserRoleAndTenant();
@@ -14,23 +16,27 @@ async function yo() {
 const faltaTabla = (m?: string) => /does not exist|schema cache|relation .* personal_budget/i.test(m || "");
 const MES = /^\d{4}-\d{2}$/;
 const mesDe = (v: string | null) => (v && MES.test(v) ? v : todayInChile().slice(0, 7));
-const mesAnterior = (ym: string) => { const [y, m] = ym.split("-").map(Number); const t = y * 12 + (m - 2); return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`; };
 
-// GET ?mes=YYYY-MM → { mes, salary, savings_pct, existe, sugerido: sueldo del mes anterior }
+// GET ?mes=YYYY-MM → { mes, salary, savings_pct, existe, origen, sistema: lo ganado el mes anterior según el sistema }
 export async function GET(req: NextRequest) {
   const u = await yo();
   if (!u) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   const mes = mesDe(new URL(req.url).searchParams.get("mes"));
   const sb = createAdminSupabase();
   const { data, error } = await sb.from("personal_budget").select("month, salary, savings_pct")
-    .eq("user_id", u.userId).in("month", [`${mes}-01`, `${mesAnterior(mes)}-01`]);
+    .eq("user_id", u.userId).lte("month", `${mes}-01`).order("month", { ascending: false }).limit(2);
   if (error) return NextResponse.json(faltaTabla(error.message) ? { migracionPendiente: true, mes, salary: 0, savings_pct: null, existe: false } : { error: "No pude leer tu sueldo" }, { status: faltaTabla(error.message) ? 200 : 500 });
   const este = (data || []).find((r: any) => String(r.month).startsWith(mes));
-  const previo = (data || []).find((r: any) => String(r.month).startsWith(mesAnterior(mes)));
-  return NextResponse.json({
-    mes, existe: !!este, salary: este ? Number(este.salary) : 0, savings_pct: este ? Number(este.savings_pct) : null,
-    sugerido: previo ? { salary: Number(previo.salary), savings_pct: Number(previo.savings_pct) } : null,
-  });
+  const ultimo = (data || []).find((r: any) => !String(r.month).startsWith(mes));
+  // Un mes que aún no llega no tiene sueldo: el mes anterior todavía no termina.
+  const futuro = mes > todayInChile().slice(0, 7);
+  const previo = sumarMeses(mes, -1);
+  const sistema = futuro ? null : await ganadoPorMes(sb, u.userId, previo)
+    .then((f) => f?.find((x) => x.mes === previo)?.ganado ?? null)
+    .catch((e) => { console.error("[personal/presupuesto] ganado", e); return null; });
+  const s = futuro ? { salary: 0, origen: null } : sueldoDelMes(este ? Number(este.salary) : null, sistema, ultimo ? Number(ultimo.salary) : null);
+  const pct = este || ultimo;
+  return NextResponse.json({ mes, existe: !!este, salary: s.salary, origen: s.origen, sistema, savings_pct: pct ? Number(pct.savings_pct) : null });
 }
 
 // PUT { mes, salary, savings_pct }

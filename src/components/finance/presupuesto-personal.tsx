@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, Download, Lock } from "lucide-react";
 import { formatCurrency, todayInChile } from "@/lib/utils";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth-context";
-import { ahorroRecomendado, gastosPorCategoria, lecturaDelMes, repartoMes } from "@/lib/billetera";
+import { ahorroRecomendado, gastosPorCategoria, lecturaDelMes, repartoMes, type OrigenSueldo } from "@/lib/billetera";
 
 interface Mov { kind: "expense" | "income"; amount: number; category: string }
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
@@ -37,7 +37,8 @@ export function PresupuestoPersonal() {
   const [sueldoTxt, setSueldoTxt] = useState("");
   const [pct, setPct] = useState<number | null>(null);        // % elegido (null = aún sin elegir: se usa el recomendado)
   const [existe, setExiste] = useState(false);
-  const [sugerido, setSugerido] = useState<{ salary: number; savings_pct: number } | null>(null);
+  const [origen, setOrigen] = useState<OrigenSueldo>(null);
+  const [sistema, setSistema] = useState<number | null>(null);  // lo ganado el mes anterior según el sistema
   const [movs, setMovs] = useState<Mov[]>([]);
   const [gastosPrevio, setGastosPrevio] = useState<number | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -54,7 +55,8 @@ export function PresupuestoPersonal() {
       setExiste(!!pres?.existe);
       setSueldoTxt(pres?.salary ? String(pres.salary) : "");
       setPct(pres?.savings_pct ?? null);
-      setSugerido(pres?.sugerido || null);
+      setOrigen(pres?.origen || null);
+      setSistema(pres?.sistema ?? null);
       setMovs(actual || []);
       setGastosPrevio(previo ? previo.filter((i) => i.kind === "expense").reduce((s, i) => s + i.amount, 0) : null);
     } finally { setCargando(false); }
@@ -83,6 +85,7 @@ export function PresupuestoPersonal() {
       if (!res.ok) { showToast(d?.error || "No pude guardar", "error"); return; }
       setExiste(true); setPct(pctUsado);
       showToast("Sueldo y ahorro guardados", "success");
+      window.dispatchEvent(new Event("personal-entries-changed")); // la tarjeta de gastos vuelve a sumar el sueldo
     } finally { setGuardando(false); }
   };
 
@@ -96,6 +99,7 @@ export function PresupuestoPersonal() {
     } catch { showToast("No pude generar el PDF", "error"); }
   };
 
+  const mesPrevio = MESES[(m + 10) % 12].toLowerCase();
   const cambiarMes = (d: number) => { const t = y * 12 + (m - 1) + d; setY(Math.floor(t / 12)); setM((t % 12) + 1); };
 
   // Torta
@@ -127,7 +131,7 @@ export function PresupuestoPersonal() {
           <>
             {/* Sueldo */}
             <div className="mt-3">
-              <label className="mb-1 block text-xs font-medium text-brand-gray">Sueldo del mes (lo anotas tú)</label>
+              <label className="mb-1 block text-xs font-medium text-brand-gray">Sueldo del mes</label>
               <div className="flex gap-2">
                 <div className="relative flex-1">
                   <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-brand-gray">$</span>
@@ -136,9 +140,11 @@ export function PresupuestoPersonal() {
                 </div>
                 <button type="button" onClick={guardar} disabled={guardando} className="rounded-xl bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{guardando ? "…" : "Guardar"}</button>
               </div>
-              {!existe && sugerido && sugerido.salary > 0 && (
-                <button type="button" onClick={() => { setSueldoTxt(String(sugerido.salary)); setPct(sugerido.savings_pct); }} className="mt-1.5 text-xs font-medium text-brand-blue hover:underline">
-                  Usar lo del mes pasado ({formatCurrency(sugerido.salary)})
+              {!existe && origen === "sistema" && <p className="mt-1.5 text-[11px] text-brand-gray">Lo tomamos del sistema: lo que ganaste en {mesPrevio}. No tienes que anotarlo; si es otro monto, cámbialo y guarda.</p>}
+              {!existe && origen === "anterior" && <p className="mt-1.5 text-[11px] text-brand-gray">Repetimos el último que anotaste. Si cambió, escríbelo y guarda.</p>}
+              {!!sistema && sistema !== sueldo && (
+                <button type="button" onClick={() => setSueldoTxt(String(sistema))} className="mt-1.5 text-xs font-medium text-brand-blue hover:underline">
+                  Usar lo que ganaste en {mesPrevio} ({formatCurrency(sistema)})
                 </button>
               )}
               {otros > 0 && <p className="mt-1.5 text-[11px] text-brand-gray">Sumamos {formatCurrency(otros)} de otros ingresos que anotaste este mes.</p>}
