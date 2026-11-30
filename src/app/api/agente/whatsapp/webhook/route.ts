@@ -16,7 +16,7 @@ import { responderConIA, TOPE_IA_POR_DEFECTO, MODELO_IA } from "@/lib/agente/ia-
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { getResendClient } from "@/lib/resend-client";
 import { botonesDeConsulta, avisoDeConsulta, avisoDeImagen, sistemaRedactor, ORDEN_SABER_CHAT, MAX_PREGUNTA } from "@/lib/agente/consultas";
-import { avisoCancelacion, crearRepositorioAccionesCita, HORAS_MIN_CANCELAR } from "@/lib/agente/acciones-cita";
+import { avisoCancelacion, crearRepositorioAccionesCita, AVISO_PLAZO, HORAS_MIN_CANCELAR } from "@/lib/agente/acciones-cita";
 import { anticipacionCita } from "@/lib/agente/recordatorios-whatsapp";
 import { textoDeFecha } from "@/lib/agente/disponibilidad";
 import { registrarChat, purgarChats } from "@/lib/agente/chats";
@@ -49,7 +49,9 @@ const handlers = () => crearManejadoresWebhook({
         const cita: any = await crearRepositorioAccionesCita(db).desdeRecordatorio({ tenantId, clienteId, referenciaRecordatorio });
         if (!cita || !["scheduled", "confirmed"].includes(String(cita.status))) return { texto: "No encuentro una cita vigente para modificar. Escríbenos y te ayudamos." };
         if (anticipacionCita(String(cita.start_time), Date.now()) <= HORAS_MIN_CANCELAR * 3600000) {
-          return { texto: "Ya no es posible modificar tu cita por este medio, porque faltan menos de 3 horas. Si no podrás asistir, avísanos por este chat; de lo contrario se marcará como inasistencia según nuestras políticas." };
+          return { texto: `Ya no es posible modificar tu cita por este medio, porque faltan menos de 3 horas. Si no podrás asistir, avísanos por este chat.
+
+${AVISO_PLAZO}` };
         }
         const up = await db.from("agent_reprogramaciones").upsert({ tenant_id: tenantId, contact_hash: contactHash, appointment_id: cita.id, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 30 * 60000).toISOString() }, { onConflict: "tenant_id,contact_hash" });
         if (up.error) throw new Error("reprogramacion");
@@ -60,7 +62,7 @@ const handlers = () => crearManejadoresWebhook({
       },
       aprendizaje: (tenantId) => operacionesAprender(db, tenantId),
       ultimoMensajeAgente: async (tenantId, contactHash) => {
-        const r = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").gte("created_at", new Date(Date.now() - 30 * 60000).toISOString()).order("created_at", { ascending: false }).limit(1);
+        const r = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").neq("texto", "[cerrado]").gte("created_at", new Date(Date.now() - 30 * 60000).toISOString()).order("created_at", { ascending: false }).limit(1);
         return r.error || !r.data?.length ? null : String(r.data[0].texto);
       },
       comprender: async (negocio, contactHash, texto) => {
@@ -258,7 +260,7 @@ const handlers = () => crearManejadoresWebhook({
       registrarChat: async (r) => { await registrarChat(db, r); if (Math.random() < 0.01) await purgarChats(db); },
       // El dueño le escribió a mano en las últimas 12 h (panel de conversaciones): el agente no tira el menú.
       ultimoEnvioEsConfirmacion: async (tenantId, contactHash) => {
-        const r = await db.from("agent_chats").select("tipo").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").order("created_at", { ascending: false }).limit(1);
+        const r = await db.from("agent_chats").select("tipo").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").neq("texto", "[cerrado]").order("created_at", { ascending: false }).limit(1);
         return r.error || !r.data?.length ? null : r.data[0].tipo === "plantilla";
       },
       serviciosPorProfesional: async (tenantId, ids) => {
