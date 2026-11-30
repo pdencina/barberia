@@ -28,7 +28,7 @@ const SINONIMOS: Record<string, string> = {
   reservar: "agendar", reserva: "agendar", reservas: "agendar", citar: "agendar", agendo: "agendar",
   anular: "cancelar", suspender: "cancelar", eliminar: "borrar", quitar: "borrar",
   modificar: "cambiar", editar: "cambiar", actualizar: "cambiar", corregir: "cambiar",
-  tarjeta: "tarjeta", redcompra: "tarjeta", maquinita: "tarjeta", transbank: "tarjeta",
+  marcado: "mercado", tarjeta: "tarjeta", redcompra: "tarjeta", maquinita: "tarjeta", transbank: "tarjeta",
   descuento: "cupon", promocion: "cupon", promo: "cupon",
   duracion: "tiempo", demora: "tiempo", dura: "tiempo", minutos: "tiempo",
   celular: "movil", telefono: "movil", iphone: "movil", android: "movil",

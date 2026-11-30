@@ -381,9 +381,9 @@ export const PANTALLAS: EntradaOti[] = [
     id: "mercadopago",
     titulo: "Cobrar con tarjeta (MercadoPago)",
     para: "Administrador",
-    claves: ["mercado pago", "mercadopago", "agregar mercadopago", "conectar mercadopago", "incorporar mercadopago", "terminal de tarjeta", "maquina de tarjeta", "cobrar con tarjeta", "device id", "terminal pos", "point", "terminal de cobro"],
-    resumen: "La maquina de tarjeta se configura en «Terminal POS» (menu Configuracion): ahi estan MercadoPago Point y TUU, y los terminales por profesional (arriendo).",
-    pasos: ["Entra a «Terminal POS» (menu Configuracion).", "Usa la guia de configuracion de MercadoPago que aparece en esa pantalla.", "Agrega tu maquina con «Nuevo terminal»: te pedira el Device ID.", "En «Maquina activa para cobrar con tarjeta» deja elegido MercadoPago: asi el Punto de Venta cobra con ella."],
+    claves: ["mercado pago", "mercadopago", "agregar mercadopago", "conectar mercadopago", "incorporar mercadopago", "terminal de tarjeta", "maquina de tarjeta", "cobrar con tarjeta", "terminal pos", "point", "terminal de cobro"],
+    resumen: "La máquina de tarjeta se configura en «Mi negocio» > «Terminal POS»: ahí están Mercado Pago Point y los terminales por profesional (arriendo).",
+    pasos: ["Entra a «Mi negocio» > «Terminal POS».", "Usa la guía de configuración de Mercado Pago que aparece en esa pantalla.", "Agrega tu máquina con «+ Añadir terminal»: te pedirá el número de serie (S/N de la etiqueta trasera).", "En «Maquina activa para cobrar con tarjeta» deja elegido MercadoPago: asi el Punto de Venta cobra con ella."],
     ruta: "/dashboard/terminal-pos",
   },
   {

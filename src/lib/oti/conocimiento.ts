@@ -202,6 +202,14 @@ export const CONOCIMIENTO: EntradaOti[] = [
     ruta: "/dashboard/terminal-pos",
   },
 
+  {
+    id: "k-serie-maquina", titulo: "Dónde pongo el número de serie (SN) de la máquina Mercado Pago", para: "Administrador",
+    claves: ["donde pongo el sn", "donde va el sn", "sn de mercado pago", "sn de marcado pago", "sn de la maquina", "numero de serie", "numero de serie de la maquina", "serie de la maquina", "serial de la maquina", "serial de mercado pago", "s/n", "donde pongo el numero de la maquina", "donde esta el sn", "device id", "agregar terminal", "anadir terminal"],
+    resumen: "El SN va en «Mi negocio» > «Terminal POS», al apretar «+ Añadir terminal», en el campo «Número de serie (S/N de la etiqueta trasera)». Está impreso detrás de la máquina. Escribe solo ese número: el resto se completa solo.",
+    pasos: ["Entra a «Mi negocio» > «Terminal POS» y elige MercadoPago.", "Si aún no lo hiciste, pega tu Access Token de producción y aprieta «Guardar Token».", "Aprieta «+ Añadir terminal», ponle un nombre y escribe el SN en «Número de serie».", "Elige qué cobra (todo, servicios o productos) y guarda.", "Si te complica, sigue la guía «conecta tu máquina Mercado Pago» de esa misma pantalla."],
+    ruta: "/dashboard/terminal-pos",
+  },
+
   // ======================= VENTAS, CAJA Y DINERO =======================
   {
     id: "k-cobrar-cliente", titulo: "Cobrar a un cliente paso a paso", para: "Recepción y profesionales",
