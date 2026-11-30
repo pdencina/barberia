@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { vacationDates } from "@/lib/vacations";
+import { diasExtra } from "@/lib/dias-extra";
 import { esNegocioDeUnaPersona } from "@/lib/negocio-una-persona";
 import { todayInChile, dateStrOffset } from "@/lib/utils";
 
@@ -47,5 +48,8 @@ export async function GET(req: NextRequest) {
   const today = todayInChile();
   const closedDates = await vacationDates(supabase, barberId, today, dateStrOffset(today, 120));
 
-  return NextResponse.json({ closedDays, closedDates });
+  // Fechas abiertas de forma puntual (migracion 195): se pueden reservar aunque ese dia de la semana este cerrado.
+  const openDates = (await diasExtra(supabase, [barberId], today, dateStrOffset(today, 120))).map((d) => d.date);
+
+  return NextResponse.json({ closedDays, closedDates, openDates });
 }

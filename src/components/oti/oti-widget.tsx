@@ -14,6 +14,8 @@ import { CATALOGO, type EntradaOti } from "@/lib/oti/catalogo";
 import { norm } from "@/lib/oti/texto";
 import { PIDE_DIAGNOSTICO } from "@/lib/oti/diagnostico";
 import { entenderConsulta, NOMBRE_MEDIO, periodo, type ConsultaOti } from "@/lib/oti/consulta";
+import { entenderDiaExtra, type PedidoDiaExtra } from "@/lib/oti/dia-extra";
+import { DiaExtraCard } from "./dia-extra-card";
 import { useOtiVisible, ocultarOti, mostrarOti, leerPosicion, guardarPosicion, type PosicionOti } from "@/lib/oti/visibilidad";
 import { MEDIOS_PAGO_NEGOCIO, pareceDelNegocio } from "@/lib/oti/negocio";
 import { entenderNota, buscarNotas, estadoVencimiento, ordenarNotas, type NotaOti } from "@/lib/oti/notas";
@@ -25,6 +27,7 @@ type Mensaje =
   | { de: "oti"; tipo: "ayuda"; entrada: EntradaOti }
   | { de: "oti"; tipo: "confirmar"; pedido: Extract<PedidoBloqueo, { ok: true }>; estado: "pendiente" | "hecho" | "cancelado" }
   | { de: "oti"; tipo: "soporte"; pregunta: string }
+  | { de: "oti"; tipo: "diaExtra"; pedido: PedidoDiaExtra }
   | { de: "oti"; tipo: "quitar"; profesional: MiembroEquipo; total: number; hasta: string; horario: string[]; estado: "pendiente" | "hecho" | "cancelado" | "deshecho"; respaldo?: string }
   | { de: "oti"; tipo: "personal"; mov: MovimientoPersonal; estado: "pendiente" | "hecho" | "cancelado"; destino?: "personal" | "negocio"; medio?: string }
   | { de: "oti"; tipo: "nota"; texto: string; dia: number | null; estado: "pendiente" | "hecho" | "cancelado" }
@@ -35,6 +38,7 @@ const formatCLP = (n: number) => `$${Math.round(n).toLocaleString("es-CL")}`;
 // Atajos genéricos: al tocarlos se escribe la frase en la caja de texto (no se envía) para que la persona la complete.
 const SUGERENCIAS = [
   { titulo: "Cerrar mi agenda", frase: "Cierra mi agenda el " },
+  { titulo: "Abrir un día extra", frase: "Abre el domingo " },
   { titulo: "Quitar mis bloqueos", frase: "Elimina todos mis bloqueos" },
   { titulo: "Anotar un gasto personal", frase: "Gasté $ en " },
   { titulo: "Anotar un ingreso personal", frase: "Recibí $ por " },
@@ -226,6 +230,16 @@ export function OtiWidget() {
     setMsgs((m) => [...m, { de: "yo", tipo: "texto", texto: pregunta }]);
     setOcupado(true);
     try {
+      // -4) Dia extra: «abre el domingo 6», «necesito agendar este domingo». Va primero para entenderlo a la primera.
+      if (/\b(extra\w*|especial\w*|abr\w+|habilit\w+|activ\w+|apertur\w+|agend\w+|reserv\w+|atend\w+|atiend\w+|trabaj\w+|hora)\b/.test(norm(pregunta))) {
+        const extra = entenderDiaExtra(pregunta, todayInChile(), await cargarEquipo(), user?.id);
+        if (extra) {
+          setFaltaMonto(null);
+          setMsgs((m) => [...m, { de: "oti", tipo: "texto", texto: extra.fuerte ? "Claro, lo abro por ti. Revisa y confirma:" : "Si ese día está cerrado, lo abro por ti solo para esa fecha. Revisa y confirma:" }, { de: "oti", tipo: "diaExtra", pedido: extra }]);
+          return;
+        }
+      }
+
       // -3) Quitar bloqueos: de quien escribe o del profesional que nombre. Muestra cuántos son y cómo queda; siempre pide confirmar.
       if (/bloque/.test(norm(pregunta))) {
         const quitar = entenderQuitarBloqueo(pregunta, await cargarEquipo(), user?.id);
@@ -623,6 +637,9 @@ export function OtiWidget() {
                       <button type="button" disabled={ocupado} onClick={() => quitarBloqueos(i, m, "deshacer")} className="rounded-xl border border-brand-blue/40 px-3 py-1.5 text-xs font-semibold text-brand-blue disabled:opacity-50">Deshacer</button>
                     ) : <p className="text-xs text-brand-gray">{m.estado === "deshecho" ? "Deshecho." : "Sin cambios."}</p>}
                   </div>
+                );
+                if (m.tipo === "diaExtra") return (
+                  <DiaExtraCard key={i} pedido={m.pedido} onVerCalendario={(f) => { window.dispatchEvent(new CustomEvent("calendario-ir", { detail: f })); router.push(`/dashboard/calendario?fecha=${f}`); setAbierto(false); }} />
                 );
                 if (m.tipo === "confirmar") return (
                   <div key={i} className="max-w-[92%] space-y-2 rounded-2xl border border-brand-blue/30 bg-white px-3 py-3 text-sm dark:bg-gray-900">

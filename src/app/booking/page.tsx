@@ -228,6 +228,7 @@ export default function BookingPage() {
   const [closedDays, setClosedDays] = useState<number[]>([]);
   // Fechas puntuales en que el profesional esta de vacaciones.
   const [closedDates, setClosedDates] = useState<string[]>([]);
+  const [openDates, setOpenDates] = useState<string[]>([]); // dias extra: abiertos aunque ese dia de la semana este cerrado
   // true cuando el cliente uso "Primer profesional disponible" (la cita se marca como asignada sola).
   const [autoAssigned, setAutoAssigned] = useState(false);
   const [closedDaysLoaded, setClosedDaysLoaded] = useState(false);
@@ -347,7 +348,7 @@ export default function BookingPage() {
     setClosedDaysLoaded(false);
     fetch(`/api/public/barber-days?barberId=${selectedBarber.id}`)
       .then((r) => r.json())
-      .then((data) => { setClosedDays(Array.isArray(data?.closedDays) ? data.closedDays : []); setClosedDates(Array.isArray(data?.closedDates) ? data.closedDates : []); })
+      .then((data) => { setClosedDays(Array.isArray(data?.closedDays) ? data.closedDays : []); setClosedDates(Array.isArray(data?.closedDates) ? data.closedDates : []); setOpenDates(Array.isArray(data?.openDates) ? data.openDates : []); })
       .catch(() => setClosedDays([]))
       .finally(() => setClosedDaysLoaded(true));
   }, [selectedBarber]);
@@ -369,12 +370,12 @@ export default function BookingPage() {
     if (selectedDate) {
       // Keep the user's pick unless it falls on a day this professional doesn't attend.
       const [y, m, dd] = selectedDate.split("-").map(Number);
-      if (!closedDays.includes(new Date(y, m - 1, dd).getDay()) && !closedDates.includes(selectedDate)) return;
+      if ((!closedDays.includes(new Date(y, m - 1, dd).getDay()) || openDates.includes(selectedDate)) && !closedDates.includes(selectedDate)) return;
     }
     let d = new Date();
     for (let i = 0; i < (businessInfo?.booking_window_days ?? 60); i++) {
       const ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-      if (!closedDays.includes(d.getDay()) && !closedDates.includes(ds)) {
+      if ((!closedDays.includes(d.getDay()) || openDates.includes(ds)) && !closedDates.includes(ds)) {
         // Local date string, not UTC (toISOString shifted "today" to tomorrow in the
         // evening in Chile, which is exactly the "no aparece el dia actual" report).
         setSelectedDate(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
@@ -382,7 +383,7 @@ export default function BookingPage() {
       }
       d.setDate(d.getDate() + 1);
     }
-  }, [closedDaysLoaded, closedDays, closedDates]);
+  }, [closedDaysLoaded, closedDays, closedDates, openDates]);
 
   // Fetch slots when barber or date changes
   useEffect(() => {
@@ -549,7 +550,7 @@ export default function BookingPage() {
     const d = new Date();
     d.setDate(d.getDate() + i);
     // Skip closed days (y las fechas de vacaciones del profesional)
-    if (closedDays.includes(d.getDay())) continue;
+    if (closedDays.includes(d.getDay()) && !openDates.includes(toLocalDateStr(d))) continue;
     if (closedDates.includes(toLocalDateStr(d))) continue;
     dateOptions.push(toLocalDateStr(d));
   }

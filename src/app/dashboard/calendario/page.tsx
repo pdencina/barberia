@@ -677,6 +677,19 @@ export default function CalendarioPage() {
   // visto se saca de ahi sin volver a la red. Dia de la semana desde el texto de la fecha
   // (evitar new Date(date), que se corre por zona horaria).
   const [allSchedules, setAllSchedules] = useState<Record<string, any[]>>({});
+  const [extras, setExtras] = useState<Array<{ barber_id: string; date: string; start_time: string; end_time: string }>>([]);
+  const [horariosRefresh, setHorariosRefresh] = useState(0);
+  // Oti puede abrir un dia extra y pedir ver esa fecha (tambien con ?fecha=AAAA-MM-DD).
+  useEffect(() => {
+    const valida = (f: unknown): f is string => typeof f === "string" && /^\d{4}-\d{2}-\d{2}$/.test(f);
+    const q = new URLSearchParams(window.location.search).get("fecha");
+    if (valida(q)) setDate(q);
+    const cambio = () => setHorariosRefresh((n) => n + 1);
+    const ir = (e: Event) => { const f = (e as CustomEvent).detail; if (valida(f)) setDate(f); };
+    window.addEventListener("horarios-changed", cambio);
+    window.addEventListener("calendario-ir", ir);
+    return () => { window.removeEventListener("horarios-changed", cambio); window.removeEventListener("calendario-ir", ir); };
+  }, []);
   useEffect(() => {
     if (!barbersReady) return;
     if (!barberTargetIds) { setAllSchedules({}); return; }
@@ -684,9 +697,9 @@ export default function CalendarioPage() {
     fetch(`/api/calendar/barber-data?include=schedules&barberIds=${barberTargetIds}`)
       .then((r) => r.json())
       .catch(() => ({ schedules: {} }))
-      .then((res) => { if (!cancelled) setAllSchedules(res?.schedules && typeof res.schedules === "object" ? res.schedules : {}); });
+      .then((res) => { if (cancelled) return; setAllSchedules(res?.schedules && typeof res.schedules === "object" ? res.schedules : {}); setExtras(Array.isArray(res?.extras) ? res.extras : []); });
     return () => { cancelled = true; };
-  }, [barbersReady, barberTargetIds]);
+  }, [barbersReady, barberTargetIds, horariosRefresh]);
 
   useEffect(() => {
     const [y, m, d] = date.split("-").map(Number);
@@ -705,8 +718,14 @@ export default function CalendarioPage() {
         };
       }
     }
+    // Dia extra: esa fecha atiende con su horario puntual.
+    for (const x of extras) {
+      if (x.date !== date) continue;
+      const base = map[x.barber_id];
+      map[x.barber_id] = { ...(base?.is_working ? base : { break_start: null, break_end: null, breaks: [] }), is_working: true, start_time: x.start_time, end_time: x.end_time };
+    }
     setSchedules(map);
-  }, [allSchedules, date]);
+  }, [allSchedules, extras, date]);
 
   // Navigation
   const changeDate = (delta: number) => {

@@ -1,3 +1,5 @@
+import { diasExtra } from "@/lib/dias-extra";
+import { todayInChile, dateStrOffset } from "@/lib/utils";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, getCurrentUserRoleAndTenant } from "@/lib/supabase/server";
 import { loadBreaks, breaksForDay } from "@/lib/breaks";
@@ -164,5 +166,8 @@ export async function GET(req: NextRequest) {
     for (const id of ids) schedules[id] = schedules[id].map((d: any) => ({ ...d, breaks: breaksForDay(breakTable, id, d) }));
   }
 
-  return NextResponse.json({ blocks, schedules });
+  // Dias extra (migracion 195): el calendario muestra al profesional esa fecha.
+  const extras = wantSchedules ? await diasExtra(supabase, ids, dateStrOffset(todayInChile(), -120)) : [];
+
+  return NextResponse.json({ blocks, schedules, extras });
 }

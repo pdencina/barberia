@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { todayInChile, dateStrOffset } from "@/lib/utils";
 import { barbersOnVacation } from "@/lib/vacations";
+import { diasExtra } from "@/lib/dias-extra";
 import { getRuleConfig, rankCandidates, weeklyAutoCounts, type Candidate } from "@/lib/booking-rules";
 import { barbersWithFreeTime, firstDayWithSlots } from "@/lib/first-available";
 
@@ -89,6 +90,9 @@ export async function GET(req: NextRequest) {
   const offToday = new Set(
     (schedules || []).filter((s) => s.is_working === false).map((s) => s.barber_id)
   );
+
+  // Quien abrio esta fecha de forma puntual (dia extra) si atiende.
+  for (const x of await diasExtra(supabase, barbers.map((b) => b.id), date, date)) offToday.delete(x.barber_id);
 
   // Find barber with least appointments, excluding all-day-blocked and day-off barbers.
   const notOff = barbers
