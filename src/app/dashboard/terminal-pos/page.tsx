@@ -6,6 +6,7 @@ import { useToast } from "@/components/ui/toast";
 import { useTenant } from "@/lib/tenant-context";
 import { createClient } from "@/lib/supabase/client";
 import MpSetupGuide from "@/components/terminal-pos/mp-setup-guide";
+import { MpAcciones } from "@/components/terminal-pos/mp-acciones";
 import { deviceIdDesdeSerie, serieDesdeDeviceId, MP_MODELO } from "@/lib/mp-terminal";
 
 // Terminal POS — single place to configure whichever card terminal the POS charges
@@ -49,6 +50,7 @@ export default function TerminalPosPage() {
   const [showAddMpTerminal, setShowAddMpTerminal] = useState(false);
   const [newMpTerminal, setNewMpTerminal] = useState({ name: "", serial: "", terminal_type: "all", access_token: "" });
   const [mostrarAvanzado, setMostrarAvanzado] = useState(false);
+  const [recienAgregada, setRecienAgregada] = useState("");
   const [editMp, setEditMp] = useState<null | { id: string; name: string; serial: string; terminal_type: string; access_token: string }>(null);
 
   // TUU (Haulmer)
@@ -220,6 +222,7 @@ export default function TerminalPosPage() {
     const data = await res.json();
     if (res.ok && data.id) {
       setMpTerminals((prev) => [...prev, data]);
+      setRecienAgregada(data.id); // apenas se registra se le pide a Mercado Pago el modo Punto de Venta
       setShowAddMpTerminal(false);
       setNewMpTerminal({ name: "", serial: "", terminal_type: "all", access_token: "" });
       showToast("Terminal agregado", "success");
@@ -474,6 +477,7 @@ export default function TerminalPosPage() {
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                     </button>
                   </div>
+                  {tenantId && <MpAcciones terminalId={t.id} tenantId={tenantId} activarAlTiro={recienAgregada === t.id} />}
                   {editMp?.id === t.id && (
                     <div className="mt-2 border border-brand-blue/20 bg-brand-blue/5 rounded-xl p-4 space-y-3">
                       <div>
