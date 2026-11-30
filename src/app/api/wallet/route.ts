@@ -4,6 +4,8 @@ import { createAdminSupabase, authorizeBarberManagement } from "@/lib/supabase/s
 import { todayInChile, dateStrOffset, chileDayBoundsUtc } from "@/lib/utils";
 import { isLedgerEnabled } from "@/lib/ledger";
 import { splitProductSales } from "@/lib/product-split";
+import { fetchAbonosNetos, totalAbonos } from "@/lib/abono-neto";
+import { prepaidColumnAvailable } from "@/lib/abonos-mes";
 
 const paymentMethodLabels: Record<string, string> = {
   cash: "Efectivo",
@@ -37,14 +39,17 @@ export async function GET(req: NextRequest) {
 
   // Con el libro encendido, lo que ve el profesional es lo que se le paga: los productos no suman a su comision (solo los cosmeticos, $2.000 c/u).
   const ledgerOn = await isLedgerEnabled(supabase, (barber as any).tenant_id || null).catch(() => false);
-  const comisionDe = async (rows: Array<{ id?: string; total: any }>, rate: number): Promise<number> => {
-    const total = rows.reduce((s, t) => s + Number(t.total), 0);
+  // La comision se calcula sobre el precio completo: la venta solo trae lo que falto cobrar, el abono va aparte (igual que en el cierre).
+  const abonoDe = (t: any) => Math.max(0, Number(t.prepaid_amount) || 0);
+  const conAbono = (await prepaidColumnAvailable(supabase)) ? ", prepaid_amount" : "";
+  const comisionDe = async (rows: any[], rate: number): Promise<number> => {
+    const total = rows.reduce((s, t) => s + Number(t.total) + abonoDe(t), 0);
     if (!ledgerOn) return Math.round(total * (rate / 100));
     const ids = rows.map((t) => t.id).filter(Boolean) as string[];
     const split = await splitProductSales(supabase, ids, (barber as any).tenant_id).catch(() => new Map());
     const esComision = (barber as any).work_mode !== "rental"; // los de arriendo no ganan comisión por cosméticos
     let servicios = 0, cosmeticos = 0;
-    for (const t of rows) { const sp = t.id ? split.get(t.id) : undefined; servicios += Math.max(0, Number(t.total) - (sp?.productTotal || 0)); cosmeticos += esComision ? sp?.commission || 0 : 0; }
+    for (const t of rows) { const sp = t.id ? split.get(t.id) : undefined; servicios += Math.max(0, Number(t.total) + abonoDe(t) - (sp?.productTotal || 0)); cosmeticos += esComision ? sp?.commission || 0 : 0; }
     return Math.round(servicios * (rate / 100)) + cosmeticos;
   };
 
@@ -65,16 +70,16 @@ export async function GET(req: NextRequest) {
   // Earnings this month (completed transactions)
   const { data: monthTx } = await supabase
     .from("transactions")
-    .select("id, total, created_at, tip_amount")
+    .select(`id, total, created_at, tip_amount${conAbono}`)
     .eq("barber_id", barberId)
     .eq("type", "income")
     .eq("status", "completed")
     .gte("created_at", monthStartUtc)
     .lt("created_at", monthEndUtc);
 
-  const totalSales = (monthTx || []).reduce((s, t) => s + Number(t.total), 0);
+  const totalSales = ((monthTx || []) as any[]).reduce((s, t) => s + Number(t.total), 0);
   // Propinas: van 100% al profesional que atendió.
-  const monthTips = (monthTx || []).reduce((s, t: any) => s + (Number(t.tip_amount) || 0), 0);
+  const monthTips = ((monthTx || []) as any[]).reduce((s, t: any) => s + (Number(t.tip_amount) || 0), 0);
 
   // Calculate earnings based on mode
   let earned = 0;
@@ -92,18 +97,28 @@ export async function GET(req: NextRequest) {
     earned = totalSales;
   }
 
+  // Dueño que atiende solo: los abonos online tambien son suyos, por el monto que llega (sin la comision de Mercado Pago).
+  // Cuentan el dia en que se pagaron; la venta posterior solo trae lo que falto, asi que no se suma dos veces.
+  const abonos = soloDueno && (barber as any).tenant_id
+    ? await fetchAbonosNetos(supabase, (barber as any).tenant_id, chileDayBoundsUtc(dateStrOffset(todayStr, -400)).startUtc).catch(() => [])
+    : [];
+  const abonosEntre = (desde: string, hasta: string) => abonos.filter((a) => { const t = new Date(a.createdAt).getTime(); return t >= new Date(desde).getTime() && t < new Date(hasta).getTime(); });
+  const abonosMes = totalAbonos(abonosEntre(monthStartUtc, monthEndUtc));
+  earned += abonosMes.neto;
+
   // Today's earnings
   const { data: todayTx } = await supabase
     .from("transactions")
-    .select("id, total, tip_amount")
+    .select(`id, total, tip_amount${conAbono}`)
     .eq("barber_id", barberId)
     .eq("type", "income")
     .eq("status", "completed")
     .gte("created_at", todayBounds.startUtc)
     .lt("created_at", todayBounds.endUtc);
 
-  const todayEarnings = (todayTx || []).reduce((s, t) => s + Number(t.total), 0);
-  const todayTips = (todayTx || []).reduce((s, t: any) => s + (Number(t.tip_amount) || 0), 0);
+  const abonosHoy = totalAbonos(abonosEntre(todayBounds.startUtc, todayBounds.endUtc)).neto;
+  const todayEarnings = ((todayTx || []) as any[]).reduce((s, t) => s + Number(t.total), 0) + abonosHoy;
+  const todayTips = ((todayTx || []) as any[]).reduce((s, t: any) => s + (Number(t.tip_amount) || 0), 0);
   const todayCommission = mode === "commission" ? await comisionDe(todayTx || [], barber.commission_rate || 40) : todayEarnings;
 
   // Projected: based on upcoming scheduled appointments
@@ -118,7 +133,9 @@ export async function GET(req: NextRequest) {
   let projectedFromAppts = 0;
   for (const appt of upcomingAppts || []) {
     const apptTotal = ((appt as any).services || []).reduce((s: number, sv: any) => s + Number(sv.price || 0), 0);
-    projectedFromAppts += apptTotal;
+    // Lo ya abonado de esta cita esta en «ganado»: solo falta lo que se cobra en el local.
+    const pagado = abonos.filter((a) => a.appointmentId === (appt as any).id).reduce((s, a) => s + a.bruto, 0);
+    projectedFromAppts += Math.max(0, apptTotal - pagado);
   }
 
   const projectedCommission = mode === "commission"
@@ -136,14 +153,14 @@ export async function GET(req: NextRequest) {
 
     const { data: dayTx } = await supabase
       .from("transactions")
-      .select("id, total")
+      .select(`id, total${conAbono}`)
       .eq("barber_id", barberId)
       .eq("type", "income")
       .eq("status", "completed")
       .gte("created_at", dayBounds.startUtc)
       .lt("created_at", dayBounds.endUtc);
 
-    const dayTotal = (dayTx || []).reduce((s, t) => s + Number(t.total), 0);
+    const dayTotal = ((dayTx || []) as any[]).reduce((s, t) => s + Number(t.total), 0) + totalAbonos(abonosEntre(dayBounds.startUtc, dayBounds.endUtc)).neto;
     const dayCommission = mode === "commission" ? await comisionDe(dayTx || [], barber.commission_rate || 40) : dayTotal;
 
     // Weekday from the noon-UTC instant of that calendar date, so it never shifts off
@@ -205,7 +222,34 @@ export async function GET(req: NextRequest) {
     items: (t.items || []).filter((i: any) => i.description).map((i: any) => ({ name: i.description as string, quantity: Number(i.quantity) || 1, total: (Number(i.quantity) || 1) * (Number(i.unit_price) || 0) })),
   }));
 
+  // Cada abono del periodo como un movimiento, con el nombre de quien reservo.
+  const abonosRango = abonosEntre(rangeStartUtc, rangeEndUtc);
+  const citasAbono = abonosRango.map((a) => a.appointmentId).filter(Boolean) as string[];
+  const infoCita = new Map<string, { cliente: string; servicio: string }>();
+  for (let i = 0; i < citasAbono.length; i += 150) {
+    const { data: cs } = await supabase.from("appointments").select("id, client:clients(name), services:appointment_services(service:services(name))").in("id", citasAbono.slice(i, i + 150));
+    for (const c of (cs as any[]) || []) infoCita.set(c.id, { cliente: c.client?.name || "Cliente", servicio: (c.services || []).map((x: any) => x.service?.name).filter(Boolean).join(", ") });
+  }
+  for (const a of abonosRango) {
+    const c = a.appointmentId ? infoCita.get(a.appointmentId) : undefined;
+    movements.push({
+      id: `abono-${a.paymentId}`,
+      createdAt: a.createdAt,
+      clientName: c?.cliente || "Cliente",
+      service: c?.servicio ? `Abono online · ${c.servicio}` : "Abono online",
+      amount: a.neto,
+      paymentMethod: "online_deposit",
+      paymentMethodLabel: "Mercado Pago",
+      tip: 0,
+      payments: [],
+      items: [],
+      abono: { bruto: a.bruto, comision: a.bruto - a.neto, sinNeto: a.sinNeto },
+    } as any);
+  }
+  movements.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
   return NextResponse.json({
+    abonos: abonosMes.cantidad ? { ...abonosMes, ventas: totalSales } : null,
     barber: { name: barber.name, mode, commissionRate: barber.commission_rate, rentalRate: soloDueno ? 0 : barber.rental_daily_rate, soloDueno },
     month: {
       earned,

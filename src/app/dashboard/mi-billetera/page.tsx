@@ -18,9 +18,11 @@ interface WalletMovement {
   tip?: number;
   payments?: { label: string; amount: number }[];
   items?: { name: string; quantity: number; total: number }[];
+  abono?: { bruto: number; comision: number; sinNeto: boolean };
 }
 
 interface WalletData {
+  abonos?: { bruto: number; neto: number; comision: number; sinNeto: number; cantidad: number; ventas: number } | null;
   barber: { name: string; mode: string; commissionRate: number; rentalRate: number; soloDueno?: boolean };
   month: { earned: number; totalSales: number; projected: number; projectedFromAppts: number; txCount: number; upcomingAppts: number; tips?: number };
   today: { earnings: number; sales: number; tips?: number };
@@ -119,6 +121,20 @@ export default function MiBilleteraPage() {
           Proyeccion mes: {formatCurrency(data.month.projected)}
         </p>
       </div>
+
+      {/* Abonos online del mes: lo que pagaron, la comisión de Mercado Pago y lo que llegó a la cuenta */}
+      {data.abonos && (
+        <div className="rounded-2xl border border-gray-100 bg-white p-4 text-sm">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-gray">De dónde sale lo ganado en {monthName}</p>
+          <div className="mt-2 space-y-1.5">
+            <div className="flex justify-between gap-3"><span className="text-brand-gray">Ventas cobradas en el local</span><span className="font-medium text-brand-dark">{formatCurrency(data.abonos.ventas)}</span></div>
+            <div className="flex justify-between gap-3"><span className="text-brand-gray">Abonos online ({data.abonos.cantidad})</span><span className="font-medium text-brand-dark">{formatCurrency(data.abonos.bruto)}</span></div>
+            <div className="flex justify-between gap-3"><span className="text-brand-gray">Comisión de Mercado Pago</span><span className="font-medium text-red-600">−{formatCurrency(data.abonos.comision)}</span></div>
+            <div className="flex justify-between gap-3 border-t border-gray-100 pt-1.5"><span className="font-bold text-brand-dark">Abonos que llegan a tu cuenta</span><span className="font-bold text-brand-blue">{formatCurrency(data.abonos.neto)}</span></div>
+          </div>
+          {data.abonos.sinNeto > 0 && <p className="mt-2 text-[11px] text-amber-700">No pude consultar la comisión de {data.abonos.sinNeto} abono(s): por ahora van con el monto completo. Vuelve a abrir esta pantalla en un momento.</p>}
+        </div>
+      )}
 
       {/* Propinas: van 100% al profesional */}
       <div className="flex items-center justify-between gap-3 rounded-2xl border border-gray-100 bg-white p-4">
@@ -267,6 +283,7 @@ export default function MiBilleteraPage() {
                     {m.payments && m.payments.length > 0
                       ? m.payments.map((p, k) => <span key={k} className="rounded-full bg-gray-100 px-2 py-0.5 font-medium text-brand-dark">{p.label} {formatCurrency(p.amount)}</span>)
                       : <span className="rounded-full bg-gray-100 px-2 py-0.5 font-medium text-brand-dark">{m.paymentMethodLabel}</span>}
+                    {m.abono && !m.abono.sinNeto && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-brand-gray">Pagó {formatCurrency(m.abono.bruto)} · comisión {formatCurrency(m.abono.comision)}</span>}
                     {(m.tip || 0) > 0 && <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">Propina {formatCurrency(m.tip || 0)}</span>}
                   </div>
                 </div>
