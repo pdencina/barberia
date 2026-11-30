@@ -1,6 +1,6 @@
 // npx tsx scripts/test-diseno-agenda.ts
 import assert from "node:assert/strict";
-import { normalizarDiseno, normalizarTarjetas, textoSobre, TARJETAS_DEFECTO, TEMAS } from "../src/lib/diseno-agenda";
+import { cssMedidas, normalizarDiseno, normalizarTarjetas, textoSobre, TARJETAS_DEFECTO, TEMAS } from "../src/lib/diseno-agenda";
 
 const base = (v: unknown) => { const { tema, opacidad, movimiento } = normalizarDiseno(v); return { tema, opacidad, movimiento }; };
 assert.deepEqual(base(null), { tema: "clasico", opacidad: 30, movimiento: true });
@@ -18,4 +18,9 @@ assert.equal(normalizarDiseno({ tema: "navidad", opacidad: 1 }).opacidad, 10);
 assert.equal(normalizarDiseno({ tema: "no-existe" }).tema, "clasico");
 assert.equal(new Set(TEMAS.map((t) => t.id)).size, TEMAS.length);
 assert.ok(TEMAS.every((t) => t.id === "clasico" || (t.piezas.length > 0 && (!t.cae || t.piezas.some((p) => p.tipo === t.cae)))));
+// Tamaños: sin cambios no se agrega ningún estilo; lo cambiado va solo en su pantalla.
+assert.equal(cssMedidas(normalizarDiseno(null)), "");
+const css = cssMedidas(normalizarDiseno({ medidas: { movil: { botones: 80, sepY: 2, sepX: 99, titulo: "x" } } }));
+assert.ok(css.startsWith("@media (max-width:767px)") && !css.includes("min-width"));
+assert.ok(css.includes("zoom:0.8") && css.includes("row-gap:2px") && css.includes("column-gap:32px") && !css.includes("rb-d-titulo"));
 console.log("OK diseño de agenda");

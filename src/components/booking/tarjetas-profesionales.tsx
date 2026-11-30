@@ -48,19 +48,19 @@ export function TarjetasProfesionales<T extends Pro>({ barbers, config = TARJETA
     : { backgroundColor: `${c.etiqueta}22`, color: c.etiqueta };
   const veEtiquetas = config.etiquetasMovil ? (config.etiquetasPc ? "flex" : "flex md:hidden") : config.etiquetasPc ? "hidden md:flex" : "hidden";
   return (
-    <div ref={carrusel} className={`grid ${m.grilla} gap-2 md:flex md:snap-x md:snap-mandatory md:gap-3 md:overflow-x-auto md:scroll-smooth md:pb-1 md:[scrollbar-width:none] md:[&::-webkit-scrollbar]:hidden`}>
+    <div ref={carrusel} className={`rb-d-grilla grid ${m.grilla} gap-2 md:flex md:snap-x md:snap-mandatory md:gap-3 md:overflow-x-auto md:scroll-smooth md:pb-1 md:[scrollbar-width:none] md:[&::-webkit-scrollbar]:hidden`}>
       {barbers.map((b) => (
         <button key={b.id} type="button" onClick={() => onElegir(b)} style={estiloTarjeta}
-          className={`group flex items-center transition-all hover:shadow-md md:shrink-0 md:snap-start md:flex-col md:justify-start md:gap-0 md:text-center ${m.tarjeta} ${t.tarjeta} ${FORMA[config.forma]} ${config.forma === "sin_borde" ? "" : "border-gray-200 hover:border-brand-blue"}`}>
+          className={`rb-d-tarjeta group flex items-center transition-all hover:shadow-md md:shrink-0 md:snap-start md:flex-col md:justify-start md:gap-0 md:text-center ${m.tarjeta} ${t.tarjeta} ${FORMA[config.forma]} ${config.forma === "sin_borde" ? "" : "border-gray-200 hover:border-brand-blue"}`}>
           {b.avatar_url ? (
-            <img src={b.avatar_url} alt={b.name} className={`shrink-0 border-2 border-gray-100 object-cover transition-colors group-hover:border-brand-blue/50 ${FOTO[config.foto]} ${foto}`} />
+            <img src={b.avatar_url} alt={b.name} className={`rb-d-foto shrink-0 border-2 border-gray-100 object-cover transition-colors group-hover:border-brand-blue/50 ${FOTO[config.foto]} ${foto}`} />
           ) : (
-            <div className={`flex shrink-0 items-center justify-center bg-gray-100 text-base font-bold text-brand-gray transition-colors group-hover:bg-brand-blue/10 group-hover:text-brand-blue ${t.letras} ${FOTO[config.foto]} ${foto}`}>
+            <div className={`rb-d-foto flex shrink-0 items-center justify-center bg-gray-100 text-base font-bold text-brand-gray transition-colors group-hover:bg-brand-blue/10 group-hover:text-brand-blue ${t.letras} ${FOTO[config.foto]} ${foto}`}>
               {b.name.split(" ").map((n) => n[0]).join("").slice(0, 2)}
             </div>
           )}
           <span className={`flex min-w-0 max-w-full flex-col md:items-center ${m.texto}`}>
-            <span style={colorNombre ? { color: colorNombre } : undefined} className={`mt-1.5 line-clamp-2 font-semibold leading-tight text-brand-dark md:mt-3 ${m.nombre} ${t.nombre}`}>{b.name}</span>
+            <span style={colorNombre ? { color: colorNombre } : undefined} className={`rb-d-nombre mt-1.5 line-clamp-2 font-semibold leading-tight text-brand-dark md:mt-3 ${m.nombre} ${t.nombre}`}>{b.name}</span>
             {!!b.specialties?.length && (
               <span className={`mt-1 max-w-full flex-wrap gap-1 md:justify-center ${config.columnasMovil === "1" ? "justify-start" : "justify-center"} ${veEtiquetas}`}>
                 {b.specialties.slice(0, Number(config.cantidadEtiquetas)).map((e) => (

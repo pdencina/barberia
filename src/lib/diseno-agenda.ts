@@ -83,7 +83,58 @@ export function textoSobre(hex: string): string {
   return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? "#111827" : "#FFFFFF";
 }
 
-export interface DisenoAgenda { tema: string; opacidad: number; movimiento: boolean; fondo: string | null; tarjetas: Tarjetas }
+// Tamaños finos, distintos para celular y PC. 100 % o null = el tamaño original.
+export const BLOQUES = [
+  ["banner", "Foto de portada (alto)"], ["perfil", "Logo, nombre y dirección"], ["descripcion", "Descripción"], ["botones", "Botones (Cómo llegar, Horario…)"],
+  ["selector", "Por horario / Por profesional"], ["pasos", "Pasos 1-2-3-4"], ["titulo", "Título «Elige tu profesional»"], ["primero", "Primer profesional disponible"],
+] as const;
+export type Bloque = (typeof BLOQUES)[number][0];
+export const ESCALA_MIN = 60;
+export const ESCALA_MAX = 140;
+export type Medidas = Record<Bloque | "foto" | "nombre" | "ancho", number> & { sepX: number | null; sepY: number | null; relleno: number | null };
+export type Pantalla = "movil" | "pc";
+
+export const MEDIDAS_DEFECTO: Medidas = {
+  banner: 100, perfil: 100, descripcion: 100, botones: 100, selector: 100, pasos: 100, titulo: 100, primero: 100,
+  foto: 100, nombre: 100, ancho: 100, sepX: null, sepY: null, relleno: null,
+};
+
+export function normalizarMedidas(v: any): Medidas {
+  const num = (x: unknown, min: number, max: number) => (x === null || x === undefined || x === "" || !Number.isFinite(Number(x)) ? null : Math.min(max, Math.max(min, Math.round(Number(x)))));
+  const m = { ...MEDIDAS_DEFECTO };
+  for (const k of [...BLOQUES.map(([b]) => b), "foto", "nombre", "ancho"] as const) m[k] = num(v?.[k], ESCALA_MIN, ESCALA_MAX) ?? 100;
+  m.sepX = num(v?.sepX, 0, 32); m.sepY = num(v?.sepY, 0, 32); m.relleno = num(v?.relleno, 0, 32);
+  return m;
+}
+
+const ANCHO_PC = { chica: 8.5, mediana: 10.5, grande: 12.75, muy_grande: 17 }; // rem, igual que las tarjetas
+const ALTO_PORTADA = { movil: 96, pc: 128 };
+
+/** Estilos para los tamaños cambiados. Con todo en original devuelve "". */
+export function cssMedidas(d: DisenoAgenda): string {
+  return (["movil", "pc"] as const).map((p) => {
+    const m = d.medidas[p], r: string[] = [];
+    const si = (clase: string, css: string) => r.push(`.rb-d-${clase}.rb-d-${clase}{${css}}`);
+    for (const [b] of BLOQUES) if (m[b] !== 100) {
+      if (b === "banner") r.push(`.rb-d-banner.rb-d-banner img{height:${Math.round((ALTO_PORTADA[p] * m[b]) / 100)}px!important}`);
+      else si(b, `zoom:${m[b] / 100}`);
+    }
+    // El retrato llena la tarjeta: se achica por ancho. En la lista del celular es una miniatura, como las demás.
+    const retratoLleno = d.tarjetas.foto === "retrato" && !(p === "movil" && d.tarjetas.columnasMovil === "1");
+    if (m.foto !== 100) si("foto", retratoLleno ? `width:${Math.min(100, m.foto)}%!important` : `zoom:${m.foto / 100}`);
+    if (m.nombre !== 100) si("nombre", `zoom:${m.nombre / 100}`);
+    if (p === "pc" && m.ancho !== 100) {
+      si("tarjeta", `width:${+((ANCHO_PC[d.tarjetas.tamano] * m.ancho) / 100).toFixed(2)}rem!important`);
+      if (m.ancho < 100 && !retratoLleno) si("foto", "height:auto!important;aspect-ratio:1/1;max-width:100%");
+    }
+    if (m.sepX !== null) si("grilla", `column-gap:${m.sepX}px!important`);
+    if (p === "movil" && m.sepY !== null) si("grilla", `row-gap:${m.sepY}px!important`);
+    if (m.relleno !== null) si("tarjeta", `padding:${m.relleno}px ${Math.min(m.relleno, 12)}px!important`);
+    return r.length ? `@media (${p === "movil" ? "max-width:767px" : "min-width:768px"}){${r.join("")}}` : "";
+  }).join("");
+}
+
+export interface DisenoAgenda { tema: string; opacidad: number; movimiento: boolean; fondo: string | null; tarjetas: Tarjetas; medidas: Record<Pantalla, Medidas> }
 
 /** Claves en platform_settings: la general y la propia de un negocio. */
 export const CLAVE_GENERAL = "diseno_agenda";
@@ -98,5 +149,5 @@ export function normalizarDiseno(v: any): DisenoAgenda {
   const n = v?.opacidad === null || v?.opacidad === "" || v?.opacidad === undefined ? NaN : Number(v.opacidad);
   const opacidad = Number.isFinite(n) ? Math.min(OPACIDAD_MAX, Math.max(OPACIDAD_MIN, Math.round(n))) : t.opacidad;
   // fondo: tema de color de la página de reservas; null = el que tenga cada negocio.
-  return { tema: t.id, opacidad, movimiento: v?.movimiento !== false, fondo: isAppTheme(v?.fondo) ? v.fondo : null, tarjetas: normalizarTarjetas(v?.tarjetas) };
+  return { tema: t.id, opacidad, movimiento: v?.movimiento !== false, fondo: isAppTheme(v?.fondo) ? v.fondo : null, tarjetas: normalizarTarjetas(v?.tarjetas), medidas: { movil: normalizarMedidas(v?.medidas?.movil), pc: normalizarMedidas(v?.medidas?.pc) } };
 }

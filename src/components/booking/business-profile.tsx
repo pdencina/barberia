@@ -57,12 +57,12 @@ export default function BusinessProfile({ info }: { info: BusinessInfo }) {
   return (
     <div className="mb-4 space-y-3">
       {info.banner_url && (
-        <div className="overflow-hidden rounded-2xl bg-gray-100">
+        <div className="rb-d-banner overflow-hidden rounded-2xl bg-gray-100">
           <img src={info.banner_url} alt={info.name} className="h-24 w-full object-cover sm:h-32" />
         </div>
       )}
 
-      <div className="flex items-start gap-3">
+      <div className="rb-d-perfil flex items-start gap-3">
         <div className={`flex h-14 w-14 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gray-100 bg-white p-1 sm:h-16 sm:w-16 ${info.banner_url ? "relative z-10 -mt-8 ml-1 ring-2 ring-brand-light" : ""}`}>
           {info.logo_url ? <img src={info.logo_url} alt={info.name} className="max-h-full max-w-full object-contain" /> : (
             <span className="text-base font-bold text-brand-blue">{info.name.slice(0, 2).toUpperCase()}</span>
@@ -90,7 +90,7 @@ export default function BusinessProfile({ info }: { info: BusinessInfo }) {
       </div>
 
       {info.description && (
-        <div>
+        <div className="rb-d-descripcion">
           <p className={`whitespace-pre-line text-xs leading-relaxed text-brand-gray sm:text-sm ${!readMore && long ? "line-clamp-2" : ""}`}>{info.description}</p>
           {long && <button onClick={() => setReadMore((v) => !v)} className="mt-0.5 text-xs font-semibold underline">{readMore ? "Leer menos" : "Leer más"}</button>}
         </div>
@@ -98,7 +98,7 @@ export default function BusinessProfile({ info }: { info: BusinessInfo }) {
 
       {hasDetails && (
         <div className="space-y-2">
-          <div className="flex flex-wrap gap-1.5">
+          <div className="rb-d-botones flex flex-wrap gap-1.5">
             {info.address && mapsLink && (
               <a href={mapsLink} target="_blank" rel="noopener noreferrer" className={chip}><Navigation className="h-3.5 w-3.5" /> Cómo llegar</a>
             )}
