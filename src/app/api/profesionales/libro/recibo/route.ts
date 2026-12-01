@@ -57,7 +57,7 @@ export async function GET(req: NextRequest) {
   return new NextResponse(Buffer.from(bytes), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="recibo-${slug}-${year}-${String(month).padStart(2, "0")}.pdf"`,
+      "Content-Disposition": `${searchParams.get("download") === "1" ? "attachment" : "inline"}; filename="recibo-${slug}-${year}-${String(month).padStart(2, "0")}.pdf"`,
       "Cache-Control": "no-store",
     },
   });

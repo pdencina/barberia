@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, ChevronDown, Coins, Wallet, Hourglass, Plus } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, ChevronDown, Coins, Wallet, Hourglass, Plus, ArrowDownToLine } from "lucide-react";
 import { formatCurrency, todayInChile } from "@/lib/utils";
 import { useToast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -380,6 +380,22 @@ export function ProfessionalLedgerView({ mode }: { mode: ProMode }) {
                       className={`${ghostButton} !px-3 !py-1.5 text-xs`}
                     >
                       Recibo PDF
+                    </a>
+                    {/* Bajar el recibo de una, sin abrirlo */}
+                    <a
+                      href={`/api/profesionales/libro/recibo?barberId=${p.barberId}&mode=${mode}&month=${month}&year=${year}${tq}&download=1`}
+                      download
+                      aria-label={`Descargar recibo PDF de ${p.name}`}
+                      title="Descargar PDF"
+                      onClick={(e) => {
+                        if (!isNativeApp()) return;
+                        e.preventDefault();
+                        const slug = p.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+                        archivoApp.entregar(e.currentTarget.href, `recibo-${slug}-${year}-${String(month).padStart(2, "0")}.pdf`);
+                      }}
+                      className={`${ghostButton} !px-2 !py-1.5 text-xs`}
+                    >
+                      <ArrowDownToLine className="h-4 w-4" />
                     </a>
                     <button onClick={() => setOpenId(open ? null : p.barberId)} className={`${ghostButton} !px-3 !py-1.5 text-xs`}>
                       Detalle <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
