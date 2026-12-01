@@ -2,7 +2,7 @@
 // Provisorio: cuando exista una pantalla para subir archivos por negocio, esta lista pasa a la base de datos.
 export interface ArchivoCatalogo { clave: string; ruta: string; nombre: string; mime: string; caption: string; pide: RegExp }
 
-export const NEGOCIOS_CON_ARCHIVOS: readonly RegExp[] = [/levels-pruebas-/i, /\/(?:b\/)?estudiolevels\/?$/i]; // se compara con el enlace de reservas del negocio
+export const NEGOCIOS_CON_ARCHIVOS: readonly RegExp[] = [/levels-pruebas-/i, /\/(?:b\/)?estudiolevels(?:\/whatsapp)?\/?(?:\?.*)?$/i]; // se compara con el enlace de reservas del negocio
 export const CATALOGO_ARCHIVOS: readonly ArchivoCatalogo[] = [
   { clave: "malla-curso", ruta: "src/lib/agente/archivos/levels/malla-curso.pdf", nombre: "Malla curso barbería.pdf", mime: "application/pdf",
     caption: "Aquí tienes la malla del curso de barbería.",
