@@ -6,6 +6,8 @@ import { formatCurrency, todayInChile } from "@/lib/utils";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth-context";
 import { ahorroRecomendado, gastosPorCategoria, lecturaDelMes, repartoMes, type OrigenSueldo } from "@/lib/billetera";
+import { useArchivoEnApp } from "@/components/ui/archivo-en-app";
+import { isNativeApp } from "@/lib/native-app";
 
 interface Mov { kind: "expense" | "income"; amount: number; category: string }
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
@@ -25,6 +27,7 @@ async function movimientos(y: number, m: number): Promise<Mov[] | null> {
 // Incluye el reporte con porcentajes (también en PDF).
 export function PresupuestoPersonal() {
   const { showToast } = useToast();
+  const archivoApp = useArchivoEnApp();
   const { user } = useAuth();
   const hoy = todayInChile();
   const [y, setY] = useState(Number(hoy.slice(0, 4)));
@@ -92,7 +95,9 @@ export function PresupuestoPersonal() {
   const descargar = async () => {
     try {
       const { generarPdfBilletera } = await import("@/lib/billetera-pdf");
-      const blob = await generarPdfBilletera({ nombre: user?.name || "Mi Billetera", mesTexto: `${MESES[m - 1]} ${y}`, reparto: r, sueldo, otrosIngresos: otros, ahorroPct: pctUsado, categorias: cats, lectura });
+      const generar = () => generarPdfBilletera({ nombre: user?.name || "Mi Billetera", mesTexto: `${MESES[m - 1]} ${y}`, reparto: r, sueldo, otrosIngresos: otros, ahorroPct: pctUsado, categorias: cats, lectura });
+      if (isNativeApp()) { await archivoApp.entregar(generar, `reporte-billetera-${mes}.pdf`); return; }
+      const blob = await generar();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a"); a.href = url; a.download = `reporte-billetera-${mes}.pdf`; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
@@ -219,6 +224,7 @@ export function PresupuestoPersonal() {
           </ul>
         </div>
       )}
+      {archivoApp.hoja}
     </div>
   );
 }

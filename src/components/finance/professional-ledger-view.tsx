@@ -11,6 +11,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { PageHeader, StatCard, Panel, inputClass, primaryButton, ghostButton } from "@/components/ui/premium";
 import { computeProTax } from "@/lib/pro-tax";
 import { LEDGER_KINDS, type LedgerKind, type ProMode, type ProMonth } from "@/lib/ledger";
+import { useArchivoEnApp } from "@/components/ui/archivo-en-app";
+import { isNativeApp } from "@/lib/native-app";
 import { MovimientosDetalle, BotonDetalleMovimientos } from "@/components/finance/movimientos-detalle";
 
 const MONTHS = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
@@ -43,6 +45,7 @@ export function ProfessionalLedgerView({ mode }: { mode: ProMode }) {
   const [totals, setTotals] = useState({ total: 0, paid: 0, pending: 0 });
   const [loading, setLoading] = useState(true);
   const [openId, setOpenId] = useState<string | null>(null);
+  const archivoApp = useArchivoEnApp();
   const { showToast } = useToast();
   const { confirm } = useConfirm();
   const { tenant } = useTenant();
@@ -368,6 +371,12 @@ export function ProfessionalLedgerView({ mode }: { mode: ProMode }) {
                     <a
                       href={`/api/profesionales/libro/recibo?barberId=${p.barberId}&mode=${mode}&month=${month}&year=${year}${tq}`}
                       target="_blank" rel="noopener"
+                      onClick={(e) => {
+                        if (!isNativeApp()) return;
+                        e.preventDefault();
+                        const slug = p.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+                        archivoApp.entregar(e.currentTarget.href, `recibo-${slug}-${year}-${String(month).padStart(2, "0")}.pdf`);
+                      }}
                       className={`${ghostButton} !px-3 !py-1.5 text-xs`}
                     >
                       Recibo PDF
@@ -521,6 +530,7 @@ export function ProfessionalLedgerView({ mode }: { mode: ProMode }) {
           onAuto={async () => { if (await patchDays(calFor, { auto: true })) { showToast("Volvió al cálculo automático", "success"); setCalFor(null); } }}
         />
       )}
+      {archivoApp.hoja}
     </div>
   );
 }
