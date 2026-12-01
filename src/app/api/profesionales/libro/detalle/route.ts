@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createAdminSupabase, isManagerLevel, resolveTenantForRequest } from "@/lib/supabase/server";
+import { createAdminSupabase, requireRole, resolveTenantForRequest } from "@/lib/supabase/server";
 import { todayInChile } from "@/lib/utils";
 import type { ProMode } from "@/lib/ledger";
 import { computeProSalesDetail } from "@/lib/pro-sales-detail";
@@ -7,10 +7,10 @@ import { computeProSalesDetail } from "@/lib/pro-sales-detail";
 export const dynamic = "force-dynamic";
 
 // Detalle de TODAS las ventas del mes de cada profesional: de donde sale lo que se le paga (servicios, productos, propinas).
-// Solo lectura. Admin y recepcion, y solo del negocio de la sesion (nunca de un tenantId del navegador).
+// Solo lectura. Solo admin, y solo del negocio de la sesion (nunca de un tenantId del navegador).
 export async function GET(req: NextRequest) {
-  const { ok } = await isManagerLevel();
-  if (!ok) return NextResponse.json({ error: "No autorizado" }, { status: 403 });
+  const guard = await requireRole(["admin", "super_admin"]);
+  if (!guard.ok) return guard.response;
 
   const supabase = createAdminSupabase();
   const { searchParams } = new URL(req.url);

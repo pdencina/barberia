@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth-context";
 
 interface CommandItem {
   name: string;
@@ -45,6 +46,9 @@ export function CommandPalette() {
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
+  const { canAccess } = useAuth();
+  // Cada rol solo ve (y encuentra) las pantallas que puede abrir.
+  const permitidos = commands.filter((c) => !c.href.startsWith("/dashboard") || canAccess(c.href));
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -66,12 +70,12 @@ export function CommandPalette() {
   }, [open]);
 
   const filtered = query
-    ? commands.filter(
+    ? permitidos.filter(
         (c) =>
           c.name.toLowerCase().includes(query.toLowerCase()) ||
           c.keywords.includes(query.toLowerCase())
       )
-    : commands.slice(0, 8);
+    : permitidos.slice(0, 8);
 
   const navigate = (href: string) => {
     router.push(href);

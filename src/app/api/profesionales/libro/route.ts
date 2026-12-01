@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createAdminSupabase, isManagerLevel, resolveTenantForRequest } from "@/lib/supabase/server";
+import { createAdminSupabase, requireRole, resolveTenantForRequest } from "@/lib/supabase/server";
 import { todayInChile } from "@/lib/utils";
 import { computeProMonths, isLedgerEnabled, type ProMode } from "@/lib/ledger";
 
 // Lectura del libro de movimientos por profesional y mes (Arriendo y Comision). Admin y recepcion.
 // Si el negocio no tiene encendido el libro, responde enabled:false y las pantallas usan el calculo de siempre.
 export async function GET(req: NextRequest) {
-  const { ok } = await isManagerLevel();
-  if (!ok) return NextResponse.json({ error: "No autorizado" }, { status: 403 });
+  const guard = await requireRole(["admin", "super_admin"]);
+  if (!guard.ok) return guard.response;
 
   const supabase = createAdminSupabase();
   const { searchParams } = new URL(req.url);

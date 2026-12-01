@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createAdminSupabase, getCurrentUserRoleAndTenant, isManagerLevel, resolveTenantForRequest } from "@/lib/supabase/server";
+import { createAdminSupabase, getCurrentUserRoleAndTenant, requireRole, resolveTenantForRequest } from "@/lib/supabase/server";
 import { isLedgerEnabled } from "@/lib/ledger";
 import { monthStart } from "@/lib/accounting";
 
@@ -9,8 +9,8 @@ import { monthStart } from "@/lib/accounting";
 const mon = (y: any, m: any) => monthStart(`${y}-${String(m).padStart(2, "0")}`);
 
 export async function GET(req: NextRequest) {
-  const { ok } = await isManagerLevel();
-  if (!ok) return NextResponse.json({ error: "No autorizado" }, { status: 403 });
+  const guard = await requireRole(["admin", "super_admin"]);
+  if (!guard.ok) return guard.response;
   const { searchParams } = new URL(req.url);
   const { tenantId, denied } = await resolveTenantForRequest(searchParams.get("tenantId"));
   const month = mon(searchParams.get("year"), searchParams.get("month"));

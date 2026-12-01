@@ -1,7 +1,7 @@
 import { accountingColumnsAvailable, fetchMonthTx } from "@/lib/accounting";
 import { fetchAbonosRecibidos, sumarAbonos } from "@/lib/abonos-mes";
 import { NextRequest, NextResponse } from "next/server";
-import { createAdminSupabase, resolveTenantForRequest } from "@/lib/supabase/server";
+import { createAdminSupabase, resolveTenantForRequest, requireRole } from "@/lib/supabase/server";
 import { chileDayBoundsUtc, todayInChile } from "@/lib/utils";
 
 // Reads from the DB and must never be prerendered/baked at build time.
@@ -9,6 +9,9 @@ export const dynamic = "force-dynamic";
 
 // GET: Monthly comparison - last 6 months of income/expenses (scoped to the caller's business)
 export async function GET(req: NextRequest) {
+  // SEGURIDAD: montos de todo el equipo, solo administracion.
+  const guard = await requireRole(["admin", "super_admin"]);
+  if (!guard.ok) return guard.response;
   const supabase = createAdminSupabase();
   const { searchParams } = new URL(req.url);
   // SEGURIDAD: nunca confiar directo en el tenantId de la URL — resolveTenantForRequest lo

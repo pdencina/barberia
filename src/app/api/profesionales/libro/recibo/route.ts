@@ -8,13 +8,13 @@ export const dynamic = "force-dynamic";
 
 const MONTHS = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 
-// Recibo en PDF de un profesional para un mes. Lo puede bajar el administrador, recepcion, o el propio profesional
+// Recibo en PDF de un profesional para un mes. Lo puede bajar el administrador o el propio profesional
 // (solo el suyo). Solo existe con el libro de movimientos encendido.
 export async function GET(req: NextRequest) {
   const caller = await getCurrentUserRoleAndTenant();
   const { searchParams } = new URL(req.url);
   const barberId = searchParams.get("barberId") || "";
-  const isManager = caller.role === "admin" || caller.role === "receptionist" || caller.role === "super_admin";
+  const isManager = caller.role === "admin" || caller.role === "super_admin";
   if (!caller.userId || !barberId || (!isManager && caller.userId !== barberId)) {
     return NextResponse.json({ error: "No autorizado" }, { status: 403 });
   }
