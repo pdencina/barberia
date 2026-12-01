@@ -255,10 +255,10 @@ export default function WhatsappChatsPage() {
                     );
                   })}
                 </div>
-                <div className="sticky bottom-0 -mx-1 bg-white px-1 pb-1 pt-1 dark:bg-brand-white">
+                <div className="-mx-1 bg-white px-1 pb-1 pt-1 dark:bg-brand-white">
                 {aviso && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{aviso}</p>}
                 <form onSubmit={(e) => { e.preventDefault(); enviar(); }} className="mt-2 flex gap-2">
-                  <textarea value={nuevo} onChange={(e) => setNuevo(e.target.value)} maxLength={1000} rows={grande ? 14 : 5} placeholder="Escribir un mensaje manual…" className="min-h-[7rem] min-w-0 flex-1 resize-y rounded-xl border border-gray-200 px-3 py-2 text-sm" />
+                  <textarea value={nuevo} onChange={(e) => setNuevo(e.target.value)} maxLength={1000} rows={grande ? 14 : 3} placeholder="Escribir un mensaje manual…" className="min-h-[4.5rem] min-w-0 flex-1 resize-y rounded-xl border border-gray-200 px-3 py-2 text-sm" />
                   <div className="flex flex-col gap-2">
                   <button type="submit" disabled={enviando || !nuevo.trim()} className="inline-flex items-center gap-1 rounded-xl bg-brand-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"><Send className="h-4 w-4" />{enviando ? "…" : "Enviar"}</button>
                   <button type="button" onClick={corregir} disabled={corrigiendo || !nuevo.trim()} className="inline-flex items-center justify-center gap-1 rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold text-brand-dark hover:border-brand-blue/50 disabled:opacity-50"><Sparkles className="h-3.5 w-3.5" />{corrigiendo ? "Corrigiendo…" : "Revisar ortografía"}</button>
