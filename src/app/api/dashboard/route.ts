@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createAdminSupabase, getCurrentTenantId, resolveTenantForRequest, isManagerLevel } from "@/lib/supabase/server";
+import { createAdminSupabase, getCurrentTenantId, resolveTenantForRequest, requireRole } from "@/lib/supabase/server";
 import { todayInChile, chileDayBoundsUtc, dateStrOffset } from "@/lib/utils";
 import { fetchAllRows } from "@/lib/accounting";
 import { ventasPorMedio } from "@/lib/dashboard-format";
@@ -88,12 +88,9 @@ function daysBetween(a: string, b: string): number {
 }
 
 export async function GET(req: NextRequest) {
-  // The business-wide dashboard (today's sales, new clients, week chart) is for
-  // owners/managers/reception, not for a professional — they have their own agenda.
-  const { ok } = await isManagerLevel();
-  if (!ok) {
-    return NextResponse.json({ error: "No autorizado" }, { status: 403 });
-  }
+  // Las ventas y numeros del negocio son solo del dueño/administrador: recepcion y profesionales tienen su agenda.
+  const guard = await requireRole(["admin", "super_admin"]);
+  if (!guard.ok) return guard.response;
 
   const supabase = createAdminSupabase();
   const { searchParams } = new URL(req.url);

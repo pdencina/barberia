@@ -10,7 +10,7 @@ interface ProtectedRouteProps {
 }
 
 export function ProtectedRoute({ children }: ProtectedRouteProps) {
-  const { user, loading, canAccess } = useAuth();
+  const { user, loading, canAccess, effectiveRole } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
 
@@ -32,6 +32,9 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
         // admin-only page gets sent to their own agenda. They no longer have the
         // "/dashboard" wildcard, so this now correctly fires for them.
         router.replace("/dashboard/mi-agenda");
+      } else if (effectiveRole === "receptionist") {
+        // Recepcion entra directo a la agenda: el inicio con las ventas es solo del administrador.
+        router.replace("/dashboard/calendario");
       }
       // admins/super_admins have the /dashboard wildcard, so no redirect needed
     }
@@ -51,7 +54,7 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
   }
 
   // El profesional va a su agenda: no mostrar un error durante la redirección.
-  if (user.role === "barber" && !canAccess(pathname)) return <BrandLoading />;
+  if ((user.role === "barber" || effectiveRole === "receptionist") && !canAccess(pathname)) return <BrandLoading />;
 
   // Mantener la restricción cuando no hay una redirección prevista.
   if (!canAccess(pathname)) {

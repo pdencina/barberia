@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createAdminSupabase, resolveTenantForRequest, authorizeBarberManagement } from "@/lib/supabase/server";
+import { createAdminSupabase, resolveTenantForRequest, authorizeBarberManagement, requireRole } from "@/lib/supabase/server";
 import { todayInChile, chileDayBoundsUtc } from "@/lib/utils";
 
 // Punto 1 (Nico): rango [startUtc, endUtc) de un mes calendario de Chile, para filtrar
@@ -13,6 +13,9 @@ function monthBoundsChile(year: number, month: number): { startUtc: string; endU
 }
 
 export async function GET(req: NextRequest) {
+  // SEGURIDAD: montos de todo el equipo, solo administracion.
+  const guard = await requireRole(["admin", "super_admin"]);
+  if (!guard.ok) return guard.response;
   const supabase = createAdminSupabase();
   const { searchParams } = new URL(req.url);
   // SEGURIDAD: nunca confiar directo en el tenantId de la URL — resolveTenantForRequest lo

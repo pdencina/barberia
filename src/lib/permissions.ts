@@ -62,11 +62,11 @@ export const ROLE_PERMISSIONS: Record<Role, Permission> = {
       "/dashboard/mi-agenda",
       "/dashboard/calendario",
       "/dashboard/standby",
-      "/dashboard/comisiones",
       "/dashboard/clientes",
       "/dashboard/mi-billetera",
       "/dashboard/vacaciones",
       "/dashboard/mi-perfil",
+      "/dashboard/avisos",
       "/dashboard/soporte",
     ],
     features: [
@@ -83,8 +83,9 @@ export const ROLE_PERMISSIONS: Record<Role, Permission> = {
     ],
   },
   receptionist: {
+    // Recepcion NO lleva el comodin "/dashboard": con el veia el inicio del negocio (ventas, graficos), finanzas,
+    // cierre y comisiones. Solo sus pantallas, las mismas que muestra su menu.
     routes: [
-      "/dashboard",
       "/dashboard/pos",
       "/dashboard/calendario",
       "/dashboard/clientes",
@@ -95,6 +96,17 @@ export const ROLE_PERMISSIONS: Record<Role, Permission> = {
       "/dashboard/barberos",
       "/dashboard/inventario",
       "/dashboard/solicitud",
+      "/dashboard/fidelidad",
+      "/dashboard/retencion",
+      "/dashboard/whatsapp",
+      "/dashboard/boletas",
+      "/dashboard/cupones",
+      "/dashboard/resenas",
+      "/dashboard/abonos",
+      "/dashboard/configuracion",
+      "/dashboard/mi-perfil",
+      "/dashboard/avisos",
+      "/dashboard/soporte",
     ],
     features: [
       "pos", "calendar_all", "clients_all", "standby", "reception",
