@@ -63,6 +63,7 @@ export default function SuscribirsePage() {
   useEffect(() => { const a = new URLSearchParams(window.location.search).get("asistente"); if (ASISTENTE_EN_VENTA && esAsistente(a)) setAsistente(a); }, []);
   // Código de promoción (también llega en el link: ?codigo=...). El servidor lo valida de nuevo.
   const [codigo, setCodigo] = useState("");
+  const [codigoRevisado, setCodigoRevisado] = useState(false); // el «no existe» sale al terminar de escribir, no letra por letra
   const [hayPromo, setHayPromo] = useState(false);
   useEffect(() => {
     setHayPromo(promoVigente());
@@ -406,13 +407,14 @@ export default function SuscribirsePage() {
 
             {hayPromo && !lite && (
               <div className="space-y-2">
-                <label htmlFor="s-codigo" className="block text-xs font-semibold text-white/80">¿Tienes un código? 20% menos 3 meses + 1 mes gratis (hasta el 5 de diciembre)</label>
-                <input id="s-codigo" value={codigo} onChange={(e) => setCodigo(e.target.value.slice(0, 40))} placeholder="Escribe tu código" autoCapitalize="none"
+                <label htmlFor="s-codigo" className="block text-xs font-semibold text-white/80">¿Tienes un código?</label>
+                <input id="s-codigo" value={codigo} onChange={(e) => { setCodigo(e.target.value.slice(0, 40)); setCodigoRevisado(false); }} onBlur={() => setCodigoRevisado(true)} placeholder="Escribe tu código" autoCapitalize="none"
                   className="h-11 w-full rounded-xl border border-white/20 bg-white px-3 text-sm font-semibold text-[#10201F] focus:outline-none focus:ring-2 focus:ring-[#FFC857]" />
-                {promo && !promo.ok && <p className="text-xs font-semibold text-[#FFC857]">{promo.motivo}</p>}
+                {promo && !promo.ok && codigoRevisado && <p className="text-xs font-semibold text-[#FFC857]">{promo.motivo}</p>}
                 {conPromo !== null && pricing && (
                   <ul className="space-y-1 rounded-xl bg-white/10 p-3 text-xs">
                     <li className="font-bold text-[#7CF0C8]">Código {promo?.ok ? promo.codigo : ""} aplicado</li>
+                    <li className="pb-1 font-semibold">20% de descuento en 3 meses + 1 mes gratis</li>
                     <li className="flex justify-between gap-3"><span>Hoy y mes 2</span><b className="tabular-nums">{fmt(conPromo)} al mes</b></li>
                     <li className="flex justify-between gap-3"><span>{extraMes ? "Mes 3: plan gratis, solo el asistente" : "Mes 3: gratis, no se cobra"}</span><b className="tabular-nums">{fmt(extraMes)}</b></li>
                     <li className="flex justify-between gap-3"><span>Mes 4</span><b className="tabular-nums">{fmt(conPromo)}</b></li>
