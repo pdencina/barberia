@@ -463,7 +463,7 @@ const handlers = () => crearManejadoresWebhook({
         if (total >= (typeof c.data.limite_mensual === "number" ? c.data.limite_mensual : TOPE_IA_POR_DEFECTO)) return null;
         const temaPrevio = contactHash && !soloCurso ? await leerTema(db, tenantId, contactHash, Date.now()) : [];
         let temaNuevo: number[] = [];
-        const r = await responderConIA(texto, { contexto: soloCurso ? contextoDelCurso(c.data.contexto) : c.data.contexto, ...(soloCurso ? { reglaExtra: REGLA_CURSO } : {}), nombreNegocio: datosNegocio?.negocio.nombre ?? null, guiada: process.env.AGENTE_IA_GUIADA !== "0", tema: temaPrevio, onTema: (ids) => { temaNuevo = ids; } }, {
+        const r = await responderConIA(texto, { contexto: soloCurso ? contextoDelCurso(c.data.contexto) : c.data.contexto, ...(soloCurso ? { reglaExtra: REGLA_CURSO } : {}), nombreNegocio: datosNegocio?.negocio.nombre ?? null, guiada: soloCurso || process.env.AGENTE_IA_GUIADA !== "0", ...(soloCurso ? { redactar: true } : {}), tema: temaPrevio, onTema: (ids) => { temaNuevo = ids; } }, {
           llamar: async ({ modelo, sistema, usuario, maxTokens }) => {
             const res = await fetch("https://api.anthropic.com/v1/messages", {
               method: "POST", headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },

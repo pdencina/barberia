@@ -52,6 +52,7 @@ export function contextoDelCurso(contexto: string): string {
 
 export const REGLA_CURSO = `
 
-IMPORTANTE: esta conversación es sobre el CURSO DE BARBERÍA. Interpreta cada mensaje como una pregunta sobre el curso (precio, fechas, días, horario, edad, pago, cupos), aunque no lo nombre. Nunca ofrezcas cortes ni horas de atención. Analiza bien qué pregunta antes de responder, responde con tono cercano y, si calza, invita a asegurar el cupo con el abono que indica la información.`;
+IMPORTANTE: esta conversación es sobre el CURSO DE BARBERÍA. Interpreta cada mensaje como una pregunta sobre el curso (precio, fechas, días, horario, edad, pago, cupos), aunque no lo nombre. Nunca ofrezcas cortes ni horas de atención. Analiza bien qué pregunta antes de responder.
+RESPONDE LO JUSTO Y NECESARIO: solo lo que preguntó, en 1 o 2 frases cortas. No repitas precio, abono, fechas ni ningún dato que no haya pedido. Si la pregunta es de sí o no, empieza con "Sí" o "No" y agrega solo el dato clave (por ejemplo: "Sí, el abono se descuenta. El saldo es de $290.000.").`;
 export const TEXTO_CURSO_SI = "¡Dale! ¿Te cuento el valor, las fechas o la malla del curso?";
 export const TEXTO_CURSO_PENDIENTE = "Ese detalle del curso te lo confirma el equipo por este mismo chat.";
