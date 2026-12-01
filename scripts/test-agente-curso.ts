@@ -1,11 +1,16 @@
 // Modo curso: quien pregunta por el curso no es llevado a agendar horas. Sin red, base ni llaves.
 import assert from "node:assert/strict";
+import { negocioConArchivos } from "../src/lib/agente/archivos";
 import { senalCurso, enConversacionDeCurso, quiereInscribirse, contextoDelCurso } from "../src/lib/agente/curso";
 
 for (const t of ["info del curso", "Quiero información", "hola info", "2", "mi hijo tiene 12 años, puede aprender?", "cuanto vale el curso", "que dias son las clases", "quiero reservar mi cupo en el curso", "enseñan visos?", "como me inscribo"]) assert.equal(senalCurso(t), "curso", t);
 for (const t of ["quiero agendar una hora", "tienen hora hoy?", "quiero cortarme el pelo", "cuanto sale un corte", "a que hora es mi cita", "quiero rizos", "menú", "1", "voy atrasado"]) assert.equal(senalCurso(t), "barberia", t);
 for (const t of ["hola", "cuanto vale?", "y los horarios?", "que dias son?", "puedo pagar con tarjeta de credito?", "se puede cancelar en efectivo?", "quedan cupos?", "a que hora empiezan?", "cuantas horas dura?", "tiene 13", "si", "gracias", "4"]) assert.equal(senalCurso(t), null, t);
 
+// El enlace real que arma el agente termina en /whatsapp: con eso el modo curso no se activaba.
+assert.equal(negocioConArchivos("https://www.re-booking.cl/estudiolevels/whatsapp"), true);
+assert.equal(negocioConArchivos("https://www.re-booking.cl/b/estudiolevels"), true);
+assert.equal(negocioConArchivos("https://www.re-booking.cl/otro/whatsapp"), false);
 assert.equal(enConversacionDeCurso(["info del curso", "cuanto vale?", "y a que hora?", "hola", "puedo cancelar con debito?"]), true);
 assert.equal(enConversacionDeCurso(["info del curso", "quiero agendar una hora", "mañana a las 5"]), false);
 assert.equal(enConversacionDeCurso(["quiero una hora", "mañana a las 5"]), false);
