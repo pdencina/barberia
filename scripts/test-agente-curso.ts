@@ -59,3 +59,14 @@ import { crearManejadoresWebhook } from "../src/lib/agente/whatsapp-webhook";
   assert.notEqual(await decir("y a las 5?"), "RESPUESTA DEL CURSO");
   console.log("OK curso (conversación completa).");
 })().catch((e) => { console.error(e); process.exit(1); });
+
+// Respuestas justas: en modo curso se redacta una respuesta corta (una sola llamada) en vez de pegar el bloque completo.
+import { responderConIA } from "../src/lib/agente/ia-respuesta";
+import { REGLA_CURSO } from "../src/lib/agente/curso";
+(async () => {
+  const ctx = "P: ¿Cuánto cuesta el curso?\nR: El curso cuesta $390.000. Abono de $100.000. Saldo $290.000.\n\nP: ¿Qué días son?\nR: Martes y miércoles.\n\nP: ¿Dónde es?\nR: En Estudio Levels.";
+  const llamadas: string[] = [];
+  const r = await responderConIA("el abono se descuenta del total?", { contexto: ctx, nombreNegocio: "Estudio Levels", guiada: true, redactar: true, reglaExtra: REGLA_CURSO }, { llamar: async (a) => { llamadas.push(a.sistema); return "Sí, el abono se descuenta. El saldo es de $290.000."; } });
+  assert.equal(llamadas.length, 1); assert.ok(llamadas[0].includes("LO JUSTO Y NECESARIO")); assert.equal(r, "Sí, el abono se descuenta. El saldo es de $290.000.");
+  console.log("OK curso: respuesta corta y directa (una sola llamada).");
+})();
