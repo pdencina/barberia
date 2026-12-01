@@ -3,6 +3,8 @@ const INTENCION_AGENDAR = /\b(agendar|agendame|agendarme|reservar|reservame|rese
 import { conLlamadaAReservar } from "./cta";
 import { esTextoMenu, listaDeMenu, textoDerivacionTelefono, pideHumano, pideCambio, textoCambio, textoNoTexto, esCierreConversacion, textoDeCierre, esAfirmativoSuelto, TEXTO_AFIRMATIVO_SUELTO, esTextoCurso, listaDeCurso, textoCurso, textoDeBoton, pideInfoCursoGeneral, TITULO_CURSO_SEGUIR } from "./menu";
 import { DEL_CURSO } from "./cta";
+import { enConversacionDeCurso, quiereInscribirse, TEXTO_CURSO_SI, TEXTO_CURSO_PENDIENTE } from "./curso";
+import { negocioConArchivos } from "./archivos";
 import { enlacesPedidos } from "./archivos";
 import { opcionMenu, esSaludo, esSoloSaludo, esVolver, esConsultaLarga, textoMenu, infoGeneral, CONSULTA_POR_OPCION, RESPUESTA_OTRAS } from "./menu";
 import { manejarReservaChat, VIGENCIA_MIN, type EstadoChat, type CampoIndicador, type ResultadoCreacion, type ListaReserva } from "./reserva-chat";
@@ -86,11 +88,13 @@ export interface DependenciasWebhook {
   /** ¿Lo último que se le envió fue la confirmación de su hora? null = no se sabe (sin registro de conversaciones). */
   ultimoEnvioEsConfirmacion?: (tenantId: string, contactHash: string) => Promise<boolean | null>;
   // Modo Avanzado (IA): última etapa, solo si todo lo anterior no pudo responder. null = lo ve una persona.
-  ia?: (tenantId: string, texto: string, datos: DatosFaq | null, contactHash?: string) => Promise<string | null>;
+  ia?: (tenantId: string, texto: string, datos: DatosFaq | null, contactHash?: string, opciones?: { soloCurso?: boolean }) => Promise<string | null>;
   // true: las respuestas informativas (reglas e IA) terminan con "¿Quieres agendar? Reserva aquí: <link>". Apagado si no se indica.
   conCta?: boolean;
   // true: si nada entiende el mensaje (o solo saluda) se muestra el menú de opciones en vez de "Te contactará una persona.".
   conMenu?: boolean;
+  /** Lo último que escribió este contacto (del más antiguo al más nuevo): con eso se sabe si está hablando del curso. */
+  mensajesDelCliente?: (tenantId: string, contactHash: string) => Promise<string[]>;
   // true: cuando debe intervenir una persona, se le da al cliente el teléfono real del negocio (piloto con número aparte para el agente).
   derivarAlTelefono?: boolean;
   // Reserva por chat: memoria mínima del contacto (30 min), creación de la cita e indicadores. Sin esto no se agenda por chat.
@@ -291,9 +295,40 @@ export function crearManejadoresWebhook(config: {
                     datosMenu = datosNegocio;
                     // Tocar un botón es una decisión nueva: se deja atrás cualquier reserva a medias.
                     if (esBoton && chat && !/^r[1-8]$/.test(String(textoRecibido ?? ""))) { try { await chat.borrarEstado(n.tenantId,p.remitenteHash); } catch { /* sin memoria: nada que borrar */ } }
-                    // 0) "menú", "volver" o un saludo suelto: se sale de cualquier reserva en curso y se empieza de cero.
                     let reiniciado = false;
-                    if (deps.conMenu && tipo === "desconocido" && (esVolver(text) || esSoloSaludo(text))) {
+                    // Modo curso: quien está preguntando por el curso no es llevado a agendar horas.
+                    let curso = false;
+                    if (deps.mensajesDelCliente && deps.conMenu && tipo === "desconocido" && entradaTexto && negocioConArchivos(datosNegocio?.negocio.linkReserva)) {
+                      try {
+                        const previos = await deps.mensajesDelCliente(n.tenantId,p.remitenteHash);
+                        curso = enConversacionDeCurso(previos[previos.length - 1] === text ? previos : [...previos, text]);
+                      } catch { curso = false; }
+                    }
+                    if (curso) {
+                      if (chat) { try { if (await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora())) await chat.borrarEstado(n.tenantId,p.remitenteHash); } catch { /* sin memoria */ } }
+                      const avisar = async (motivo: string) => { if (!deps.consultas) return false; try { return await deps.consultas.abrir(n,p.remitenteHash,para,motivo.slice(0,300)); } catch { return false; } };
+                      const op = opcionMenu(text), video = enlacesPedidos(text,datosNegocio?.negocio.linkReserva);
+                      const archivo = deps.archivos && text.split(/\s+/).filter(Boolean).length <= 10 ? (deps.archivos.pedidos(text,datosNegocio?.negocio.linkReserva) as any[])[0] : undefined;
+                      if (op === 2 || esSoloSaludo(text) || (pideInfoCursoGeneral(text) && /\b(info\w*|saber|conocer|detalles?)\b/.test(normalizar(text)))) respuestaFaq = textoCurso();
+                      else if (op === 4) respuestaFaq = "Perfecto. Escribe tu consulta sobre el curso en un solo mensaje y te respondemos por aquí.";
+                      else if (video.length > 0) respuestaFaq = video[0];
+                      else if (typeof archivo?.caption === "string") respuestaFaq = archivo.caption;
+                      else if (esCierreConversacion(text)) respuestaFaq = textoDeCierre(text);
+                      else if (esAfirmativoSuelto(text)) respuestaFaq = TEXTO_CURSO_SI;
+                      else {
+                        const inscribe = quiereInscribirse(text);
+                        if (deps.ia && !pideHumano(text)) { try { respuestaFaq = await conTiempoMaximo(deps.ia(n.tenantId,text,datosNegocio,p.remitenteHash,{ soloCurso: true }),9000); } catch { respuestaFaq = null; } }
+                        if (inscribe) await avisar(`🔥 CURSO, quiere inscribirse: ${text}`);
+                        if (respuestaFaq === null) {
+                          const avisado = inscribe || await avisar(`CURSO: ${text}`);
+                          respuestaFaq = avisado ? TEXTO_AL_CLIENTE : TEXTO_CURSO_PENDIENTE;
+                          await contar("derivadas_persona");
+                        }
+                      }
+                      reiniciado = true;
+                    }
+                    // 0) "menú", "volver" o un saludo suelto: se sale de cualquier reserva en curso y se empieza de cero.
+                    if (!reiniciado && deps.conMenu && tipo === "desconocido" && (esVolver(text) || esSoloSaludo(text))) {
                       if (chat) { try { await chat.borrarEstado(n.tenantId,p.remitenteHash); } catch { /* sin memoria: nada que borrar */ } }
                       respuestaFaq = textoMenu(datosNegocio, esSoloSaludo(text) ? "saludo" : "volver");
                       reiniciado = true;
@@ -581,7 +616,7 @@ export function crearManejadoresWebhook(config: {
                     }
                   }
                 }
-                if (respuestaFaq !== null && deps.admin && !derivarChat && !esTextoMenu(respuestaFaq) && !esTextoCurso(respuestaFaq) && !esTextoManicure(respuestaFaq) && !esRespuestaManicure(respuestaFaq) && pideHorario(consulta)) {
+                if (respuestaFaq !== null && deps.admin && !derivarChat && !DEL_CURSO.test(consulta) && !DEL_CURSO.test(respuestaFaq) && !esTextoMenu(respuestaFaq) && !esTextoCurso(respuestaFaq) && !esTextoManicure(respuestaFaq) && !esRespuestaManicure(respuestaFaq) && pideHorario(consulta)) {
                   // Avisos del dueño (p. ej. "el viernes 27 cerramos a las 13:00") en las respuestas sobre horarios u horas.
                   try { respuestaFaq = conAvisos(respuestaFaq, await deps.admin.avisosVigentes(n.tenantId, ahoraChile(deps.ahora()).fecha)); } catch { /* sin avisos: la respuesta sale igual */ }
                 }

@@ -116,19 +116,19 @@ export function mensajeConTema(msg: string, tema: number[] | undefined, fragment
 
 /** Texto del negocio que responde (palabra por palabra) o null = que lo vea una persona. `tema` son las líneas usadas en la respuesta anterior;
  *  `onTema` recibe las líneas elegidas ahora para recordarlas en el siguiente mensaje. */
-export async function responderConIA(texto: unknown, a: { contexto: string; nombreNegocio: string | null; guiada?: boolean; tema?: number[]; onTema?: (ids: number[]) => void }, deps: DepsIA): Promise<string | null> {
+export async function responderConIA(texto: unknown, a: { contexto: string; nombreNegocio: string | null; guiada?: boolean; reglaExtra?: string; tema?: number[]; onTema?: (ids: number[]) => void }, deps: DepsIA): Promise<string | null> {
   const msg = mensajeAdmitidoParaIA(texto);
   if (msg === null) return null;
   const fragmentos = fragmentar(a.contexto);
   if (fragmentos.length < 3) return null; // un contexto casi vacío no alcanza
   const usuario = mensajeConTema(msg, a.tema, fragmentos);
   let salida: string | null = null;
-  try { salida = await deps.llamar({ modelo: MODELO_IA, sistema: sistemaPrompt(fragmentos, a.nombreNegocio), usuario, maxTokens: 60 }); } catch { return null; }
+  try { salida = await deps.llamar({ modelo: MODELO_IA, sistema: sistemaPrompt(fragmentos, a.nombreNegocio) + (a.reglaExtra ?? ""), usuario, maxTokens: 60 }); } catch { return null; }
   const ids = leerElegidos(salida, fragmentos.length);
   if (!ids) {
     // Ninguna línea responde tal cual: intento guiado (redacta con el contexto, con los datos verificados). Falla cerrado.
     if (!a.guiada) return null;
-    try { return leerGuiada(await deps.llamar({ modelo: MODELO_IA, sistema: sistemaGuiado(a.contexto, a.nombreNegocio), usuario, maxTokens: 220 }), a.contexto); } catch { return null; }
+    try { return leerGuiada(await deps.llamar({ modelo: MODELO_IA, sistema: sistemaGuiado(a.contexto, a.nombreNegocio) + (a.reglaExtra ?? ""), usuario, maxTokens: 220 }), a.contexto); } catch { return null; }
   }
   const respuesta = ids.map((n) => fragmentos[n - 1].respuesta).filter((x, i, arr) => arr.indexOf(x) === i).join("\n\n");
   if (!respuesta || respuesta.length > MAX_RESPUESTA_IA) return null;
