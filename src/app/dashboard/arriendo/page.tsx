@@ -6,6 +6,8 @@ import { useToast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useTenant } from "@/lib/tenant-context";
 import { Spinner } from "@/components/ui/spinner";
+import { useArchivoEnApp } from "@/components/ui/archivo-en-app";
+import { isNativeApp } from "@/lib/native-app";
 import { formatCurrency } from "@/lib/utils";
 
 interface RentalProfessional {
@@ -46,6 +48,7 @@ function ArriendoLegacy() {
   const [editProductBonus, setEditProductBonus] = useState("");
   const [editNotes, setEditNotes] = useState("");
   const { showToast } = useToast();
+  const archivoApp = useArchivoEnApp();
   const { confirm } = useConfirm();
   const { tenant, loading: tenantLoading } = useTenant();
   const [showAdjustModal, setShowAdjustModal] = useState(false);
@@ -166,6 +169,8 @@ function ArriendoLegacy() {
 
     try {
       const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+      const nombreArchivo = `recibo-arriendo-${prof.name.replace(/\s+/g, "-").toLowerCase()}-${monthNames[month - 1].toLowerCase()}-${year}.html`;
+      if (isNativeApp()) { archivoApp.entregar(async () => blob, nombreArchivo); return; }
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -431,6 +436,7 @@ function ArriendoLegacy() {
           </div>
         </div>
       )}
+      {archivoApp.hoja}
     </div>
   );
 }
