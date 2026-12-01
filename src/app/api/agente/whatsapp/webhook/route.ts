@@ -12,6 +12,7 @@ import path from "node:path";
 import { POST as reservaPublica } from "@/app/api/public/book/route";
 import { ahoraChile } from "@/lib/agente/disponibilidad";
 import { formatPhoneCL } from "@/lib/phone";
+import { contextoDelCurso, REGLA_CURSO } from "@/lib/agente/curso";
 import { responderConIA, TOPE_IA_POR_DEFECTO, MODELO_IA } from "@/lib/agente/ia-respuesta";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { getResendClient } from "@/lib/resend-client";
@@ -441,7 +442,8 @@ const handlers = () => crearManejadoresWebhook({
           },
         };
       })(),
-      ia: async (tenantId, texto, datosNegocio, contactHash) => {
+      ia: async (tenantId, texto, datosNegocio, contactHash, opciones) => {
+        const soloCurso = opciones?.soloCurso === true;
         const llave = process.env.ANTHROPIC_API_KEY;
         if (!llave) return null;
         const c = await db.from("agent_ai_context").select("contexto,ia_activa,limite_mensual").eq("tenant_id", tenantId).maybeSingle();
@@ -453,9 +455,9 @@ const handlers = () => crearManejadoresWebhook({
         if (usados.error) return null;
         const total = (usados.data ?? []).reduce((a: number, r: any) => a + Number(r.total || 0), 0);
         if (total >= (typeof c.data.limite_mensual === "number" ? c.data.limite_mensual : TOPE_IA_POR_DEFECTO)) return null;
-        const temaPrevio = contactHash ? await leerTema(db, tenantId, contactHash, Date.now()) : [];
+        const temaPrevio = contactHash && !soloCurso ? await leerTema(db, tenantId, contactHash, Date.now()) : [];
         let temaNuevo: number[] = [];
-        const r = await responderConIA(texto, { contexto: c.data.contexto, nombreNegocio: datosNegocio?.negocio.nombre ?? null, guiada: process.env.AGENTE_IA_GUIADA !== "0", tema: temaPrevio, onTema: (ids) => { temaNuevo = ids; } }, {
+        const r = await responderConIA(texto, { contexto: soloCurso ? contextoDelCurso(c.data.contexto) : c.data.contexto, ...(soloCurso ? { reglaExtra: REGLA_CURSO } : {}), nombreNegocio: datosNegocio?.negocio.nombre ?? null, guiada: process.env.AGENTE_IA_GUIADA !== "0", tema: temaPrevio, onTema: (ids) => { temaNuevo = ids; } }, {
           llamar: async ({ modelo, sistema, usuario, maxTokens }) => {
             const res = await fetch("https://api.anthropic.com/v1/messages", {
               method: "POST", headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -468,9 +470,13 @@ const handlers = () => crearManejadoresWebhook({
             return typeof t === "string" ? t : null;
           },
         });
-        if (r !== null && contactHash && temaNuevo.length > 0) await guardarTema(db, tenantId, contactHash, temaNuevo, Date.now());
+        if (r !== null && !soloCurso && contactHash && temaNuevo.length > 0) await guardarTema(db, tenantId, contactHash, temaNuevo, Date.now());
         if (r !== null) await db.rpc("agent_whatsapp_contar", { p_tenant: tenantId, p_dia: ahoraChile(Date.now()).fecha, p_campo: "respuestas_ia" });
         return r;
+      },
+      mensajesDelCliente: async (tenantId, contactHash) => {
+        const r = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "entrante").gte("created_at", new Date(Date.now() - 3 * 86400000).toISOString()).order("created_at", { ascending: false }).limit(30);
+        return r.error ? [] : ((r.data ?? []) as any[]).map((m) => String(m.texto)).reverse();
       },
       // Falla cerrado: si no se puede leer el estado, lanza y el evento queda "fallido" sin responder.
       negocioInactivo: async tenantId => {
