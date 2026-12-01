@@ -22,6 +22,7 @@ import { respuestaDeAtraso, atrasoSobreElMargen, AVISO_ATRASO_LARGO } from "./at
 import { pideCambiar, cambiarPorChat, pideCancelar, cancelarPorChat, ofrecerCancelar, type OperacionesCancelar, type RespuestaCancelar } from "./cancelar-chat";
 import { paredSantiago } from "./recordatorios-whatsapp";
 import { TEXTO_COMPROBANTE } from "./pausa";
+import { origenesDelAviso } from "./interesados";
 import { responderAviso, tipoDeAviso } from "./aviso-cliente";
 import { esPedidoGeneral, preguntaPreferencia, consultaDePreferencia } from "./pedir-hora";
 import { respuestaManicure, textoManicure, esTextoManicure, esRespuestaManicure, listaDeManicure, TITULO_MANICURE_SEGUIR } from "./manicure";
@@ -162,6 +163,7 @@ export function crearManejadoresWebhook(config: {
           if (n && n.phoneNumberId === id && n.enabled && n.tenantId !== "ALL") businesses.set(id,n);
         }
         const messages = extraerMensajesEntrantes(payload,{sal:config.salHashes,resolverTenant:id=>businesses.get(id)?.tenantId ?? null});
+        const origenes = origenesDelAviso(payload);
         for (const entry of messages) {
           const n = businesses.get(entry.persistible.phone_number_id)!;
           let key: string | null = null;
@@ -187,8 +189,9 @@ export function crearManejadoresWebhook(config: {
             if (!current?.enabled || current.tenantId !== n.tenantId) { await deps.repo.terminar(n.tenantId,key,"procesado"); totals.omitidos++; continue; }
             const tipo = clasificarRespuestaCliente(text);
             const guardar = async (direccion: "entrante" | "saliente", tipoMsg: RegistroChat["tipo"], texto: string) => {
+              const origen = direccion === "entrante" ? origenes.get(p.id) : undefined;
               if (!deps.registrarChat) return;
-              try { await deps.registrarChat({ tenantId: n.tenantId, contactHash: p.remitenteHash, telefono: para, direccion, tipo: tipoMsg, texto }); } catch { /* el registro es un extra */ }
+              try { await deps.registrarChat({ tenantId: n.tenantId, contactHash: p.remitenteHash, telefono: para, direccion, tipo: tipoMsg, texto, ...(origen ? { origen } : {}) }); } catch { /* el registro es un extra */ }
             };
             const medioEntrante = entry.memoria.leerMedio();
             // De una foto o documento solo se guarda el número de Meta, para poder mostrarlo en la pantalla de conversaciones.

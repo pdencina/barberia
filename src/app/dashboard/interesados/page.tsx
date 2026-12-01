@@ -5,7 +5,7 @@ import { Download, Users } from "lucide-react";
 import { PageHeader, Panel } from "@/components/ui/premium";
 
 type Estado = "nuevo" | "contactado" | "descartado";
-interface Fila { id: string; telefono: string; primer_mensaje: string | null; tema: string; mensajes: number; primera_vez: string; ultima_vez: string; estado: Estado; acepta_promociones: boolean; no_contactar: boolean; notas: string | null; cliente: string | null }
+interface Fila { id: string; telefono: string; origen: string | null; primer_mensaje: string | null; tema: string; mensajes: number; primera_vez: string; ultima_vez: string; estado: Estado; acepta_promociones: boolean; no_contactar: boolean; notas: string | null; cliente: string | null }
 const TEMAS: Record<string, string> = { curso: "Curso", barberia: "Barbería", otro: "Otro" };
 const bonito = (t: string) => { const d = t.replace(/\D/g, ""); return d.startsWith("56") && d.length === 11 ? `+56 ${d[2]} ${d.slice(3, 7)} ${d.slice(7)}` : `+${d}`; };
 const fecha = (iso: string) => new Date(iso).toLocaleString("es-CL", { timeZone: "America/Santiago", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -54,6 +54,7 @@ export default function InteresadosPage() {
               </div>
               <div className="mt-1 flex flex-wrap gap-1 text-[10px] font-semibold">
                 <span className="rounded-full bg-sky-100 px-2 py-0.5 text-sky-800">{TEMAS[f.tema] ?? f.tema}</span>
+                {f.origen && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-violet-800">{f.origen}</span>}
                 {f.cliente && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-700">Ya es cliente</span>}
                 {f.no_contactar && <span className="rounded-full bg-red-100 px-2 py-0.5 text-red-700">No contactar</span>}
               </div>

@@ -15,10 +15,13 @@ const ETIQUETAS: { clave: Etiqueta; titulo: string; corto: string; color: string
   { clave: "confirmacion", titulo: "De confirmación hoy", corto: "Confirmación", color: "bg-emerald-100 text-emerald-700" },
 ];
 interface Conv { pausado?: boolean; porConfirmar?: string | null; etiquetas?: Etiqueta[]; contacto: string; telefono: string | null; cliente: string | null; total: number; entrantes: number; ultimo: { texto: string; direccion: "entrante" | "saliente"; created_at: string } }
+interface Ficha { cliente: string | null; proximas: { inicio: string; profesional: string; estado: string }[]; interesado: { tema: string; primeraVez: string; origen: string | null; mensajes: number } | null }
 interface Msg { id: string; direccion: "entrante" | "saliente"; tipo: string; texto: string; created_at: string }
 
 const telefonoBonito = (t: string | null) => { if (!t) return "Sin número"; const d = t.replace(/\D/g, ""); return d.startsWith("56") && d.length === 11 ? `+56 ${d[2]} ${d.slice(3, 7)} ${d.slice(7)}` : `+${d}`; };
 const hora = (iso: string) => new Date(iso).toLocaleString("es-CL", { timeZone: "America/Santiago", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+const cuando = (inicio: string) => { const [d, h] = inicio.split("T"); const [y, m, dd] = d.split("-").map(Number); return `${new Date(Date.UTC(y, m - 1, dd, 12)).toLocaleDateString("es-CL", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" })} a las ${h}`; };
+const TEMAS_FICHA: Record<string, string> = { curso: "el curso", barberia: "la barbería", otro: "información general" };
 const hace = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); return m < 1 ? "ahora" : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.floor(m / 60)} h` : `hace ${Math.floor(m / 1440)} d`; };
 
 export default function WhatsappChatsPage() {
@@ -31,6 +34,7 @@ export default function WhatsappChatsPage() {
   const [error, setError] = useState("");
   const [elegida, setElegida] = useState<Conv | null>(null);
   const [mensajes, setMensajes] = useState<Msg[]>([]);
+  const [ficha, setFicha] = useState<Ficha | null>(null);
   const [guardando, setGuardando] = useState(false);
   const hilo = useRef<HTMLDivElement>(null);
   const [corrigiendo, setCorrigiendo] = useState(false);
@@ -51,14 +55,14 @@ export default function WhatsappChatsPage() {
   }, []);
   const cargarHilo = useCallback(async (c: Conv) => {
     const r = await fetch(`/api/agente/chats?contacto=${c.contacto}`, { cache: "no-store" }); const j = await r.json().catch(() => ({}));
-    if (r.ok) setMensajes(j.mensajes ?? []);
+    if (r.ok) { setMensajes(j.mensajes ?? []); setFicha(j.ficha ?? null); }
   }, []);
 
   useEffect(() => { cargar(); const t = setInterval(cargar, 15000); return () => clearInterval(t); }, [cargar]);
   useEffect(() => { if (!elegida) return; cargarHilo(elegida); const t = setInterval(() => cargarHilo(elegida), 10000); return () => clearInterval(t); }, [elegida, cargarHilo]);
   useEffect(() => { const el = hilo.current; if (el) el.scrollTop = el.scrollHeight; }, [mensajes]);
 
-  useEffect(() => { setRevision(null); setAviso(""); setNuevo(""); setAprendiendo(null); }, [elegida?.contacto]);
+  useEffect(() => { setRevision(null); setAviso(""); setNuevo(""); setFicha(null); setAprendiendo(null); }, [elegida?.contacto]);
   const [accion, setAccion] = useState<string | null>(null);
   const [resultado, setResultado] = useState<{ contacto: string; texto: string; ok: boolean } | null>(null);
   async function ejecutar(c: Conv, tipo: "cerrar" | "redisparar") {
@@ -214,6 +218,15 @@ export default function WhatsappChatsPage() {
             {elegida && (
               <div>
                 <button onClick={() => setElegida(null)} className="mb-2 inline-flex items-center gap-1 text-xs text-brand-gray lg:hidden"><ArrowLeft className="h-3.5 w-3.5" />Volver</button>
+                {ficha && (
+                  <div className="mb-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-brand-dark dark:border-white/10 dark:bg-transparent">
+                    <p className="font-semibold">{ficha.cliente ? `Cliente: ${ficha.cliente}` : "Aún no es cliente registrado"}<span className="ml-2 text-xs font-normal text-brand-gray">{telefonoBonito(elegida.telefono)}</span></p>
+                    {ficha.proximas.length > 0
+                      ? <ul className="mt-1 space-y-0.5">{ficha.proximas.map((p, i) => <li key={i}>📅 <b>{cuando(p.inicio)}</b> con <b>{p.profesional}</b> <span className="text-xs text-brand-gray">({p.estado})</span></li>)}</ul>
+                      : <p className="mt-1 text-brand-gray">📅 Sin hora agendada</p>}
+                    <p className="mt-1 text-xs text-brand-gray">{ficha.interesado ? `Escribió por primera vez ${hora(ficha.interesado.primeraVez)} · consultó por ${TEMAS_FICHA[ficha.interesado.tema] ?? ficha.interesado.tema}` : "Sin registro de primer contacto"} · {ficha.interesado?.origen ? <b className="text-brand-dark">Viene de: {ficha.interesado.origen}</b> : "Origen: no viene de un anuncio detectado"}</p>
+                  </div>
+                )}
                 {pausadoAhora && <div className="mb-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800"><b>Agente pausado en este chat.</b> No responde nada a este cliente. Si manda una imagen, te llega aquí y se le acusa recibo.</div>}
                 <div className="mb-2 flex flex-wrap justify-end gap-2"><button onClick={() => pausar(!pausadoAhora)} disabled={pausando} className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-semibold disabled:opacity-50 ${pausadoAhora ? "border-emerald-300 bg-emerald-50 text-emerald-800" : "border-amber-300 text-amber-800 hover:bg-amber-50"}`}>{pausadoAhora ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}{pausando ? "…" : pausadoAhora ? "Reanudar agente" : "Pausar agente"}</button><button onClick={revisar} disabled={revisando} className="inline-flex items-center gap-1 rounded-xl border border-gray-200 px-3 py-1.5 text-xs font-semibold text-brand-dark hover:border-brand-blue/50 disabled:opacity-50"><Sparkles className="h-3.5 w-3.5" />{revisando ? "Revisando…" : "Revisar con IA"}</button></div>
                 {revision && (

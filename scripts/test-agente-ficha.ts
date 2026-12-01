@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import { origenDeReferral, origenesDelAviso } from "../src/lib/agente/interesados";
+assert.equal(origenDeReferral({ source_type: "ad", headline: "Curso de barbería 4 de enero", ctwa_clid: "SECRETO" }), "Anuncio: Curso de barbería 4 de enero");
+assert.equal(origenDeReferral({ source_type: "post" }), "Publicación");
+assert.equal(origenDeReferral(undefined), null);
+assert.ok(!String(origenDeReferral({ source_type: "ad", headline: "x", ctwa_clid: "SECRETO" })).includes("SECRETO"));
+const m = origenesDelAviso({ entry: [{ changes: [{ value: { messages: [{ id: "wamid.1", referral: { source_type: "ad", headline: "Promo" } }, { id: "wamid.2" }] } }] }] });
+assert.equal(m.get("wamid.1"), "Anuncio: Promo"); assert.equal(m.has("wamid.2"), false);
+assert.equal(origenesDelAviso("basura").size, 0);
+console.log("OK ficha: origen de anuncios sin guardar el identificador del clic.");
