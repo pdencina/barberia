@@ -1,6 +1,7 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import type { ProMonth } from "@/lib/ledger";
 import type { ProSalesDetail } from "@/lib/pro-sales-detail";
+import { logoEsClaro } from "@/lib/logo-claro";
 
 // Recibo en PDF por profesional y mes (Arriendo o Comision). Verde = lo que suma al profesional, rojo = lo que
 // le descuenta. Es un documento de apoyo del negocio: no reemplaza una liquidacion de sueldo ni una boleta.
@@ -57,10 +58,13 @@ export async function buildReceiptPdf(o: {
   // Encabezado: logo + negocio a la izquierda, tipo de recibo a la derecha.
   let textX = M;
   if (logoImg) {
-    const maxH = 46, scale = Math.min(maxH / logoImg.height, 140 / logoImg.width);
+    const maxH = 40, scale = Math.min(maxH / logoImg.height, 140 / logoImg.width);
     const w = logoImg.width * scale, h = logoImg.height * scale;
-    page.drawImage(logoImg, { x: M, y: y - h, width: w, height: h });
-    textX = M + w + 14;
+    // Logo blanco o muy claro: sobre el papel blanco no se ve, va sobre un cuadro oscuro.
+    const margen = o.logo && logoEsClaro(o.logo) ? 7 : 0;
+    if (margen) page.drawRectangle({ x: M, y: y - h - margen * 2, width: w + margen * 2, height: h + margen * 2, color: DARK });
+    page.drawImage(logoImg, { x: M + margen, y: y - h - margen, width: w, height: h });
+    textX = M + w + margen * 2 + 14;
   }
   text(o.businessName, textX, y - 18, 16, bold);
   text("Recibo del profesional", textX, y - 36, 10, font, GRAY);
