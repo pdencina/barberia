@@ -1,3 +1,4 @@
+import { TEXTO_COMPROBANTE } from "./pausa";
 // Consultas difíciles. Cuando el agente no sabe responder, se la pasa al dueño (número administrador) por el mismo chat de WhatsApp.
 // El dueño contesta con una instrucción ("3: dile que sí, sin costo"; o citando el aviso) y el agente:
 //  1) redacta la respuesta al cliente SOLO con esa instrucción y el contexto del negocio (si algo no queda claro, le pregunta al dueño);
@@ -41,7 +42,7 @@ export interface OperacionesConsulta {
   saberBorrar: (id: string) => Promise<void>;
 }
 
-export const TEXTO_IMAGEN_CLIENTE = "Recibí tu imagen 🙌 Una persona del equipo la revisa y te responde por aquí en un momento.";
+export const TEXTO_IMAGEN_CLIENTE = TEXTO_COMPROBANTE;
 export const TEXTO_ABONO_OK = "¡Listo, recibimos tu abono! ✅ Para dejar tu trabajo bien planificado, envíame por aquí 2 fotos de referencia de lo que quieres hacerte y fotos de tu cabello actual. Con eso te confirmamos tu día y hora.";
 export function avisoDeImagen(numero: number, otra = false): string {
   return `📎 *Consulta #${numero}*${otra ? " (otra imagen del mismo cliente)" : ""}: un cliente envió esta imagen. ¿Es el comprobante del abono o fotos de referencia?\n\nSi llegó el abono, escribe *${numero}: confirmado* y le pido las fotos. Para otra respuesta: *${numero}: tu instrucción*. Para cerrar: *${numero}: listo*.`;

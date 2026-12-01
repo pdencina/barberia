@@ -407,11 +407,18 @@ async function pruebasConsultas(){
     const enviarImg=async(f:ReturnType<typeof fixture>,tipo:string,id="media1")=>{await f.handlers.POST(request(payload({context:undefined,type:tipo,text:undefined,[tipo]:{id}})));};
     const x=armar(false);const medios:any[]=[];(x.f.deps as any).consultas.abrir=async(_n:any,_h:string,tel:string,pregunta:string,medio:any)=>{medios.push({tel,pregunta,medio});return true;};
     await enviarImg(x.f,"image","IMG-1");await enviarImg(x.f,"document","DOC-2");
-    check("consultas: imagen y documento se reenvían al dueño con su id",medios.length===2&&medios[0].medio.tipo==="image"&&medios[0].medio.id==="IMG-1"&&medios[1].medio.tipo==="document"&&x.f.sent.length===2&&x.f.sent.every(t=>t.includes("Recibí tu imagen")));
+    check("consultas: imagen y documento se reenvían al dueño con su id",medios.length===2&&medios[0].medio.tipo==="image"&&medios[0].medio.id==="IMG-1"&&medios[1].medio.tipo==="document"&&x.f.sent.length===2&&x.f.sent.every(t=>t.includes("recibimos la imagen")));
+    { // chat pausado: no responde texto; una imagen se avisa y se acusa recibo
+      const pz=armar(false);const abiertos:any[]=[];(pz.f.deps as any).pausado=async()=>true;(pz.f.deps as any).consultas.abrir=async(_n:any,_h:string,_t:string,_p:string,medio:any)=>{abiertos.push(medio);return true;};
+      await pz.f.handlers.POST(request(payload({context:undefined,type:"text",text:{body:"hola quiero pagar"}})));
+      check("pausa: un texto no recibe respuesta",pz.f.sent.length===0&&abiertos.length===0);
+      await enviarImg(pz.f,"image","IMG-9");
+      check("pausa: la imagen se avisa y se acusa recibo",abiertos.length===1&&abiertos[0].id==="IMG-9"&&pz.f.sent.length===1&&pz.f.sent[0].includes("recibimos la imagen"));
+    }
     const y=armar(false);(y.f.deps as any).consultas.abrir=async()=>false;await enviarImg(y.f,"image");
-    check("consultas: si no se puede avisar, la imagen se atiende como antes (no se calla)",y.f.sent.length===1&&!y.f.sent[0].includes("Recibí tu imagen"));
+    check("consultas: si no se puede avisar, la imagen se atiende como antes (no se calla)",y.f.sent.length===1&&!y.f.sent[0].includes("recibimos la imagen"));
     const z=armar(false);delete (z.f.deps as any).consultas;await enviarImg(z.f,"image");
-    check("consultas: sin la función activada, la imagen se atiende como antes",z.f.sent.length<=1&&z.f.sent.every(t=>!t.includes("Recibí tu imagen")));
+    check("consultas: sin la función activada, la imagen se atiende como antes",z.f.sent.length<=1&&z.f.sent.every(t=>!t.includes("recibimos la imagen")));
   }
 }
 async function pruebasManicure(){

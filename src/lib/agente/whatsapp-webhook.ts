@@ -21,6 +21,7 @@ import { manejarAprendizaje, botonesDeAprender, esBotonDeAprender, type Operacio
 import { respuestaDeAtraso, atrasoSobreElMargen, AVISO_ATRASO_LARGO } from "./atraso";
 import { pideCambiar, cambiarPorChat, pideCancelar, cancelarPorChat, ofrecerCancelar, type OperacionesCancelar, type RespuestaCancelar } from "./cancelar-chat";
 import { paredSantiago } from "./recordatorios-whatsapp";
+import { TEXTO_COMPROBANTE } from "./pausa";
 import { responderAviso, tipoDeAviso } from "./aviso-cliente";
 import { esPedidoGeneral, preguntaPreferencia, consultaDePreferencia } from "./pedir-hora";
 import { respuestaManicure, textoManicure, esTextoManicure, esRespuestaManicure, listaDeManicure, TITULO_MANICURE_SEGUIR } from "./manicure";
@@ -85,6 +86,8 @@ export interface DependenciasWebhook {
   registrarChat?: (r: RegistroChat) => Promise<void>;
   /** true = el dueño le escribió a mano a este contacto hace poco: el agente no responde "No entendí"; lo que no sepa se lo pasa al dueño. */
   conversacionHumana?: (n: NegocioWebhook, contactHash: string) => Promise<boolean>;
+  /** El dueño pausó al agente en este chat: no se responde. */
+  pausado?: (tenantId: string, contactHash: string) => Promise<boolean>;
   /** ¿Lo último que se le envió fue la confirmación de su hora? null = no se sabe (sin registro de conversaciones). */
   ultimoEnvioEsConfirmacion?: (tenantId: string, contactHash: string) => Promise<boolean | null>;
   // Modo Avanzado (IA): última etapa, solo si todo lo anterior no pudo responder. null = lo ve una persona.
@@ -187,7 +190,9 @@ export function crearManejadoresWebhook(config: {
               if (!deps.registrarChat) return;
               try { await deps.registrarChat({ tenantId: n.tenantId, contactHash: p.remitenteHash, telefono: para, direccion, tipo: tipoMsg, texto }); } catch { /* el registro es un extra */ }
             };
-            await guardar("entrante", tipoEntrante(p.tipo, esBoton), textoEntrante(p.tipo, typeof text === "string" ? text : null));
+            const medioEntrante = entry.memoria.leerMedio();
+            // De una foto o documento solo se guarda el número de Meta, para poder mostrarlo en la pantalla de conversaciones.
+            await guardar("entrante", tipoEntrante(p.tipo, esBoton), medioEntrante && !(typeof text === "string" && text.trim()) ? `[${medioEntrante.tipo === "image" ? "imagen" : "documento"}:${medioEntrante.id}]` : textoEntrante(p.tipo, typeof text === "string" ? text : null));
             // Negocio inactivo o suspendido: no se responde ni se avisa. Solo se conserva una baja pedida por el cliente.
             if (deps.negocioInactivo && await deps.negocioInactivo(n.tenantId)) {
               if (tipo === "no_quiero_mensajes") await deps.repo.guardarBaja(n.tenantId,p.remitenteHash);
@@ -229,6 +234,19 @@ export function crearManejadoresWebhook(config: {
                   }
                   if (!conBotones) await responder(respuestaAdmin);
                   await deps.repo.terminar(n.tenantId,key,"procesado"); totals.procesados++; continue; }
+              }
+            }
+            // Chat pausado por el dueño: el agente no responde. Solo una imagen o documento se le avisa al dueño y se acusa recibo.
+            if (deps.pausado && tipo !== "no_quiero_mensajes") {
+              let enPausa = false;
+              try { enPausa = await deps.pausado(n.tenantId,p.remitenteHash); } catch { enPausa = false; }
+              if (enPausa) {
+                if (medioEntrante && deps.consultas) {
+                  let abierta = false;
+                  try { abierta = await deps.consultas.abrir(n,p.remitenteHash,para,"imagen",medioEntrante); } catch { abierta = false; }
+                  if (abierta) await responder(TEXTO_COMPROBANTE);
+                }
+                await deps.repo.terminar(n.tenantId,key,"procesado"); totals.procesados++; continue;
               }
             }
             if (tipo === "no_quiero_mensajes") {

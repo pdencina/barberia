@@ -1,3 +1,4 @@
+import { MARCA_PAUSA, MARCA_REANUDA } from "@/lib/agente/pausa";
 import { paredSantiago } from "@/lib/agente/recordatorios-whatsapp";
 import { esUnicoProfesional } from "@/lib/profesional-unico";
 import { crearRepositorioDatosNegocio } from "@/lib/agente/datos-negocio";
@@ -301,6 +302,10 @@ const handlers = () => crearManejadoresWebhook({
         const uno = (x: any) => (Array.isArray(x) ? x[0] : x);
         return { nombre: String(dueño.name ?? ""), codigo: typeof dueño.checkin_code === "string" ? dueño.checkin_code : null,
           citas: filas.map((a) => ({ profesional: String(uno(a.barber)?.name ?? "Tu profesional"), fecha: String(a.date).slice(0, 10), hora: String(a.start_time).slice(11, 16), servicio: (a.services ?? []).map((s: any) => String(uno(s.service)?.name ?? "").trim()).filter(Boolean).join(", ") })) };
+      },
+      pausado: async (tenantId, contactHash) => {
+        const r = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).in("texto", [MARCA_PAUSA, MARCA_REANUDA]).order("created_at", { ascending: false }).limit(1);
+        return !r.error && r.data?.[0]?.texto === MARCA_PAUSA;
       },
       conversacionHumana: async (n, contactHash) => {
         const r = await db.from("agent_chats").select("id").eq("tenant_id", n.tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").like("texto", "[manual] %").gte("created_at", new Date(Date.now() - 12 * 3600000).toISOString()).limit(1);
