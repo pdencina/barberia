@@ -3,7 +3,7 @@
 export const DIAS_CONSERVAR_CHATS = 14;
 export type DireccionChat = "entrante" | "saliente";
 export type TipoChat = "texto" | "boton" | "imagen" | "documento" | "audio" | "plantilla" | "lista" | "archivo" | "otro";
-export interface RegistroChat { tenantId: string; contactHash: string; telefono: string | null; direccion: DireccionChat; tipo: TipoChat; texto: string }
+export interface RegistroChat { tenantId: string; contactHash: string; telefono: string | null; direccion: DireccionChat; tipo: TipoChat; texto: string; /** Solo si el mensaje llegó desde un anuncio de Meta. */ origen?: string }
 
 const limpiar = (t: string) => t.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").slice(0, 2000);
 

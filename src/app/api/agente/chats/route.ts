@@ -1,3 +1,4 @@
+import { fichaDelContacto } from "@/lib/agente/ficha";
 import { esMarcaPausa, MARCA_PAUSA } from "@/lib/agente/pausa";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
@@ -30,7 +31,9 @@ export async function GET(req: NextRequest) {
     if (!/^[a-f0-9]{16,128}$/.test(contacto)) return NextResponse.json({ error: "Conversación no válida" }, { status: 400 });
     const r = await db.from("agent_chats").select("id,direccion,tipo,texto,created_at,telefono").eq("tenant_id", c.tenantId).eq("contact_hash", contacto).order("created_at", { ascending: false }).limit(300);
     if (r.error) return falta(r.error) ? NextResponse.json({ error: "Falta aplicar la migración 020" }, { status: 409 }) : NextResponse.json({ error: "No se pudo leer" }, { status: 500 });
-    return NextResponse.json({ registrando, dias: DIAS_CONSERVAR_CHATS, mensajes: (r.data ?? []).reverse() });
+    const tel = ((r.data ?? []) as any[]).find((m) => m.telefono)?.telefono ?? null;
+    const ficha = await fichaDelContacto(db, c.tenantId, tel);
+    return NextResponse.json({ registrando, dias: DIAS_CONSERVAR_CHATS, mensajes: (r.data ?? []).reverse(), ficha });
   }
   const r = await db.from("agent_chats").select("contact_hash,telefono,direccion,tipo,texto,created_at").eq("tenant_id", c.tenantId).order("created_at", { ascending: false }).limit(2000);
   if (r.error) return falta(r.error) ? NextResponse.json({ error: "Falta aplicar la migración 020" }, { status: 409 }) : NextResponse.json({ error: "No se pudo leer" }, { status: 500 });
