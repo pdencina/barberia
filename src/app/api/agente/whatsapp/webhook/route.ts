@@ -21,7 +21,8 @@ import { botonesDeConsulta, avisoDeConsulta, avisoDeImagen, sistemaRedactor, ORD
 import { avisoCancelacion, crearRepositorioAccionesCita, EMPATIA, AVISO_PLAZO, HORAS_MIN_CANCELAR } from "@/lib/agente/acciones-cita";
 import { anticipacionCita } from "@/lib/agente/recordatorios-whatsapp";
 import { textoDeFecha } from "@/lib/agente/disponibilidad";
-import { registrarChat, purgarChats } from "@/lib/agente/chats";
+import { registrarChat, purgarChats, registraChats } from "@/lib/agente/chats";
+import { registrarInteresado } from "@/lib/agente/interesados";
 import { MARCA_MANUAL } from "@/lib/agente/chats-acceso";
 import { operacionesAprender } from "@/lib/agente/aprender-whatsapp-datos";
 import { sistemaComprension, leerDecision } from "@/lib/agente/comprension";
@@ -257,7 +258,7 @@ const handlers = () => crearManejadoresWebhook({
         },
       },
       derivarAlTelefono: true,
-      registrarChat: async (r) => { await registrarChat(db, r); if (Math.random() < 0.01) await purgarChats(db); },
+      registrarChat: async (r) => { await registrarChat(db, r); if (r.direccion === "entrante" && await registraChats(db, r.tenantId)) await registrarInteresado(db, { tenantId: r.tenantId, telefono: r.telefono, texto: r.texto }); if (Math.random() < 0.01) await purgarChats(db); },
       // El dueño le escribió a mano en las últimas 12 h (panel de conversaciones): el agente no tira el menú.
       ultimoEnvioEsConfirmacion: async (tenantId, contactHash) => {
         const r = await db.from("agent_chats").select("tipo").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").neq("texto", "[cerrado]").order("created_at", { ascending: false }).limit(1);
