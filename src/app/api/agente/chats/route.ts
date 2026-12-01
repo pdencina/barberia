@@ -1,3 +1,4 @@
+import { esMarcaPausa, MARCA_PAUSA } from "@/lib/agente/pausa";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { contextoChats } from "@/lib/agente/chats-acceso";
@@ -34,6 +35,9 @@ export async function GET(req: NextRequest) {
   const r = await db.from("agent_chats").select("contact_hash,telefono,direccion,tipo,texto,created_at").eq("tenant_id", c.tenantId).order("created_at", { ascending: false }).limit(2000);
   if (r.error) return falta(r.error) ? NextResponse.json({ error: "Falta aplicar la migración 020" }, { status: 409 }) : NextResponse.json({ error: "No se pudo leer" }, { status: 500 });
   const grupos = new Map<string, { contacto: string; telefono: string | null; ultimo: any; total: number; entrantes: number }>();
+  const pausados = new Set<string>(); const vistos = new Set<string>();
+  for (const m of (r.data ?? []) as any[]) { if (esMarcaPausa(m.texto) && !vistos.has(m.contact_hash)) { vistos.add(m.contact_hash); if (m.texto === MARCA_PAUSA) pausados.add(m.contact_hash); } }
+  r.data = ((r.data ?? []) as any[]).filter((m) => !esMarcaPausa(m.texto)); // las marcas de pausa no son mensajes
   for (const m of (r.data ?? []) as any[]) {
     const g = grupos.get(m.contact_hash) ?? { contacto: m.contact_hash, telefono: m.telefono ?? null, ultimo: m, total: 0, entrantes: 0 };
     if (g.ultimo.texto === MARCA_CERRADO && m.texto !== MARCA_CERRADO) g.ultimo = m; // la marca de cierre no es el último mensaje
@@ -69,7 +73,7 @@ export async function GET(req: NextRequest) {
     const tel = normalizarTelefonoWhatsApp(x.appointment?.client?.phone);
     if (tel) porConfirmar.set(tel, x.appointment_id); // queda la cita más próxima
   }
-  const conversaciones = lista.map((g) => ({ ...g, porConfirmar: g.telefono ? (porConfirmar.get(g.telefono) ?? null) : null, etiquetas: duenos.has(String(g.telefono)) ? [] : etiquetasDe(porContacto.get(g.contacto) ?? [], abiertas.has(g.contacto), ahora, dia), ultimo: { texto: String(g.ultimo.texto).slice(0, 140), direccion: g.ultimo.direccion, created_at: g.ultimo.created_at }, cliente: g.telefono ? (nombres.get(g.telefono) ?? nombres.get(g.telefono.replace(/^56/, "")) ?? null) : null }));
+  const conversaciones = lista.map((g) => ({ ...g, pausado: pausados.has(g.contacto), porConfirmar: g.telefono ? (porConfirmar.get(g.telefono) ?? null) : null, etiquetas: duenos.has(String(g.telefono)) ? [] : etiquetasDe(porContacto.get(g.contacto) ?? [], abiertas.has(g.contacto), ahora, dia), ultimo: { texto: String(g.ultimo.texto).slice(0, 140), direccion: g.ultimo.direccion, created_at: g.ultimo.created_at }, cliente: g.telefono ? (nombres.get(g.telefono) ?? nombres.get(g.telefono.replace(/^56/, "")) ?? null) : null }));
   return NextResponse.json({ registrando, comprension, dias: DIAS_CONSERVAR_CHATS, conversaciones, resumen });
 }
 
