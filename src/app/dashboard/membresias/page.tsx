@@ -8,6 +8,7 @@ import { contieneSinTildes } from "@/lib/busqueda";
 import { porCategoria } from "@/lib/categorias-servicios";
 import type { DemandMap } from "@/lib/demand-map";
 import { CuandoVale } from "./cuando-vale";
+import { Socios } from "./socios";
 import { AJUSTES_VACIOS, TERMINOS_BASE, clp, detalleValor, type AjustesPlan, type PlanMembresia, type PrecioPlan, type ServicioPlan } from "@/lib/membresias";
 
 type Servicio = { id: string; name: string; price: number; category?: string | null };
@@ -93,6 +94,7 @@ export default function MembresiasPage() {
   const [mapa, setMapa] = useState<DemandMap | null>(null);
   const [form, setForm] = useState<Form>(VACIO);
   const [guardando, setGuardando] = useState(false);
+  const [vista, setVista] = useState<"planes" | "socios">("planes");
   const set = (p: Partial<Form>) => setForm((f) => ({ ...f, ...p }));
   const ajustar = (p: Partial<AjustesPlan>) => setForm((f) => ({ ...f, settings: { ...f.settings, ...p } }));
   const st = form.settings;
@@ -195,6 +197,12 @@ export default function MembresiasPage() {
         </div>
       </header>
       {aviso && <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800 ring-1 ring-amber-200">{aviso}</p>}
+
+      <div className="flex w-fit gap-1 rounded-full bg-white p-1 shadow-sm ring-1 ring-gray-100">
+        {([["planes", "Planes"], ["socios", "Socios"]] as const).map(([k, l]) => <button key={k} type="button" onClick={() => setVista(k)} className={`rounded-full px-5 py-2 text-sm font-semibold transition ${vista === k ? "bg-brand-dark text-white" : "text-brand-gray"}`}>{l}</button>)}
+      </div>
+
+      {vista === "socios" ? <Socios tenantId={t} slug={tenant?.slug} /> : <>
 
       <div className="flex gap-3 overflow-x-auto pb-1">
         <button type="button" onClick={() => setForm(VACIO)} className={`flex min-w-[11rem] flex-shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed p-4 text-sm font-semibold transition ${!form.id ? "border-brand-blue bg-brand-blue/5 text-brand-blue" : "border-gray-200 text-brand-gray hover:border-brand-blue hover:text-brand-blue"}`}><Plus className="h-5 w-5" /> Nueva membresía</button>
@@ -482,6 +490,7 @@ export default function MembresiasPage() {
         </div>
       </aside>
       </div>
+      </>}
     </div>
   );
 }
