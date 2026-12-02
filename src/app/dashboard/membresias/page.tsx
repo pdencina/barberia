@@ -119,7 +119,7 @@ export default function MembresiasPage() {
       servicios: (p.servicios || []).map((s: any) => ({ ...s, quantity: s.quantity || 1 })),
       mensual: { on: !!men, price: men ? String(Number(men.price)) : "" },
       prepago: { on: !!pre, months: pre ? String(pre.months) : "6", price: pre ? String(Number(pre.price)) : "" },
-      settings: { ...AJUSTES_VACIOS, ...(p.settings || {}), consumibles: p.settings?.consumibles || [], extrasLibres: p.settings?.extrasLibres || [], reserva: { ...AJUSTES_VACIOS.reserva, ...(p.settings?.reserva || {}) }, mover: { ...AJUSTES_VACIOS.mover, ...(p.settings?.mover || {}) } },
+      settings: { ...AJUSTES_VACIOS, ...(p.settings || {}), consumibles: p.settings?.consumibles || [], extrasLibres: p.settings?.extrasLibres || [], reserva: { ...AJUSTES_VACIOS.reserva, ...(p.settings?.reserva || {}) }, mover: { ...AJUSTES_VACIOS.mover, ...(p.settings?.mover || {}) }, siguientes: { ...AJUSTES_VACIOS.siguientes, ...(p.settings?.siguientes || {}) } },
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -364,29 +364,76 @@ export default function MembresiasPage() {
         </div>
       </Paso>
 
-      <Paso n={7} titulo="Reservas y cambios de hora">
-        <span className={rotulo}>¿Cuándo reserva sus horas del mes?</span>
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <button type="button" className={opcion(st.reserva.modo === "al_pagar")} onClick={() => ajustar({ reserva: { ...st.reserva, modo: "al_pagar" } })}>
-            <p className="text-sm font-bold text-brand-dark">Al momento de pagar</p><p className="mt-0.5 text-xs text-brand-gray">Reserva todas sus horas del mes apenas paga.</p>
-          </button>
-          <div className={opcion(st.reserva.modo === "dias_mes")} onClick={() => ajustar({ reserva: { ...st.reserva, modo: "dias_mes" } })} role="button" tabIndex={0}>
-            <p className="text-sm font-bold text-brand-dark">Ciertos días de cada mes</p>
-            <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-brand-gray">
-              Del día <input type="number" min={1} max={28} className="w-14 rounded-lg bg-gray-100 px-2 py-1 text-center font-semibold text-brand-dark" value={st.reserva.diaDesde} onChange={(e) => ajustar({ reserva: { ...st.reserva, modo: "dias_mes", diaDesde: Number(e.target.value) } })} />
-              al <input type="number" min={1} max={28} className="w-14 rounded-lg bg-gray-100 px-2 py-1 text-center font-semibold text-brand-dark" value={st.reserva.diaHasta} onChange={(e) => ajustar({ reserva: { ...st.reserva, modo: "dias_mes", diaHasta: Number(e.target.value) } })} />
-            </p>
-          </div>
-        </div>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gray-50 p-4">
-          <div>
-            <p className="text-sm font-bold text-brand-dark">Puede mover su hora</p>
-            {st.mover.on
-              ? <p className="mt-0.5 flex items-center gap-1.5 text-xs text-brand-gray">Hasta <input type="number" min={1} max={168} className="w-14 rounded-lg bg-white px-2 py-1 text-center font-semibold text-brand-dark ring-1 ring-gray-200" value={st.mover.horasAntes} onChange={(e) => ajustar({ mover: { ...st.mover, horasAntes: Number(e.target.value) } })} /> horas antes de la cita</p>
-              : <p className="mt-0.5 text-xs text-brand-gray">Si está apagado, la hora no se puede cambiar.</p>}
-          </div>
-          <Interruptor on={st.mover.on} onChange={(v) => ajustar({ mover: { ...st.mover, on: v } })} label="Puede mover su hora" />
-        </div>
+      <Paso n={7} titulo="Reservas y cambios de hora" ayuda="Cómo agenda el socio su primera cita y las siguientes dentro del mes.">
+        {(() => {
+          const sg = st.siguientes;
+          const setSg = (p: Partial<typeof sg>) => ajustar({ siguientes: { ...sg, ...p } });
+          const num = "w-14 rounded-lg bg-white px-2 py-1 text-center text-xs font-semibold text-brand-dark ring-1 ring-gray-200";
+          return (
+            <div className="space-y-5">
+              {/* Línea de tiempo del mes */}
+              <ol className="flex flex-wrap items-center gap-2 rounded-2xl bg-gradient-to-r from-brand-blue/10 to-transparent px-4 py-3 text-xs font-medium text-brand-dark">
+                <li className="rounded-full bg-white px-3 py-1 shadow-sm">💳 Paga</li><li className="text-gray-400">→</li>
+                <li className="rounded-full bg-white px-3 py-1 shadow-sm">✂️ 1.ª cita</li><li className="text-gray-400">→</li>
+                <li className="rounded-full bg-white px-3 py-1 shadow-sm">{sg.correo ? `📩 Correo a los ${sg.correoDias} días` : "🔑 Agenda con su código"}</li><li className="text-gray-400">→</li>
+                <li className="rounded-full bg-white px-3 py-1 shadow-sm">✂️ 2.ª cita entre {sg.separacionMin} y {sg.separacionMax} días después</li>
+              </ol>
+
+              <div>
+                <span className={rotulo}>1 · Primera cita</span>
+                <div className="flex flex-col gap-3 sm:flex-row">
+                  <button type="button" className={opcion(st.reserva.modo === "al_pagar")} onClick={() => ajustar({ reserva: { ...st.reserva, modo: "al_pagar" } })}>
+                    <p className="text-sm font-bold text-brand-dark">Al momento de pagar</p><p className="mt-0.5 text-xs text-brand-gray">Elige su primera hora junto con el pago.</p>
+                  </button>
+                  <div className={opcion(st.reserva.modo === "dias_mes")} onClick={() => ajustar({ reserva: { ...st.reserva, modo: "dias_mes" } })} role="button" tabIndex={0}>
+                    <p className="text-sm font-bold text-brand-dark">Ciertos días de cada mes</p>
+                    <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-brand-gray">
+                      Del día <input type="number" min={1} max={28} className={num} value={st.reserva.diaDesde} onChange={(e) => ajustar({ reserva: { ...st.reserva, modo: "dias_mes", diaDesde: Number(e.target.value) } })} />
+                      al <input type="number" min={1} max={28} className={num} value={st.reserva.diaHasta} onChange={(e) => ajustar({ reserva: { ...st.reserva, modo: "dias_mes", diaHasta: Number(e.target.value) } })} />
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <span className={rotulo}>2 · Citas siguientes (2.ª, 3.ª…)</span>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-3 rounded-2xl bg-gray-50 p-4">
+                    <div><p className="text-sm font-bold text-brand-dark">🔑 Agenda con su código de cliente</p><p className="mt-0.5 text-xs text-brand-gray">Con su correo y su código entra al link de reserva y agenda desde ya. El profesional se lo recuerda al terminar.</p></div>
+                    <Interruptor on={sg.conCodigo} onChange={(v) => setSg({ conCodigo: v })} label="Agenda con su código" />
+                  </div>
+                  <div className="flex items-center justify-between gap-3 rounded-2xl bg-gray-50 p-4">
+                    <div>
+                      <p className="text-sm font-bold text-brand-dark">📩 Correo para agendar la siguiente</p>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-brand-gray">Le llega <input type="number" min={1} max={60} disabled={!sg.correo} className={num} value={sg.correoDias} onChange={(e) => setSg({ correoDias: Number(e.target.value) })} /> días después de cada visita, si aún no agendó.</p>
+                    </div>
+                    <Interruptor on={sg.correo} onChange={(v) => setSg({ correo: v })} label="Correo para agendar" />
+                  </div>
+                  <div className="rounded-2xl bg-gray-50 p-4">
+                    <p className="text-sm font-bold text-brand-dark">📅 Rango permitido entre citas</p>
+                    <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-brand-gray">
+                      La siguiente cita puede ser entre <input type="number" min={0} max={90} className={num} value={sg.separacionMin} onChange={(e) => setSg({ separacionMin: Number(e.target.value) })} />
+                      y <input type="number" min={1} max={90} className={num} value={sg.separacionMax} onChange={(e) => setSg({ separacionMax: Number(e.target.value) })} /> días después de la anterior.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <span className={rotulo}>3 · Cambios de hora</span>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gray-50 p-4">
+                  <div>
+                    <p className="text-sm font-bold text-brand-dark">Puede mover cualquiera de sus citas</p>
+                    {st.mover.on
+                      ? <p className="mt-0.5 flex items-center gap-1.5 text-xs text-brand-gray">Hasta <input type="number" min={1} max={168} className={num} value={st.mover.horasAntes} onChange={(e) => ajustar({ mover: { ...st.mover, horasAntes: Number(e.target.value) } })} /> horas antes, dentro del rango permitido.</p>
+                      : <p className="mt-0.5 text-xs text-brand-gray">Si está apagado, las horas no se pueden cambiar.</p>}
+                  </div>
+                  <Interruptor on={st.mover.on} onChange={(v) => ajustar({ mover: { ...st.mover, on: v } })} label="Puede mover su hora" />
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </Paso>
 
       <Paso n={8} titulo="Términos y condiciones">
