@@ -1,3 +1,4 @@
+import { planIncluye } from "@/lib/plan-access";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { calculateSubscriptionAmount, validateProfessionals, type BillingPeriod } from "@/lib/subscription-pricing";
@@ -108,7 +109,8 @@ async function handlePost(req: NextRequest) {
   // venga del cliente. Incluye el IVA (19%) y, si aplica, el descuento anual (20%).
   const { monto: montoPlan, frequency } = calculateSubscriptionAmount(planConfig, professionals, lite ? "monthly" : billingPeriod);
   // Asistente de WhatsApp (adicional): se cobra completo, sin descuentos. Lite no lo admite.
-  const asistente = ASISTENTE_EN_VENTA && !lite && esAsistente(whatsapp_addon) ? whatsapp_addon : null;
+  // El "agente" es solo para Basic y Starter: en Pro o superior ya viene incluido y nunca se cobra aparte.
+  const asistente = ASISTENTE_EN_VENTA && !lite && esAsistente(whatsapp_addon) && !(whatsapp_addon === "agente" && planIncluye(plan, "pro")) ? whatsapp_addon : null;
   const extra = asistente ? montoAsistente(asistente, billingPeriod) : 0;
   const monto = montoPlan + extra;
 

@@ -1,3 +1,4 @@
+import { esAsistente } from "@/lib/asistente-whatsapp";
 import { type AppTheme, isAppTheme } from "@/lib/themes";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, getCurrentUserRoleAndTenant, resolveTenantForRequest } from "@/lib/supabase/server";
@@ -28,6 +29,9 @@ export async function GET(req: NextRequest) {
   if (!tenant) {
     return NextResponse.json({ tenant: null, features: [] });
   }
+  // Complemento de agente WhatsApp comprado (migración 194). Sin la columna, no hay complemento.
+  const addon = await supabase.from("tenants").select("whatsapp_addon").eq("id", tenantId).maybeSingle();
+  (tenant as any).agente_complemento = !addon.error && esAsistente((addon.data as any)?.whatsapp_addon);
 
   // Get plan features
   const { data: planConfig } = await supabase
