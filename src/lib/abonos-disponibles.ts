@@ -19,6 +19,17 @@ export function elegirAbonos(disponibles: AbonoDisponible[], tope: number): { us
 }
 
 const ESTADOS_NO_OFRECER = ["completed", "no_show"]; // la cita ya se atendió (o no llegó): ese abono ya tuvo su destino
+// El abono de OTRA cita solo se ofrece si esa cita ya no existe (se canceló y la clienta reservó de nuevo). Si esa cita sigue
+// vigente (agendada, confirmada o en curso, por ejemplo una de diciembre), el abono es de esa cita y no se descuenta de otra.
+const ESTADOS_ABONO_LIBRE = ["cancelled"];
+
+// Puro: ¿este abono se puede descontar en la cita que se está cobrando?
+export function abonoOfrecible(a: { citaId: string | null; citaEstado: string | null }, citaCobrada: string | null | undefined): boolean {
+  if (a.citaId && a.citaId === citaCobrada) return true;                      // el abono de la propia cita siempre cuenta
+  if (!a.citaId) return true;                                                   // pagado sin cita asociada
+  if (ESTADOS_NO_OFRECER.includes(a.citaEstado || "")) return false;           // esa cita ya se atendió o no llegó
+  return a.citaEstado === null || ESTADOS_ABONO_LIBRE.includes(a.citaEstado);   // cita borrada o cancelada: el abono quedó libre
+}
 
 // Busca los abonos disponibles de una persona (por cita, cliente o correo). Tolera que falte la migración 152.
 export async function buscarAbonosDisponibles(sb: any, o: { tenantId: string; clientId?: string | null; appointmentId?: string | null }): Promise<AbonoDisponible[]> {
@@ -55,8 +66,8 @@ export async function buscarAbonosDisponibles(sb: any, o: { tenantId: string; cl
   if (ids.length) { const { data: ap } = await sb.from("appointments").select("id, status").in("id", ids); for (const a of ap || []) estados.set(a.id, a.status); }
   return lista
     .map((f: any): AbonoDisponible => ({ paymentId: f.payment_id, monto: Math.max(0, Math.round(Number(f.amount) || 0)), citaId: f.appointment_id || null, fecha: String(f.created_at || ""), citaEstado: f.appointment_id ? (estados.get(f.appointment_id) ?? null) : null }))
-    // La cita que se está cobrando ahora siempre cuenta; las otras solo si su cita no se atendió ya.
-    .filter((a) => a.monto > 0 && (a.citaId === o.appointmentId || !ESTADOS_NO_OFRECER.includes(a.citaEstado || "")));
+    // La cita que se está cobrando ahora siempre cuenta; las otras solo si su cita quedó libre (cancelada o borrada).
+    .filter((a) => a.monto > 0 && abonoOfrecible(a, o.appointmentId));
 }
 
 // Sin la tabla/columna nuevas: solo el abono de la propia cita, como funcionaba antes.
