@@ -17,7 +17,7 @@ import { NotificationBell } from "@/components/layout/notification-bell";
 import { Role } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { esLite, liteIncluye } from "@/lib/plan-lite";
-import { planPermite, type Capacidad } from "@/lib/plan-access";
+import { planPermite, negocioPermite, type Capacidad } from "@/lib/plan-access";
 import {
   LayoutDashboard, Wallet, DollarSign, ShoppingCart, Package, Users,
   Calendar, CalendarCheck, CalendarDays, MapPin, Receipt, BarChart3,
@@ -282,7 +282,7 @@ export function Sidebar({ userName, userRole, tenantName, isSoloBusiness }: Side
     if (item.href === "/dashboard/membresias" && !membresiasVisibles(effectiveTenantName)) return null;
     if (item.onlyRoles && !item.onlyRoles.includes(effectiveRole)) return null;
     if (item.liteOnly && !esLite(overrideTenant?.plan)) return null;
-    if (item.hideIfNoCap && item.cap && overrideTenant?.plan && !planPermite(overrideTenant.plan, item.cap)) return null;   // Mi Agenda: solo con 2 o más profesionales
+    if (item.hideIfNoCap && item.cap && overrideTenant?.plan && !negocioPermite(overrideTenant, item.cap)) return null;   // Mi Agenda: solo con 2 o más profesionales
     const whitelist = ROLE_MENU_ACCESS[effectiveRole];
     const roleLocked = whitelist ? !whitelist.includes(item.href) : !isAtLeast(item.minRole);
 
@@ -292,7 +292,7 @@ export function Sidebar({ userName, userRole, tenantName, isSoloBusiness }: Side
     const planLocked =
       (!!item.feature && !hasPlanFeature(item.feature)) ||
       (!!item.basicLocked && overrideTenant?.plan === "basic") ||
-      (!!item.cap && !!overrideTenant?.plan && !planPermite(overrideTenant.plan, item.cap)) ||
+      (!!item.cap && !!overrideTenant?.plan && !negocioPermite(overrideTenant, item.cap)) ||
       (esLite(overrideTenant?.plan) && !liteIncluye(item.href));
     const locked = roleLocked || planLocked;
 

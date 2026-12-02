@@ -77,3 +77,6 @@ export const CAPACIDADES: Record<Capacidad, PlanId> = {
   inventario: "pro", sucursales: "pro", honorarios: "pro", publicidad: "pro", agenteWhatsapp: "pro", caja: "pro", libroProfesional: "pro", avisosCaja: "pro",
 };
 export const planPermite = (plan: string | null | undefined, cap: Capacidad): boolean => planIncluye(plan, CAPACIDADES[cap]);
+/** Como planPermite, pero el agente de WhatsApp también se abre en Basic/Starter si el negocio compró el complemento (tenants.whatsapp_addon). */
+export const negocioPermite = (t: { plan?: string | null; agente_complemento?: boolean } | null | undefined, cap: Capacidad): boolean =>
+  planPermite(t?.plan, cap) || (cap === "agenteWhatsapp" && t?.agente_complemento === true);

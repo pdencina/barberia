@@ -23,6 +23,8 @@ interface TenantInfo {
   // src/app/dashboard/onboarding/page.tsx y supabase/migrations/077_onboarding.sql.
   onboarding_completed: boolean;
   onboarding_step: number;
+  // Compró el complemento de agente WhatsApp (Basic/Starter).
+  agente_complemento?: boolean;
 }
 
 interface TenantContextType {

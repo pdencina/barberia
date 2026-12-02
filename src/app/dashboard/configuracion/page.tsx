@@ -3,7 +3,7 @@
 import { ThemePicker } from "@/components/settings/theme-picker";
 import { type AppTheme, THEMES, normalizeTheme } from "@/lib/themes";
 import { BookingRuleCard } from "@/components/settings/booking-rule-card";
-import { planPermite, type Capacidad } from "@/lib/plan-access";
+import { planPermite, negocioPermite, type Capacidad } from "@/lib/plan-access";
 import { PlazoCambiosCard } from "@/components/settings/plazo-cambios-card";
 import { NotificationsCard } from "@/components/settings/notifications-card";
 import { TeamTabBarCard } from "@/components/settings/tab-bar-cards";
@@ -61,7 +61,7 @@ export default function ConfiguracionPage() {
   const { tenant: tenantLite } = useTenant();
   const lite = tenantLite?.plan === "lite";
   const planCfg = tenantLite?.plan;
-  const puedeCfg = (c: Capacidad) => !planCfg || planPermite(planCfg, c);   // sin plan (super admin sin negocio): se ve todo
+  const puedeCfg = (c: Capacidad) => !planCfg || negocioPermite(tenantLite, c);   // sin plan (super admin sin negocio): se ve todo
   const [tenantSlug, setTenantSlug] = useState<string | null>(null);
   const [tenantId, setTenantId] = useState<string | null>(null);
   // For a super_admin (no own tenant): let them pick which business to configure,
