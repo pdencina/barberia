@@ -313,8 +313,8 @@ const handlers = () => crearManejadoresWebhook({
         const r = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).in("texto", [MARCA_PAUSA, MARCA_REANUDA]).order("created_at", { ascending: false }).limit(1);
         return !r.error && r.data?.[0]?.texto === MARCA_PAUSA;
       },
-      conversacionHumana: async (n, contactHash) => {
-        const r = await db.from("agent_chats").select("id").eq("tenant_id", n.tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").like("texto", "[manual] %").gte("created_at", new Date(Date.now() - 12 * 3600000).toISOString()).limit(1);
+      conversacionHumana: async (n, contactHash, horas = 12) => {
+        const r = await db.from("agent_chats").select("id").eq("tenant_id", n.tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").like("texto", "[manual] %").gte("created_at", new Date(Date.now() - horas * 3600000).toISOString()).limit(1);
         return !r.error && (r.data?.length ?? 0) > 0;
       },
       // Consultas difíciles (migración 016): el agente se las pasa al dueño por WhatsApp, redacta la respuesta con su instrucción y la guarda.

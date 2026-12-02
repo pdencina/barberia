@@ -89,7 +89,8 @@ export interface DependenciasWebhook {
   /** Registro de conversaciones para que el dueño las revise (solo si el negocio lo encendió). Mejor esfuerzo: nunca debe romper la atención. */
   registrarChat?: (r: RegistroChat) => Promise<void>;
   /** true = el dueño le escribió a mano a este contacto hace poco: el agente no responde "No entendí"; lo que no sepa se lo pasa al dueño. */
-  conversacionHumana?: (n: NegocioWebhook, contactHash: string) => Promise<boolean>;
+  /** ¿Una persona del equipo le escribió a mano a este cliente en las últimas `horas` (por defecto 12)? */
+  conversacionHumana?: (n: NegocioWebhook, contactHash: string, horas?: number) => Promise<boolean>;
   /** El dueño pausó al agente en este chat: no se responde. */
   pausado?: (tenantId: string, contactHash: string) => Promise<boolean>;
   /** ¿Lo último que se le envió fue la confirmación de su hora? null = no se sabe (sin registro de conversaciones). */
@@ -214,6 +215,8 @@ export function crearManejadoresWebhook(config: {
               // Derivación al equipo: la primera vez se adapta a lo que pidió (cancelar, cambiar hora...) y pide los datos que el equipo necesita;
               // la segunda se cambia la frase y la tercera no se repite.
               if (body === TEXTO_AL_CLIENTE) {
+                // Si una persona del equipo le escribió hace poco, el agente no se mete con "déjame confirmarlo": la consulta igual queda avisada.
+                if (deps.conversacionHumana) { let humana = false; try { humana = await deps.conversacionHumana(n,p.remitenteHash,4); } catch { humana = false; } if (humana) return; }
                 let veces = 0;
                 if (deps.derivacionesRecientes) { try { veces = await deps.derivacionesRecientes(n.tenantId,p.remitenteHash); } catch { veces = 0; } }
                 if (veces >= 2) return;
@@ -682,6 +685,7 @@ export function crearManejadoresWebhook(config: {
                   if (deps.consultas && (humana || esConsultable(text))) { try { consultada = await deps.consultas.abrir(n,p.remitenteHash,para,text); } catch { consultada = false; } }
                   if (consultada) { await responder(TEXTO_AL_CLIENTE); await contar("derivadas_persona"); }
                   else if (humana) { await contar("derivadas_persona"); } // el dueño ya está atendiendo a mano: no se le tira el menú
+                  else if (!/[a-záéíóúüñ0-9]/i.test(text)) { /* solo emojis o signos (un 😐, un 👍): no se responde con el menú */ }
                   else {
                   // No entendido o solo saluda: opciones en vez de derivar (no se avisa al administrador).
                   await responder(textoMenu(datosMenu, esSaludo(text) ? "saludo" : "no_entendi"));
