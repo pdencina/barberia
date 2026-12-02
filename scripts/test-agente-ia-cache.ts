@@ -1,6 +1,6 @@
 // Caché de prompt y medición de uso: lógica pura, sin red.
 import assert from "node:assert/strict";
-import { armarSistema, cacheActivo, leerUso, aciertoCache, lineaUso } from "../src/lib/agente/ia-cache";
+import { armarSistema, cacheActivo, leerUso, aciertoCache, lineaUso, lineaError } from "../src/lib/agente/ia-cache";
 import { responderConIA, REGLA_HISTORIAL } from "../src/lib/agente/ia-respuesta";
 
 (async () => {
@@ -28,5 +28,7 @@ import { responderConIA, REGLA_HISTORIAL } from "../src/lib/agente/ia-respuesta"
   assert.equal(vistos[0].sistemaBase, vistos[1].sistemaBase, "la base no cambia entre mensajes");
   assert.equal(vistos[0].sistemaExtra, ""); assert.equal(vistos[1].sistemaExtra, REGLA_HISTORIAL);
   for (const v of vistos) assert.equal(v.sistema, (v.sistemaBase ?? "") + (v.sistemaExtra ?? ""));
+  assert.equal(lineaError("guiada", 400, JSON.stringify({ error: { type: "invalid_request_error", message: "cache_control no permitido" } })), '[agente-ia-error] {"etapa":"guiada","estado":400,"error":"invalid_request_error: cache_control no permitido"}');
+  assert.ok(lineaError("x", 500, "no es json").includes('"error":"no es json"'));
   console.log("ok ia-cache");
 })();

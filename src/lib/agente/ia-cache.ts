@@ -32,3 +32,10 @@ export function aciertoCache(u: UsoIA): number {
 export function lineaUso(etapa: string, u: UsoIA): string {
   return `[agente-ia-uso] ${JSON.stringify({ etapa, ...u, acierto: aciertoCache(u) })}`;
 }
+
+/** Línea para los logs cuando Anthropic rechaza la llamada: estado y tipo/mensaje del error, recortado. Sin texto del cliente. */
+export function lineaError(etapa: string, estado: number, cuerpo: string): string {
+  let msg = "";
+  try { const e = JSON.parse(cuerpo)?.error; msg = `${typeof e?.type === "string" ? e.type : ""}: ${typeof e?.message === "string" ? e.message : ""}`; } catch { msg = String(cuerpo).slice(0, 200); }
+  return `[agente-ia-error] ${JSON.stringify({ etapa, estado, error: msg.slice(0, 300) })}`;
+}

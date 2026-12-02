@@ -16,7 +16,7 @@ import { formatPhoneCL } from "@/lib/phone";
 import { contextoDelCurso, REGLA_CURSO } from "@/lib/agente/curso";
 import { responderConIA, TOPE_IA_POR_DEFECTO, MODELO_IA } from "@/lib/agente/ia-respuesta";
 import { resumenDeTraspaso, resumenTraspasoActivo } from "@/lib/agente/traspaso-resumen";
-import { armarSistema, cacheActivo, leerUso, lineaUso } from "@/lib/agente/ia-cache";
+import { armarSistema, cacheActivo, leerUso, lineaUso, lineaError } from "@/lib/agente/ia-cache";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { getResendClient } from "@/lib/resend-client";
 import { TEXTOS_DERIVADOS } from "@/lib/agente/derivacion";
@@ -490,7 +490,11 @@ const handlers = () => crearManejadoresWebhook({
               body: JSON.stringify({ model: modelo || MODELO_IA, max_tokens: maxTokens, thinking: { type: "disabled" }, system: sys, messages: [{ role: "user", content: usuario }] }),
               signal: AbortSignal.timeout(8000),
             });
-            if (!res.ok) return null;
+            if (!res.ok) {
+              // Diagnóstico (solo con AGENTE_IA_USO_LOG=1): qué rechazó Anthropic. El cuerpo del error no lleva texto del cliente.
+              if (process.env.AGENTE_IA_USO_LOG === "1") console.warn(lineaError(etapa ?? "ia", res.status, await res.text().catch(() => "")));
+              return null;
+            }
             const j: any = await res.json().catch(() => null);
             if (process.env.AGENTE_IA_USO_LOG === "1") { const u = leerUso(j); if (u) console.info(lineaUso(etapa ?? "ia", u)); }
             const t = j?.content?.find?.((b: any) => b?.type === "text")?.text;
