@@ -1,5 +1,6 @@
 // npx tsx scripts/test-membresias-reglas.ts
 import { AJUSTES_VACIOS, limpiarAjustes } from "../src/lib/membresias";
+import { valorUnitario } from "../src/lib/membresias-comision";
 import { cupos, puedeMover, tocaCorreo, validarFecha, validarHora, type Contexto } from "../src/lib/membresias-reglas";
 
 let fallas = 0;
@@ -37,6 +38,14 @@ ok("correo no se repite", tocaCorreo(visitada, "2026-12-02") === null);
 ok("correo no antes de 7 días", tocaCorreo({ ...visitada, hoy: "2026-12-05" }, null) === null);
 ok("profesional no incluido", !!validarFecha({ ...base, ajustes: { ...ajustes, profesionalIds: ["b2"] } }, "2026-12-02", "corte", "b1"));
 ok("prepago 6 meses suma cupos", cupos({ ...base, kind: "prepago" }, 6)[0].total === 18);
+
+// Valor unitario con los números del PDF de Estudio Levels (Plus: 3 cortes con cejas a $19.000 normal).
+const snap = { servicios: [{ service_id: "corte", role: "principal", quantity: 3, rule: null, choice_group: null, applies_to: "todas", price: 19000 }, { service_id: "cejas", role: "extra", quantity: 1, rule: "cada_sesion", choice_group: null, applies_to: "todas", price: 3000 }] };
+ok("Plus mensual: $15.490 por visita", valorUnitario({ price: 46470, price_kind: "mensual", months: 1, plan_snapshot: snap }, "corte") === 15490);
+ok("Plus prepago 6 meses: $14.990 por visita", valorUnitario({ price: 269820, price_kind: "prepago", months: 6, plan_snapshot: snap }, "corte") === 14990);
+const dos = { servicios: [{ service_id: "corte", role: "principal", quantity: 2, applies_to: "todas", price: 12000 }, { service_id: "barba", role: "principal", quantity: 1, applies_to: "todas", price: 8000 }] };
+const u1 = valorUnitario({ price: 25000, price_kind: "mensual", months: 1, plan_snapshot: dos }, "corte"), u2 = valorUnitario({ price: 25000, price_kind: "mensual", months: 1, plan_snapshot: dos }, "barba");
+ok("reparte en proporción al precio normal", u1 === 9375 && u2 === 6250 && 2 * u1 + u2 === 25000);
 
 console.log(fallas ? `\n${fallas} falla(s)` : "\nTodo OK");
 process.exit(fallas ? 1 : 0);
