@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Minus, Plus, Trash2, X } from "lucide-react";
+import { Check, Crown, Gift, Minus, Plus, Trash2, X } from "lucide-react";
 import { useTenant } from "@/lib/tenant-context";
 import { useToast } from "@/components/ui/toast";
 import { contieneSinTildes } from "@/lib/busqueda";
@@ -13,16 +13,26 @@ import { AJUSTES_VACIOS, TERMINOS_BASE, clp, detalleValor, type AjustesPlan, typ
 type Servicio = { id: string; name: string; price: number; category?: string | null };
 interface Form { id?: string; name: string; description: string; max: string; active: boolean; servicios: ServicioPlan[]; mensual: { on: boolean; price: string }; prepago: { on: boolean; months: string; price: string }; settings: AjustesPlan }
 const VACIO: Form = { name: "", description: "", max: "", active: true, servicios: [], mensual: { on: true, price: "" }, prepago: { on: false, months: "6", price: "" }, settings: AJUSTES_VACIOS };
-const campo = "w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-brand-dark outline-none focus:border-brand-blue";
-const rotulo = "mb-1.5 block text-xs font-semibold text-brand-gray";
-const chip = (on: boolean) => `rounded-full border px-3.5 py-1.5 text-xs font-semibold ${on ? "border-brand-blue bg-brand-blue text-white" : "border-gray-200 bg-white text-brand-gray"}`;
+const campo = "w-full rounded-2xl border border-transparent bg-gray-50 px-4 py-3 text-sm text-brand-dark outline-none transition placeholder:text-gray-400 focus:border-brand-blue/40 focus:bg-white focus:ring-4 focus:ring-brand-blue/10";
+const rotulo = "mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-gray-400";
+const chip = (on: boolean) => `rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${on ? "bg-brand-dark text-white shadow-sm" : "bg-gray-100 text-brand-gray hover:bg-gray-200"}`;
+// Tarjeta de opción grande (reemplaza casillas y botones sueltos).
+const opcion = (on: boolean) => `flex-1 rounded-2xl border-2 p-4 text-left transition ${on ? "border-brand-blue bg-brand-blue/5" : "border-gray-100 bg-white hover:border-gray-200"}`;
+
+function Interruptor({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label?: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={`relative h-6 w-11 flex-shrink-0 rounded-full transition ${on ? "bg-brand-blue" : "bg-gray-300"}`}>
+      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "left-[22px]" : "left-0.5"}`} />
+    </button>
+  );
+}
 
 function Paso({ n, titulo, ayuda, children }: { n: number; titulo: string; ayuda?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-2xl border border-gray-100 bg-white p-5">
-      <div className="mb-3 flex items-start gap-3">
-        <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-brand-blue text-sm font-bold text-white">{n}</span>
-        <div><h2 className="font-semibold text-brand-dark">{titulo}</h2>{ayuda && <p className="text-xs text-brand-gray">{ayuda}</p>}</div>
+    <section className="rounded-3xl bg-white p-6 shadow-[0_1px_3px_rgba(0,0,0,0.04),0_8px_24px_-12px_rgba(0,0,0,0.08)] ring-1 ring-gray-100">
+      <div className="mb-5 flex items-start gap-3.5">
+        <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-blue to-teal-700 text-sm font-bold text-white shadow-sm">{n}</span>
+        <div className="pt-0.5"><h2 className="text-base font-bold tracking-tight text-brand-dark">{titulo}</h2>{ayuda && <p className="mt-0.5 text-xs text-brand-gray">{ayuda}</p>}</div>
       </div>
       {children}
     </section>
@@ -31,10 +41,10 @@ function Paso({ n, titulo, ayuda, children }: { n: number; titulo: string; ayuda
 
 function Cantidad({ valor, onChange }: { valor: number; onChange: (n: number) => void }) {
   return (
-    <div className="flex items-center rounded-full border border-gray-200">
-      <button type="button" aria-label="Menos" className="p-1.5 text-brand-gray" onClick={() => onChange(Math.max(1, valor - 1))}><Minus className="h-3.5 w-3.5" /></button>
+    <div className="flex items-center rounded-full bg-gray-100 p-0.5">
+      <button type="button" aria-label="Menos" className="rounded-full p-1.5 text-brand-gray hover:bg-white" onClick={() => onChange(Math.max(1, valor - 1))}><Minus className="h-3.5 w-3.5" /></button>
       <span className="w-6 text-center text-sm font-semibold text-brand-dark">{valor}</span>
-      <button type="button" aria-label="Más" className="p-1.5 text-brand-gray" onClick={() => onChange(Math.min(60, valor + 1))}><Plus className="h-3.5 w-3.5" /></button>
+      <button type="button" aria-label="Más" className="rounded-full p-1.5 text-brand-gray hover:bg-white" onClick={() => onChange(Math.min(60, valor + 1))}><Plus className="h-3.5 w-3.5" /></button>
     </div>
   );
 }
@@ -45,8 +55,8 @@ function ListaServicios({ lista, elegidos, onToggle, fila }: { lista: Servicio[]
   const visibles = lista.filter((s) => !buscar.trim() || contieneSinTildes(s.name, buscar));
   const grupos = porCategoria(visibles);
   return (
-    <div className="rounded-xl border border-gray-200">
-      <div className="border-b border-gray-100 p-2"><input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar servicio" className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-brand-blue" /></div>
+    <div className="overflow-hidden rounded-2xl ring-1 ring-gray-100">
+      <div className="bg-gray-50/70 p-2"><input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar servicio" className="w-full rounded-xl bg-white px-3.5 py-2.5 text-sm outline-none ring-1 ring-gray-100 focus:ring-brand-blue/30" /></div>
       <div className="max-h-80 overflow-y-auto p-1">
         {grupos.map((g) => (
           <div key={g.nombre}>
@@ -169,23 +179,39 @@ export default function MembresiasPage() {
 
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4 p-4 md:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-brand-dark">Membresías</h1>
-          <p className="text-sm text-brand-gray">Arma tu membresía de pago mensual paso a paso.</p>
+    <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
+      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-dark via-slate-800 to-teal-900 p-6 text-white md:p-8">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-teal-400/20 blur-3xl" />
+        <div className="relative flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <span className="flex w-fit items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider"><Crown className="h-3.5 w-3.5" /> Membresías</span>
+            <h1 className="mt-3 text-3xl font-bold tracking-tight">Clientes que vuelven cada mes</h1>
+            <p className="mt-1 max-w-lg text-sm text-white/70">Arma planes de pago mensual con tus servicios, regalos y reglas.</p>
+          </div>
+          <div className="flex items-center gap-3 rounded-2xl bg-white/10 px-4 py-3 backdrop-blur">
+            <div className="text-right"><p className="text-sm font-semibold">{enabled ? "Activadas" : "Apagadas"}</p><p className="text-[11px] text-white/60">{enabled ? "Se pueden vender" : "Solo tú las ves"}</p></div>
+            <Interruptor on={enabled} onChange={interruptor} label="Activar membresías" />
+          </div>
         </div>
-        <button type="button" onClick={interruptor} className={chip(enabled)} aria-pressed={enabled}>{enabled ? "Activadas para el negocio" : "Apagadas (solo tú las ves)"}</button>
-      </div>
-      {aviso && <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{aviso}</p>}
+      </header>
+      {aviso && <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800 ring-1 ring-amber-200">{aviso}</p>}
 
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        <button type="button" onClick={() => setForm(VACIO)} className="flex flex-shrink-0 items-center gap-1.5 rounded-full bg-brand-blue px-4 py-2 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> Nueva membresía</button>
-        {planes.map((p) => (
-          <button key={p.id} type="button" onClick={() => editar(p)} className={`flex-shrink-0 rounded-full border px-4 py-2 text-sm font-semibold ${form.id === p.id ? "border-brand-blue text-brand-blue" : "border-gray-200 text-brand-dark"} ${p.active === false ? "opacity-50" : ""}`}>{p.name}</button>
-        ))}
+      <div className="flex gap-3 overflow-x-auto pb-1">
+        <button type="button" onClick={() => setForm(VACIO)} className={`flex min-w-[11rem] flex-shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed p-4 text-sm font-semibold transition ${!form.id ? "border-brand-blue bg-brand-blue/5 text-brand-blue" : "border-gray-200 text-brand-gray hover:border-brand-blue hover:text-brand-blue"}`}><Plus className="h-5 w-5" /> Nueva membresía</button>
+        {planes.map((p) => {
+          const men = (p.precios || []).find((x: any) => x.kind === "mensual") || (p.precios || [])[0];
+          return (
+            <button key={p.id} type="button" onClick={() => editar(p)} className={`min-w-[13rem] flex-shrink-0 rounded-2xl bg-white p-4 text-left shadow-sm ring-1 transition hover:shadow-md ${form.id === p.id ? "ring-2 ring-brand-blue" : "ring-gray-100"} ${p.active === false ? "opacity-50" : ""}`}>
+              <div className="flex items-center justify-between gap-2"><span className="font-bold text-brand-dark">{p.name}</span>{p.active === false && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] text-brand-gray">Pausada</span>}</div>
+              <p className="mt-1 text-lg font-bold text-brand-blue">{men ? clp(Number(men.price)) : "—"}<span className="text-xs font-medium text-brand-gray">{men?.kind === "prepago" ? ` / ${men.months} meses` : " / mes"}</span></p>
+              <p className="text-xs text-brand-gray">{p.credits_per_month} {p.credits_per_month === 1 ? "sesión" : "sesiones"} al mes</p>
+            </button>
+          );
+        })}
       </div>
 
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="space-y-5">
       <Paso n={1} titulo="Nombre y para quién es">
         <div className="grid gap-3 md:grid-cols-[2fr_1fr]">
           <label><span className={rotulo}>Nombre de la membresía</span><input className={campo} value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="Ej: Essential" /></label>
@@ -267,11 +293,11 @@ export default function MembresiasPage() {
 
       <Paso n={4} titulo="Valor de la membresía" ayuda="Pon el precio y mira el detalle: cuánto vale normal, el descuento y lo que sale cada servicio.">
         <div className="grid gap-3 md:grid-cols-2">
-          <div className={`rounded-xl border p-4 ${form.mensual.on ? "border-brand-blue" : "border-gray-200"}`}>
+          <div className={`rounded-2xl border-2 p-4 transition ${form.mensual.on ? "border-brand-blue bg-brand-blue/5" : "border-gray-100"}`}>
             <label className="flex items-center gap-2 text-sm font-semibold text-brand-dark"><input type="checkbox" checked={form.mensual.on} onChange={(e) => set({ mensual: { ...form.mensual, on: e.target.checked } })} /> Pago mensual automático</label>
             {form.mensual.on && <label className="mt-3 block"><span className={rotulo}>Valor al mes</span><input type="number" min={0} className={campo} value={form.mensual.price} onChange={(e) => set({ mensual: { ...form.mensual, price: e.target.value } })} placeholder="$" /></label>}
           </div>
-          <div className={`rounded-xl border p-4 ${form.prepago.on ? "border-brand-blue" : "border-gray-200"}`}>
+          <div className={`rounded-2xl border-2 p-4 transition ${form.prepago.on ? "border-brand-blue bg-brand-blue/5" : "border-gray-100"}`}>
             <label className="flex items-center gap-2 text-sm font-semibold text-brand-dark"><input type="checkbox" checked={form.prepago.on} onChange={(e) => set({ prepago: { ...form.prepago, on: e.target.checked } })} /> Prepago (un solo pago)</label>
             {form.prepago.on && (
               <div className="mt-3 grid grid-cols-[1fr_2fr] gap-2">
@@ -286,7 +312,7 @@ export default function MembresiasPage() {
         </label>
 
         {det.incluidos.length > 0 && (
-          <div className="mt-4 overflow-x-auto rounded-xl border border-gray-100">
+          <div className="mt-5 overflow-x-auto rounded-2xl ring-1 ring-gray-100">
             <table className="w-full text-sm">
               <thead className="bg-gray-50 text-xs text-brand-gray">
                 <tr><th className="px-3 py-2 text-left font-semibold">Servicio</th><th className="px-3 py-2 text-right font-semibold">Cant. al mes</th><th className="px-3 py-2 text-right font-semibold">Precio normal</th><th className="px-3 py-2 text-right font-semibold">Subtotal</th><th className="px-3 py-2 text-right font-semibold">Valor unitario en membresía</th></tr>
@@ -340,20 +366,27 @@ export default function MembresiasPage() {
 
       <Paso n={7} titulo="Reservas y cambios de hora">
         <span className={rotulo}>¿Cuándo reserva sus horas del mes?</span>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button type="button" className={chip(st.reserva.modo === "al_pagar")} onClick={() => ajustar({ reserva: { ...st.reserva, modo: "al_pagar" } })}>Al momento de pagar</button>
-          <button type="button" className={chip(st.reserva.modo === "dias_mes")} onClick={() => ajustar({ reserva: { ...st.reserva, modo: "dias_mes" } })}>Ciertos días de cada mes</button>
-          {st.reserva.modo === "dias_mes" && (
-            <span className="ml-1 flex items-center gap-2 text-sm text-brand-gray">
-              del día <input type="number" min={1} max={28} className="w-16 rounded-lg border border-gray-200 px-2 py-1" value={st.reserva.diaDesde} onChange={(e) => ajustar({ reserva: { ...st.reserva, diaDesde: Number(e.target.value) } })} />
-              al <input type="number" min={1} max={28} className="w-16 rounded-lg border border-gray-200 px-2 py-1" value={st.reserva.diaHasta} onChange={(e) => ajustar({ reserva: { ...st.reserva, diaHasta: Number(e.target.value) } })} />
-            </span>
-          )}
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <button type="button" className={opcion(st.reserva.modo === "al_pagar")} onClick={() => ajustar({ reserva: { ...st.reserva, modo: "al_pagar" } })}>
+            <p className="text-sm font-bold text-brand-dark">Al momento de pagar</p><p className="mt-0.5 text-xs text-brand-gray">Reserva todas sus horas del mes apenas paga.</p>
+          </button>
+          <div className={opcion(st.reserva.modo === "dias_mes")} onClick={() => ajustar({ reserva: { ...st.reserva, modo: "dias_mes" } })} role="button" tabIndex={0}>
+            <p className="text-sm font-bold text-brand-dark">Ciertos días de cada mes</p>
+            <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-brand-gray">
+              Del día <input type="number" min={1} max={28} className="w-14 rounded-lg bg-gray-100 px-2 py-1 text-center font-semibold text-brand-dark" value={st.reserva.diaDesde} onChange={(e) => ajustar({ reserva: { ...st.reserva, modo: "dias_mes", diaDesde: Number(e.target.value) } })} />
+              al <input type="number" min={1} max={28} className="w-14 rounded-lg bg-gray-100 px-2 py-1 text-center font-semibold text-brand-dark" value={st.reserva.diaHasta} onChange={(e) => ajustar({ reserva: { ...st.reserva, modo: "dias_mes", diaHasta: Number(e.target.value) } })} />
+            </p>
+          </div>
         </div>
-        <label className="mt-4 flex flex-wrap items-center gap-2 text-sm text-brand-dark">
-          <input type="checkbox" checked={st.mover.on} onChange={(e) => ajustar({ mover: { ...st.mover, on: e.target.checked } })} /> Puede mover su hora
-          {st.mover.on && <>hasta <input type="number" min={1} max={168} className="w-16 rounded-lg border border-gray-200 px-2 py-1" value={st.mover.horasAntes} onChange={(e) => ajustar({ mover: { ...st.mover, horasAntes: Number(e.target.value) } })} /> horas antes</>}
-        </label>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gray-50 p-4">
+          <div>
+            <p className="text-sm font-bold text-brand-dark">Puede mover su hora</p>
+            {st.mover.on
+              ? <p className="mt-0.5 flex items-center gap-1.5 text-xs text-brand-gray">Hasta <input type="number" min={1} max={168} className="w-14 rounded-lg bg-white px-2 py-1 text-center font-semibold text-brand-dark ring-1 ring-gray-200" value={st.mover.horasAntes} onChange={(e) => ajustar({ mover: { ...st.mover, horasAntes: Number(e.target.value) } })} /> horas antes de la cita</p>
+              : <p className="mt-0.5 text-xs text-brand-gray">Si está apagado, la hora no se puede cambiar.</p>}
+          </div>
+          <Interruptor on={st.mover.on} onChange={(v) => ajustar({ mover: { ...st.mover, on: v } })} label="Puede mover su hora" />
+        </div>
       </Paso>
 
       <Paso n={8} titulo="Términos y condiciones">
@@ -364,11 +397,39 @@ export default function MembresiasPage() {
         </div>
       </Paso>
 
-      <div className="sticky bottom-0 flex flex-wrap items-center gap-3 rounded-2xl border border-gray-100 bg-white/95 p-4 backdrop-blur">
-        <button type="button" disabled={guardando} onClick={guardar} className="rounded-xl bg-brand-blue px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{guardando ? "Guardando…" : form.id ? "Guardar cambios" : "Crear membresía"}</button>
-        <label className="flex items-center gap-2 text-sm text-brand-gray"><input type="checkbox" checked={form.active} onChange={(e) => set({ active: e.target.checked })} /> Disponible para vender</label>
-        {precioMes > 0 && normalTotal > 0 && <span className="text-sm text-emerald-700">Descuento {pctTotal}%</span>}
-        {form.id && <button type="button" onClick={borrar} className="ml-auto flex items-center gap-1 text-sm text-red-600"><Trash2 className="h-4 w-4" /> Borrar</button>}
+      </div>
+
+      <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
+        <div className="overflow-hidden rounded-3xl bg-gradient-to-br from-brand-dark to-teal-900 p-6 text-white shadow-xl">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-white/50">Así la ve tu cliente</p>
+          <h3 className="mt-2 text-2xl font-bold tracking-tight">{form.name || "Tu membresía"}</h3>
+          {form.description && <p className="mt-1 text-sm text-white/70">{form.description}</p>}
+          <p className="mt-4 text-4xl font-bold tracking-tight">{precioMes ? clp(precioMes) : "$ —"}<span className="text-sm font-medium text-white/60"> / mes</span></p>
+          {precioMes > 0 && ahorroTotal > 0 && <span className="mt-2 inline-block rounded-full bg-emerald-400/20 px-3 py-1 text-xs font-bold text-emerald-300">Ahorras {clp(ahorroTotal)} al mes · {pctTotal}%</span>}
+          <ul className="mt-5 space-y-2 text-sm">
+            {de("principal").map((x) => <li key={x.service_id} className="flex items-center gap-2"><Check className="h-4 w-4 text-teal-300" /> {x.quantity}× {nombreDe(x.service_id)}</li>)}
+            {regalosOtros.length + de("extra").length > 0 && <li className="pt-1 text-[11px] font-semibold uppercase tracking-wider text-white/50">De regalo</li>}
+            {de("extra").map((x) => <li key={"e" + x.service_id} className="flex items-center gap-2 text-white/85"><Gift className="h-4 w-4 text-amber-300" /> {nombreDe(x.service_id)} {x.rule === "cada_sesion" ? "en cada visita" : `${x.quantity}× al mes`}</li>)}
+            {regalosOtros.map((r) => <li key={r.clave} className="flex items-center gap-2 text-white/85"><Gift className="h-4 w-4 text-amber-300" /> {r.nombre.replace(/^\S+\s/, "")}</li>)}
+            {!form.servicios.length && <li className="text-white/50">Elige los servicios en el paso 2</li>}
+          </ul>
+          <div className="mt-5 flex flex-wrap gap-1.5 text-[11px]">
+            <span className="rounded-full bg-white/10 px-2.5 py-1">{st.tipo === "individual" ? "Individual" : `${st.tipo === "familiar" ? "Familiar" : "Mixta"} · ${st.personas} personas`}</span>
+            {st.mesesMinimos > 1 && <span className="rounded-full bg-white/10 px-2.5 py-1">Mínimo {st.mesesMinimos} meses</span>}
+            {st.dias.length > 0 && <span className="rounded-full bg-white/10 px-2.5 py-1">Días seleccionados</span>}
+            {st.mover.on && <span className="rounded-full bg-white/10 px-2.5 py-1">Cambio de hora {st.mover.horasAntes} h antes</span>}
+          </div>
+        </div>
+
+        <div className="space-y-3 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-gray-100">
+          <div className="flex items-center justify-between gap-3">
+            <div><p className="text-sm font-semibold text-brand-dark">Disponible para vender</p><p className="text-[11px] text-brand-gray">Apágala para pausarla</p></div>
+            <Interruptor on={form.active} onChange={(v) => set({ active: v })} label="Disponible para vender" />
+          </div>
+          <button type="button" disabled={guardando} onClick={guardar} className="w-full rounded-2xl bg-brand-blue py-3.5 text-sm font-bold text-white shadow-lg shadow-brand-blue/25 transition hover:brightness-110 disabled:opacity-50">{guardando ? "Guardando…" : form.id ? "Guardar cambios" : "Crear membresía"}</button>
+          {form.id && <button type="button" onClick={borrar} className="flex w-full items-center justify-center gap-1.5 rounded-2xl py-2 text-xs font-semibold text-red-500 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /> Borrar membresía</button>}
+        </div>
+      </aside>
       </div>
     </div>
   );
