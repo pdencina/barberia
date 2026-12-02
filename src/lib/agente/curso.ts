@@ -45,9 +45,13 @@ export function quiereInscribirse(texto: string): boolean {
   return /\b(?:quiero|queria|quisiera|deseo|como (?:me|lo|la|puedo|hago para)|me (?:quiero|gustaria))\b.{0,25}\b(?:inscri\w+|matricul\w+|tomar el curso|hacer el curso|entrar al curso|reservar (?:mi |un |el )?cupo|abonar|pagar)\b|\b(?:donde|como) (?:abono|transfiero|pago|deposito)\b|\bme inscribo\b/.test(n);
 }
 
-/** Solo las partes del contexto que hablan del curso: así un "¿cuánto vale?" nunca se responde con el precio de un corte. */
+/** Datos generales que también necesita quien pregunta por el curso (cómo llegar, estacionamiento, Instagram). Se mira solo la pregunta del bloque. */
+const GENERAL_UTIL = /estacionamiento|metro|micro|transporte p[uú]blico|instagram|d[oó]nde (?:est[aá]n|queda)|direcci[oó]n|ubicaci[oó]n/i;
+/** Nunca pasan al modo curso: datos bancarios y trabajos químicos. */
+const NO_PASAR = /\bRUT\b|Cuenta Vista|Cuenta Corriente|trabajo qu[ií]mico/i;
+/** Solo las partes del contexto que hablan del curso (y cómo llegar, estacionamiento o Instagram): así un "¿cuánto vale?" nunca se responde con el precio de un corte. */
 export function contextoDelCurso(contexto: string): string {
-  return contexto.replace(/\r\n/g, "\n").split(/\n{2,}/).filter((b) => /\b(curso|cursos|clases?|alumnos?)\b/i.test(b)).join("\n\n");
+  return contexto.replace(/\r\n/g, "\n").split(/\n{2,}/).filter((b) => !NO_PASAR.test(b) && (/\b(curso|cursos|clases?|alumnos?)\b/i.test(b) || GENERAL_UTIL.test(b.split("\n")[0] ?? ""))).join("\n\n");
 }
 
 export const REGLA_CURSO = `
