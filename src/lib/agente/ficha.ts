@@ -6,6 +6,8 @@ export interface FichaContacto {
   cliente: string | null;
   /** Horas desde hoy en adelante: inicio = "YYYY-MM-DDTHH:mm" (hora de Chile). */
   proximas: { inicio: string; profesional: string; estado: string }[];
+  /** Última visita pasada o ya atendida (para dar contexto cuando no hay hora próxima). */
+  ultima?: { inicio: string; profesional: string; estado: string } | null;
   interesado: { tema: string; primeraVez: string; origen: string | null; mensajes: number } | null;
 }
 const uno = (x: any) => (Array.isArray(x) ? x[0] : x);
@@ -22,6 +24,10 @@ export async function fichaDelContacto(db: any, tenantId: string, telefono: stri
     if (clientes.length) {
       const hoy = ahoraChile(Date.now()).fecha;
       const ap = await db.from("appointments").select("start_time,status,barber:profiles!barber_id(name)").eq("tenant_id", tenantId).in("client_id", clientes.map((c) => c.id)).gte("start_time", hoy).in("status", ["scheduled", "confirmed"]).order("start_time", { ascending: true }).limit(3);
+      const ESTADOS: Record<string, string> = { completed: "atendida", confirmed: "confirmada", scheduled: "agendada", cancelled: "cancelada", no_show: "no vino" };
+      const ul = await db.from("appointments").select("start_time,status,barber:profiles!barber_id(name)").eq("tenant_id", tenantId).in("client_id", clientes.map((c) => c.id)).lte("start_time", ahoraChile(Date.now()).fecha + "T23:59:59").neq("status", "cancelled").order("start_time", { ascending: false }).limit(5);
+      const pasada = ((ul.data ?? []) as any[]).find((a) => a.status === "completed" || a.status === "no_show" || String(a.start_time).slice(0, 10) < hoy);
+      if (pasada) f.ultima = { inicio: String(pasada.start_time).slice(0, 16).replace(" ", "T"), profesional: String(uno(pasada.barber)?.name ?? "—"), estado: ESTADOS[pasada.status] ?? String(pasada.status) };
       f.proximas = ((ap.data ?? []) as any[]).map((a) => ({ inicio: String(a.start_time).slice(0, 16).replace(" ", "T"), profesional: String(uno(a.barber)?.name ?? "—"), estado: a.status === "confirmed" ? "confirmada" : "agendada" }));
     }
   } catch { /* sin datos de cliente */ }
