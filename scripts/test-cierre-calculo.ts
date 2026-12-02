@@ -1,6 +1,6 @@
 // Cierre mensual que cuadra (caso LOOKY Estudio, octubre 2026). Uso: npx tsx scripts/test-cierre-calculo.ts
 import assert from "node:assert/strict";
-import { repartirVentas, cuadra, profesionalUnico, atiendeClientes, type VentaCierre } from "../src/lib/cierre-calculo";
+import { repartirVentas, cuadra, profesionalUnico, atiendeClientes, ingresosPorModo, type VentaCierre } from "../src/lib/cierre-calculo";
 let fails = 0;
 const t = (n: string, f: () => void) => { try { f(); console.log("OK  " + n); } catch (e: any) { fails++; console.log("MAL " + n + ": " + e.message); } };
 const S = (description: string, total: number, quantity = 1) => ({ description, total, quantity, tipo: "servicio" as const });
@@ -64,5 +64,16 @@ t("abono + descuento real: solo el descuento aparece como descuento", () => {
 t("sin abono todo sigue igual (abonosAplicados = 0)", () => {
   const r = repartirVentas([{ id: "a", total: 12000, lineas: [S("Corte", 12000)] }]);
   assert.equal(r.abonosAplicados, 0); assert.equal(r.descuentos, 0); assert.equal(cuadra(r).ok, true);
+});
+t("un solo profesional: la venta sin profesional no se cuenta dos veces en Comisión (caso Looky nov 2026)", () => {
+  // Saray: $748.500 con su nombre + $21.000 sin profesional (atribuidos a ella al ser la única) + $270.500 de abonos con ella... aquí solo ventas.
+  const barberMap = { saray: { total: 748500 + 21000 } };
+  const r = ingresosPorModo(barberMap, () => "commission", { sinProfesional: 21000, abonosSinProfesional: 0, unico: true });
+  assert.equal(r.comision, 769500); assert.equal(r.arriendo, 0);
+});
+t("con equipo: lo sin profesional suma una sola vez y todo suma el total", () => {
+  const barberMap = { a: { total: 100000 }, b: { total: 50000 } };
+  const r = ingresosPorModo(barberMap, (id: string) => (id === "b" ? "rental" : "commission"), { sinProfesional: 3000, abonosSinProfesional: 2000, unico: false });
+  assert.equal(r.comision, 105000); assert.equal(r.arriendo, 50000); assert.equal(r.comision + r.arriendo, 155000);
 });
 process.exit(fails ? 1 : 0);

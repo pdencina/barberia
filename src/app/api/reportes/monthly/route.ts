@@ -1,6 +1,6 @@
 import { accountingColumnsAvailable, fetchMonthTx } from "@/lib/accounting";
 import { fetchAbonosRecibidos, sumarAbonos, prepaidColumnAvailable } from "@/lib/abonos-mes";
-import { repartirVentas, cuadra, profesionalUnico, type VentaCierre } from "@/lib/cierre-calculo";
+import { repartirVentas, cuadra, profesionalUnico, ingresosPorModo, type VentaCierre } from "@/lib/cierre-calculo";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, getCurrentUserRoleAndTenant, resolveTenantForRequest } from "@/lib/supabase/server";
 import { todayInChile, chileDayBoundsUtc } from "@/lib/utils";
@@ -211,20 +211,12 @@ export async function GET(req: NextRequest) {
     nameGroups["__sin_profesional__"] = { name: "Sin profesional asignado", total: sinProfesionalTotal, count: sinProfesional.length, workMode: "commission", hasActive: false };
   }
 
-  // Separate income by work mode
-  let incomeCommission = 0;
-  let incomeRental = 0;
-  for (const [id, v] of Object.entries(barberMap)) {
-    const mode = barberProfiles[id]?.work_mode || "commission";
-    if (mode === "rental") {
-      incomeRental += v.total;
-    } else {
-      incomeCommission += v.total;
-    }
-  }
-  // Add transactions without barber to commission (house sales)
-  const noBarberIncome = (incomeTx || []).filter((t: any) => !t.barber_id).reduce((s: number, t: any) => s + Number(t.total), 0);
-  incomeCommission += noBarberIncome + abonosSinProfesional;
+  // Ingresos por modalidad (comisión / arriendo). Antes, en un negocio de un solo profesional, la venta sin profesional se contaba dos veces
+  // en «Comisión» (una al atribuirla a esa persona y otra como «de la casa»), y Comisión quedaba mayor que el Movimiento total.
+  const { comision: incomeCommission, arriendo: incomeRental } = ingresosPorModo(
+    barberMap, (id) => barberProfiles[id]?.work_mode || "commission",
+    { sinProfesional: (incomeTx || []).filter((t: any) => !t.barber_id).reduce((s: number, t: any) => s + Number(t.total), 0), abonosSinProfesional, unico: !!unico },
+  );
 
   // Servicios y productos: lo realmente cobrado de cada venta se reparte entre sus líneas (descuentos incluidos), así
   // «Top servicios» + «Top productos» suman el Movimiento total. Ver src/lib/cierre-calculo.ts.

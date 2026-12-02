@@ -83,3 +83,19 @@ export function profesionalUnico(perfiles: PerfilAtiende[]): string | null {
   const atienden = perfiles.filter(atiendeClientes);
   return atienden.length === 1 ? atienden[0].id : null;
 }
+
+// Ingresos separados por modalidad de pago (comisión / arriendo). Siempre suman el movimiento total.
+// barberMap ya trae las ventas de cada profesional (y, en un negocio de UN solo profesional, también las ventas sin profesional:
+// se le atribuyen a esa persona). Por eso esas ventas solo se suman aparte cuando hay equipo.
+export function ingresosPorModo(
+  barberMap: Record<string, { total: number }>,
+  modoDe: (id: string) => string,
+  o: { sinProfesional: number; abonosSinProfesional: number; unico: boolean }
+): { comision: number; arriendo: number } {
+  let comision = 0, arriendo = 0;
+  for (const [id, v] of Object.entries(barberMap)) {
+    if (modoDe(id) === "rental") arriendo += v.total; else comision += v.total;
+  }
+  comision += (o.unico ? 0 : o.sinProfesional) + o.abonosSinProfesional; // con un solo profesional, lo «sin profesional» ya está en barberMap
+  return { comision, arriendo };
+}
