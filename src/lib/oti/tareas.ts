@@ -5,14 +5,14 @@ import type { EntradaOti } from "./catalogo";
 export const TAREAS: EntradaOti[] = [
   {
     id: "t-agendar-cita", titulo: "Agendar una cita", para: "Recepcion y administrador",
-    claves: ["agendar una cita", "agendar un cliente", "crear una cita", "reservar una hora para un cliente", "ponerle hora a un cliente", "anotar a un cliente", "dar una hora", "tomar una hora", "cliente llamo para una hora", "cliente por whatsapp quiere hora"],
+    claves: ["agendar una cita", "agendar un cliente", "crear una cita", "reservar una hora para un cliente", "ponerle hora a un cliente", "anotar a un cliente", "dar una hora", "tomar una hora", "cliente llamo para una hora", "cliente por whatsapp quiere hora", "darle hora a un cliente", "dar hora a un cliente", "darle una hora", "ponerle una hora a un cliente", "agendarle a un cliente", "agendar a una clienta"],
     resumen: "Se agenda desde el Calendario, en la columna del profesional.",
     pasos: ["Abre el Calendario.", "Haz clic en un horario libre de la columna del profesional.", "En «Agendar / Bloquear» busca al cliente (o crea uno nuevo ahi mismo), elige el servicio y confirma.", "Avisa al cliente: puedes mandarle un WhatsApp desde la cita."],
     ruta: "/dashboard/calendario",
   },
   {
     id: "t-cancelar-mover-cita", titulo: "Cancelar o mover una cita", para: "Recepcion y administrador",
-    claves: ["cancelar una cita", "anular una cita", "mover una cita", "cambiar la hora de una cita", "reagendar", "reagendar una cita", "cambiar de dia una cita", "cliente no puede venir", "pasar una cita a otro dia", "cambiar de profesional una cita"],
+    claves: ["cancelar una cita", "anular una cita", "mover una cita", "cambiar la hora de una cita", "reagendar", "reagendar una cita", "cambiar de dia una cita", "cliente no puede venir", "pasar una cita a otro dia", "cambiar de profesional una cita", "cambiarle la hora a un cliente", "cambiar la hora a una clienta", "cambiar la hora", "cambiar hora", "eliminar una cita", "borrar una cita", "sacar una cita", "el cliente cancelo", "cliente cancela"],
     resumen: "En el Calendario haces clic sobre la cita: ahi puedes cambiar hora, dia o profesional, o cancelarla. Si la cita tenia un abono pagado, el abono queda reconocido para la nueva hora.",
     pasos: ["Abre el Calendario y haz clic en la cita.", "Para moverla cambia la fecha, hora o profesional y guarda; para anularla elige cancelar.", "Si el cliente reservo online, tambien puede cambiarla el mismo desde el link de su correo (dentro del plazo que tu defines)."],
     ruta: "/dashboard/calendario",
@@ -44,7 +44,7 @@ export const TAREAS: EntradaOti[] = [
   },
   {
     id: "t-abono-cita", titulo: "Abono: cliente que ya pago una parte", para: "Recepcion y administrador",
-    claves: ["abono ya pagado", "cliente ya abono", "descontar el abono", "el abono no aparece", "cambio la hora y el abono", "abono de otra cita", "abono en otra fecha", "abono perdido", "se pago una parte antes", "pago adelantado", "senal", "reserva pagada"],
+    claves: ["abono ya pagado", "cliente ya abono", "descontar el abono", "el abono no aparece", "cambio la hora y el abono", "abono de otra cita", "abono en otra fecha", "abono perdido", "se pago una parte antes", "pago adelantado", "senal", "reserva pagada", "cliente ya habia abonado y cambio la hora", "ya habia abonado", "el cliente abono y cambio la hora", "donde queda el abono"],
     resumen: "Un abono es parte del pago que el cliente hizo al reservar. Se cuenta como ingreso del mes en que se pagó (no como descuento) y al cobrar la cita se descuenta del total, una sola vez. Si el cliente cambia la hora o la cita, el abono sigue siendo suyo y se aplica a la nueva atencion.",
     pasos: ["Revisa «Abonos» para ver lo que pagó y su estado.", "Al cobrar en el Punto de Venta, el abono se descuenta solo; el cliente paga la diferencia.", "Si tiene que devolverlo, en «Abonos» elige «Devolver»."],
     ruta: "/dashboard/abonos",
@@ -155,7 +155,7 @@ export const TAREAS: EntradaOti[] = [
   },
   {
     id: "t-plan-modulos", titulo: "Que incluye mi plan", para: "Administrador",
-    claves: ["que incluye mi plan", "por que no veo una opcion", "modulo bloqueado", "opcion bloqueada", "funcion no disponible", "mejorar mi plan", "subir de plan", "plan lite", "plan basic", "plan starter", "plan pro", "cuanto cuesta", "precio del plan"],
+    claves: ["que incluye mi plan", "por que no veo una opcion", "modulo bloqueado", "opcion bloqueada", "funcion no disponible", "mejorar mi plan", "subir de plan", "plan lite", "plan basic", "plan starter", "plan pro", "cuanto cuesta", "precio del plan", "me sale pro", "sale pro en el menu", "aparece pro", "dice pro", "me sale un candado", "por que sale pro"],
     resumen: "Algunas pantallas dependen del plan contratado; si una aparece bloqueada es porque tu plan no la incluye. En «Plan y facturacion» ves tu plan actual, lo que incluye y puedes cambiarlo.",
     ruta: "/dashboard/configuracion/facturacion",
   },
