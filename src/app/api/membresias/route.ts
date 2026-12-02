@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
   if (faltaTabla(te)) return NextResponse.json({ enabled: false, planes: [], aviso: FALTA });
   const { data, error } = await sb
     .from("membership_plans")
-    .select("*, servicios:membership_plan_services(service_id, role, rule, choice_group, applies_to), precios:membership_plan_prices(kind, months, price, active)")
+    .select("*, servicios:membership_plan_services(service_id, role, quantity, rule, choice_group, applies_to), precios:membership_plan_prices(kind, months, price, active)")
     .eq("tenant_id", n.tenantId)
     .order("sort_order")
     .order("created_at");
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
   const { data: propios } = await sb.from("services").select("id").eq("tenant_id", n.tenantId).in("id", ids);
   if ((propios || []).length !== ids.length) return NextResponse.json({ error: "Hay servicios que no son de este negocio" }, { status: 400 });
 
-  const fila = { tenant_id: n.tenantId, name: p.name, description: p.description || null, credits_per_month: p.credits_per_month, max_members: p.max_members || null, active: p.active, updated_at: new Date().toISOString() };
+  const fila = { tenant_id: n.tenantId, name: p.name, description: p.description || null, credits_per_month: p.credits_per_month, max_members: p.max_members || null, active: p.active, settings: p.settings, updated_at: new Date().toISOString() };
   let planId = p.id;
   if (planId) {
     const { data, error } = await sb.from("membership_plans").update(fila).eq("id", planId).eq("tenant_id", n.tenantId).select("id").maybeSingle();

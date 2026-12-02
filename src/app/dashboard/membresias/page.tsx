@@ -1,22 +1,73 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Minus, Plus, Trash2, X } from "lucide-react";
 import { useTenant } from "@/lib/tenant-context";
 import { useToast } from "@/components/ui/toast";
 import { contieneSinTildes } from "@/lib/busqueda";
 import { porCategoria } from "@/lib/categorias-servicios";
-import { clp, resumenPrecio, type Modalidad, type PlanMembresia, type PrecioPlan, type ServicioPlan } from "@/lib/membresias";
+import { DIAS, horariosFlojos, nivelesPorDia, type DemandMap } from "@/lib/demand-map";
+import { AJUSTES_VACIOS, TERMINOS_BASE, clp, detalleValor, type AjustesPlan, type PlanMembresia, type PrecioPlan, type ServicioPlan } from "@/lib/membresias";
 
 type Servicio = { id: string; name: string; price: number; category?: string | null };
-interface Form { id?: string; name: string; description: string; credits: string; max: string; active: boolean; servicios: ServicioPlan[]; mensual: { on: boolean; price: string }; prepago: { on: boolean; months: string; price: string } }
-const VACIO: Form = { name: "", description: "", credits: "2", max: "", active: true, servicios: [], mensual: { on: true, price: "" }, prepago: { on: false, months: "6", price: "" } };
+interface Form { id?: string; name: string; description: string; max: string; active: boolean; servicios: ServicioPlan[]; mensual: { on: boolean; price: string }; prepago: { on: boolean; months: string; price: string }; settings: AjustesPlan }
+const VACIO: Form = { name: "", description: "", max: "", active: true, servicios: [], mensual: { on: true, price: "" }, prepago: { on: false, months: "6", price: "" }, settings: AJUSTES_VACIOS };
 const campo = "w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-brand-dark outline-none focus:border-brand-blue";
 const rotulo = "mb-1.5 block text-xs font-semibold text-brand-gray";
-const chip = (on: boolean) => `rounded-full border px-3 py-1 text-xs font-semibold ${on ? "border-brand-blue bg-brand-blue text-white" : "border-gray-200 bg-white text-brand-gray"}`;
-const MODOS: Array<[Modalidad, string]> = [["todas", "Siempre"], ["mensual", "Solo mensual"], ["prepago", "Solo prepago"]];
+const chip = (on: boolean) => `rounded-full border px-3.5 py-1.5 text-xs font-semibold ${on ? "border-brand-blue bg-brand-blue text-white" : "border-gray-200 bg-white text-brand-gray"}`;
 
-// Membresías: cada negocio arma sus planes (sesiones al mes, servicios incluidos, extras y formas de pago).
+function Paso({ n, titulo, ayuda, children }: { n: number; titulo: string; ayuda?: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-2xl border border-gray-100 bg-white p-5">
+      <div className="mb-3 flex items-start gap-3">
+        <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-brand-blue text-sm font-bold text-white">{n}</span>
+        <div><h2 className="font-semibold text-brand-dark">{titulo}</h2>{ayuda && <p className="text-xs text-brand-gray">{ayuda}</p>}</div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Cantidad({ valor, onChange }: { valor: number; onChange: (n: number) => void }) {
+  return (
+    <div className="flex items-center rounded-full border border-gray-200">
+      <button type="button" aria-label="Menos" className="p-1.5 text-brand-gray" onClick={() => onChange(Math.max(1, valor - 1))}><Minus className="h-3.5 w-3.5" /></button>
+      <span className="w-6 text-center text-sm font-semibold text-brand-dark">{valor}</span>
+      <button type="button" aria-label="Más" className="p-1.5 text-brand-gray" onClick={() => onChange(Math.min(60, valor + 1))}><Plus className="h-3.5 w-3.5" /></button>
+    </div>
+  );
+}
+
+// Lista de servicios con casilla y cantidad. Sirve para los incluidos y para los regalos.
+function ListaServicios({ lista, elegidos, onToggle, fila }: { lista: Servicio[]; elegidos: (id: string) => boolean; onToggle: (id: string, on: boolean) => void; fila: (s: Servicio) => React.ReactNode }) {
+  const [buscar, setBuscar] = useState("");
+  const visibles = lista.filter((s) => !buscar.trim() || contieneSinTildes(s.name, buscar));
+  const grupos = porCategoria(visibles);
+  return (
+    <div className="rounded-xl border border-gray-200">
+      <div className="border-b border-gray-100 p-2"><input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar servicio" className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-brand-blue" /></div>
+      <div className="max-h-80 overflow-y-auto p-1">
+        {grupos.map((g) => (
+          <div key={g.nombre}>
+            {(grupos.length > 1 || g.nombre !== "Sin categoría") && <div className="mt-1 rounded-lg bg-gray-50 px-2 py-1.5 text-xs font-bold uppercase tracking-wide text-brand-dark">{g.nombre}</div>}
+            {g.items.map((s) => (
+              <div key={s.id} className="flex flex-wrap items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-gray-50">
+                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm text-brand-dark">
+                  <input type="checkbox" checked={elegidos(s.id)} onChange={(e) => onToggle(s.id, e.target.checked)} />
+                  <span className="min-w-0 flex-1">{s.name}</span><span className="text-xs text-brand-gray">{clp(Number(s.price) || 0)}</span>
+                </label>
+                {elegidos(s.id) && fila(s)}
+              </div>
+            ))}
+          </div>
+        ))}
+        {!lista.length && <p className="p-3 text-sm text-brand-gray">No hay servicios. Créalos primero en Servicios.</p>}
+      </div>
+    </div>
+  );
+}
+
+// Membresías: cada negocio arma sus planes paso a paso.
 export default function MembresiasPage() {
   const { tenant } = useTenant();
   const { showToast } = useToast();
@@ -25,16 +76,21 @@ export default function MembresiasPage() {
   const [enabled, setEnabled] = useState(false);
   const [aviso, setAviso] = useState("");
   const [lista, setLista] = useState<Servicio[]>([]);
+  const [pros, setPros] = useState<Array<{ id: string; name: string }>>([]);
+  const [mapa, setMapa] = useState<DemandMap | null>(null);
   const [form, setForm] = useState<Form>(VACIO);
-  const [buscar, setBuscar] = useState("");
   const [guardando, setGuardando] = useState(false);
   const set = (p: Partial<Form>) => setForm((f) => ({ ...f, ...p }));
+  const ajustar = (p: Partial<AjustesPlan>) => setForm((f) => ({ ...f, settings: { ...f.settings, ...p } }));
+  const st = form.settings;
 
   const cargar = () => fetch(`/api/membresias?tenantId=${t}`).then((r) => r.json()).then((d) => { setPlanes(d.planes || []); setEnabled(!!d.enabled); setAviso(d.aviso || d.error || ""); }).catch(() => {});
   useEffect(() => {
     if (!t) return;
     cargar();
     fetch(`/api/services?tenantId=${t}`).then((r) => r.json()).then((d) => setLista(Array.isArray(d) ? d.filter((s: any) => !s.internal_only && s.active !== false) : [])).catch(() => {});
+    fetch(`/api/barberos?tenantId=${t}`).then((r) => r.json()).then((d) => setPros(Array.isArray(d) ? d.filter((p: any) => p?.id && p?.name).map((p: any) => ({ id: p.id, name: String(p.name).trim() })) : [])).catch(() => {});
+    fetch(`/api/reportes/demanda?weeks=8`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((d) => setMapa(d && d.porDia ? d : null)).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t]);
 
@@ -45,28 +101,33 @@ export default function MembresiasPage() {
     const men = (p.precios || []).find((x: any) => x.kind === "mensual");
     const pre = (p.precios || []).find((x: any) => x.kind === "prepago");
     setForm({
-      id: p.id, name: p.name, description: p.description || "", credits: String(p.credits_per_month), max: p.max_members ? String(p.max_members) : "", active: p.active !== false,
-      servicios: p.servicios || [],
+      id: p.id, name: p.name, description: p.description || "", max: p.max_members ? String(p.max_members) : "", active: p.active !== false,
+      servicios: (p.servicios || []).map((s: any) => ({ ...s, quantity: s.quantity || 1 })),
       mensual: { on: !!men, price: men ? String(Number(men.price)) : "" },
       prepago: { on: !!pre, months: pre ? String(pre.months) : "6", price: pre ? String(Number(pre.price)) : "" },
+      settings: { ...AJUSTES_VACIOS, ...(p.settings || {}), reserva: { ...AJUSTES_VACIOS.reserva, ...(p.settings?.reserva || {}) }, mover: { ...AJUSTES_VACIOS.mover, ...(p.settings?.mover || {}) } },
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const marcado = (id: string) => form.servicios.find((s) => s.service_id === id);
-  const toggle = (id: string, on: boolean) => {
-    if (!on) return set({ servicios: form.servicios.filter((s) => s.service_id !== id) });
-    const extra = form.servicios.some((s) => s.role === "principal");
-    const nuevo: ServicioPlan = { service_id: id, role: extra ? "extra" : "principal", rule: extra ? "cada_sesion" : null, choice_group: null, applies_to: "todas" };
-    set({ servicios: [...form.servicios, nuevo] });
-  };
-  const cambiar = (id: string, p: Partial<ServicioPlan>) => set({ servicios: form.servicios.map((s) => (s.service_id === id ? { ...s, ...p, ...(p.role === "principal" ? { rule: null, choice_group: null } : p.role === "extra" && !s.rule ? { rule: "cada_sesion" } : {}) } : s)) });
+  // Servicios por tipo: incluidos (role principal) y regalos (role extra).
+  const de = (role: "principal" | "extra") => form.servicios.filter((s) => s.role === role);
+  const esta = (role: "principal" | "extra") => (id: string) => form.servicios.some((s) => s.role === role && s.service_id === id);
+  const toggle = (role: "principal" | "extra") => (id: string, on: boolean) => set({
+    servicios: on
+      ? [...form.servicios, { service_id: id, role, quantity: 1, rule: role === "extra" ? "una_vez_al_mes" : null, choice_group: null, applies_to: "todas" }]
+      : form.servicios.filter((s) => !(s.role === role && s.service_id === id)),
+  });
+  const cambiar = (role: "principal" | "extra", id: string, p: Partial<ServicioPlan>) => set({ servicios: form.servicios.map((s) => (s.role === role && s.service_id === id ? { ...s, ...p } : s)) });
+  const fs = (role: "principal" | "extra", id: string) => form.servicios.find((s) => s.role === role && s.service_id === id)!;
 
   const precios: PrecioPlan[] = [
     ...(form.mensual.on ? [{ kind: "mensual" as const, months: 1, price: Number(form.mensual.price) || 0, active: true }] : []),
     ...(form.prepago.on ? [{ kind: "prepago" as const, months: Number(form.prepago.months) || 0, price: Number(form.prepago.price) || 0, active: true }] : []),
   ];
-  const plan: PlanMembresia = { id: form.id, name: form.name, description: form.description, credits_per_month: Number(form.credits) || 0, max_members: form.max ? Number(form.max) : null, active: form.active, servicios: form.servicios, precios };
+  const precioMes = Number(form.mensual.price) || (form.prepago.on && Number(form.prepago.months) ? Number(form.prepago.price) / Number(form.prepago.months) : 0);
+  const det = detalleValor(form.servicios, precioMes, precioDe, form.mensual.on ? "mensual" : "prepago");
+  const plan: PlanMembresia = { id: form.id, name: form.name, description: form.description, max_members: form.max ? Number(form.max) : null, active: form.active, servicios: form.servicios, precios, settings: st };
 
   const guardar = async () => {
     setGuardando(true);
@@ -92,15 +153,18 @@ export default function MembresiasPage() {
     setEnabled(!enabled);
   };
 
-  const visibles = lista.filter((s) => !buscar.trim() || contieneSinTildes(s.name, buscar));
-  const grupos = porCategoria(visibles);
+  const niveles = mapa ? nivelesPorDia(mapa) : null;
+  const flojos = mapa ? horariosFlojos(mapa, [], 6) : [];
+  const diasFlojos = niveles ? Array.from(niveles.entries()).filter(([, v]) => v.nivel === "flojo").map(([d]) => d) : [];
+  const toggleDia = (d: number) => ajustar({ dias: st.dias.includes(d) ? st.dias.filter((x) => x !== d) : [...st.dias, d].sort() });
+  const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5 p-4 md:p-6">
+    <div className="mx-auto max-w-4xl space-y-4 p-4 md:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-brand-dark">Membresías</h1>
-          <p className="text-sm text-brand-gray">Arma tus planes de pago mensual: cuántas sesiones, qué servicios entran y cuánto cuesta.</p>
+          <p className="text-sm text-brand-gray">Arma tu membresía de pago mensual paso a paso.</p>
         </div>
         <button type="button" onClick={interruptor} className={chip(enabled)} aria-pressed={enabled}>{enabled ? "Activadas para el negocio" : "Apagadas (solo tú las ves)"}</button>
       </div>
@@ -113,95 +177,183 @@ export default function MembresiasPage() {
         ))}
       </div>
 
-      <div className="space-y-5 rounded-2xl border border-gray-100 bg-white p-5">
-        <div className="grid gap-3 md:grid-cols-[2fr_1fr_1fr]">
-          <label><span className={rotulo}>Nombre del plan</span><input className={campo} value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="Ej: Essential" /></label>
-          <label><span className={rotulo}>Sesiones al mes</span><input type="number" min={1} className={campo} value={form.credits} onChange={(e) => set({ credits: e.target.value })} /></label>
+      <Paso n={1} titulo="Nombre y para quién es">
+        <div className="grid gap-3 md:grid-cols-[2fr_1fr]">
+          <label><span className={rotulo}>Nombre de la membresía</span><input className={campo} value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="Ej: Essential" /></label>
           <label><span className={rotulo}>Tope de socios</span><input type="number" min={1} className={campo} value={form.max} onChange={(e) => set({ max: e.target.value })} placeholder="Sin tope" /></label>
         </div>
-        <label className="block"><span className={rotulo}>Texto para el cliente (opcional)</span><textarea rows={2} className={campo} value={form.description} onChange={(e) => set({ description: e.target.value })} placeholder="Ej: Ideal si te cortas cada 15 días" /></label>
+        <label className="mt-3 block"><span className={rotulo}>Texto corto para el cliente (opcional)</span><input className={campo} value={form.description} onChange={(e) => set({ description: e.target.value })} placeholder="Ej: Ideal si te cortas cada 15 días" /></label>
+        <span className={`${rotulo} mt-3`}>¿Es individual o familiar?</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {([["individual", "Individual"], ["familiar", "Familiar"], ["mixto", "Mixto"]] as const).map(([k, l]) => <button key={k} type="button" className={chip(st.tipo === k)} onClick={() => ajustar({ tipo: k })}>{l}</button>)}
+          {st.tipo !== "individual" && <span className="ml-2 flex items-center gap-2 text-sm text-brand-gray">Personas <Cantidad valor={st.personas} onChange={(n) => ajustar({ personas: Math.min(10, Math.max(2, n)) })} /></span>}
+        </div>
+        <p className="mt-1 text-xs text-brand-gray">
+          {st.tipo === "individual" ? "Solo la persona que paga usa las sesiones." : st.tipo === "familiar" ? `Hasta ${st.personas} personas de la familia comparten las sesiones del mes.` : `El titular y hasta ${st.personas - 1} acompañante(s) pueden usar las sesiones.`}
+        </p>
+      </Paso>
 
-        <div>
-          <span className={rotulo}>¿Qué servicios entran?</span>
-          <p className="mb-2 text-xs text-brand-gray"><b>Principal</b>: gasta una sesión (ej. corte). <b>Extra</b>: va de regalo con la sesión (ej. cejas), una vez al mes o en cada sesión. Los extras con &quot;a elegir&quot; se eligen uno por sesión (ej. cejas <i>o</i> lavado).</p>
-          <div className="rounded-xl border border-gray-200">
-            <div className="border-b border-gray-100 p-2"><input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar servicio" className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-brand-blue" /></div>
-            <div className="max-h-[28rem] overflow-y-auto p-1">
-              {grupos.map((g) => (
-                <div key={g.nombre}>
-                  {(grupos.length > 1 || g.nombre !== "Sin categoría") && <div className="mt-1 rounded-lg bg-gray-50 px-2 py-1.5 text-xs font-bold uppercase tracking-wide text-brand-dark">{g.nombre}</div>}
-                  {g.items.map((s) => {
-                    const m = marcado(s.id);
-                    return (
-                      <div key={s.id} className="rounded-lg px-2 py-1.5 hover:bg-gray-50">
-                        <label className="flex cursor-pointer items-center gap-2.5 text-sm text-brand-dark">
-                          <input type="checkbox" checked={!!m} onChange={(e) => toggle(s.id, e.target.checked)} />
-                          <span className="min-w-0 flex-1">{s.name}</span><span className="text-xs text-brand-gray">{clp(Number(s.price) || 0)}</span>
-                        </label>
-                        {m && (
-                          <div className="ml-7 mt-1.5 flex flex-wrap gap-1.5">
-                            <button type="button" className={chip(m.role === "principal")} onClick={() => cambiar(s.id, { role: "principal" })}>Principal</button>
-                            <button type="button" className={chip(m.role === "extra")} onClick={() => cambiar(s.id, { role: "extra" })}>Extra</button>
-                            {m.role === "extra" && <>
-                              <span className="mx-1 self-center text-gray-300">|</span>
-                              <button type="button" className={chip(m.rule === "una_vez_al_mes")} onClick={() => cambiar(s.id, { rule: "una_vez_al_mes" })}>1 vez al mes</button>
-                              <button type="button" className={chip(m.rule === "cada_sesion")} onClick={() => cambiar(s.id, { rule: "cada_sesion" })}>En cada sesión</button>
-                              <button type="button" className={chip(!!m.choice_group)} onClick={() => cambiar(s.id, { choice_group: m.choice_group ? null : "A" })}>A elegir</button>
-                            </>}
-                            <span className="mx-1 self-center text-gray-300">|</span>
-                            {MODOS.map(([k, l]) => <button key={k} type="button" className={chip(m.applies_to === k)} onClick={() => cambiar(s.id, { applies_to: k })}>{l}</button>)}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-              {!lista.length && <p className="p-3 text-sm text-brand-gray">No hay servicios. Créalos primero en Servicios.</p>}
-            </div>
+      <Paso n={2} titulo="¿Qué servicios entran?" ayuda="Marca los servicios y cuántos al mes incluye la membresía.">
+        <ListaServicios lista={lista} elegidos={esta("principal")} onToggle={toggle("principal")}
+          fila={(s) => <span className="flex items-center gap-2 text-xs text-brand-gray"><Cantidad valor={fs("principal", s.id).quantity} onChange={(n) => cambiar("principal", s.id, { quantity: n })} /> al mes</span>} />
+      </Paso>
+
+      <Paso n={3} titulo="Extras de regalo (opcional)" ayuda="Un incentivo que va sin costo dentro de la membresía. Ej: cejas una vez al mes.">
+        <ListaServicios lista={lista} elegidos={esta("extra")} onToggle={toggle("extra")}
+          fila={(s) => {
+            const x = fs("extra", s.id);
+            return (
+              <span className="flex flex-wrap items-center gap-1.5">
+                <button type="button" className={chip(x.rule === "una_vez_al_mes")} onClick={() => cambiar("extra", s.id, { rule: "una_vez_al_mes" })}>Al mes</button>
+                {x.rule === "una_vez_al_mes" && <Cantidad valor={x.quantity} onChange={(n) => cambiar("extra", s.id, { quantity: n })} />}
+                <button type="button" className={chip(x.rule === "cada_sesion")} onClick={() => cambiar("extra", s.id, { rule: "cada_sesion" })}>En cada visita</button>
+                <button type="button" title="El cliente elige uno de los extras marcados así en cada visita" className={chip(!!x.choice_group)} onClick={() => cambiar("extra", s.id, { choice_group: x.choice_group ? null : "A" })}>A elegir</button>
+              </span>
+            );
+          }} />
+      </Paso>
+
+      <Paso n={4} titulo="Valor de la membresía" ayuda="Pon el precio y mira el detalle: cuánto vale normal, el descuento y lo que sale cada servicio.">
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className={`rounded-xl border p-4 ${form.mensual.on ? "border-brand-blue" : "border-gray-200"}`}>
+            <label className="flex items-center gap-2 text-sm font-semibold text-brand-dark"><input type="checkbox" checked={form.mensual.on} onChange={(e) => set({ mensual: { ...form.mensual, on: e.target.checked } })} /> Pago mensual automático</label>
+            {form.mensual.on && <label className="mt-3 block"><span className={rotulo}>Valor al mes</span><input type="number" min={0} className={campo} value={form.mensual.price} onChange={(e) => set({ mensual: { ...form.mensual, price: e.target.value } })} placeholder="$" /></label>}
+          </div>
+          <div className={`rounded-xl border p-4 ${form.prepago.on ? "border-brand-blue" : "border-gray-200"}`}>
+            <label className="flex items-center gap-2 text-sm font-semibold text-brand-dark"><input type="checkbox" checked={form.prepago.on} onChange={(e) => set({ prepago: { ...form.prepago, on: e.target.checked } })} /> Prepago (un solo pago)</label>
+            {form.prepago.on && (
+              <div className="mt-3 grid grid-cols-[1fr_2fr] gap-2">
+                <label><span className={rotulo}>Meses</span><input type="number" min={2} max={24} className={campo} value={form.prepago.months} onChange={(e) => set({ prepago: { ...form.prepago, months: e.target.value } })} /></label>
+                <label><span className={rotulo}>Valor total</span><input type="number" min={0} className={campo} value={form.prepago.price} onChange={(e) => set({ prepago: { ...form.prepago, price: e.target.value } })} placeholder="$" /></label>
+              </div>
+            )}
           </div>
         </div>
+        <label className="mt-3 flex flex-wrap items-center gap-2 text-sm text-brand-dark">
+          Permanencia mínima <Cantidad valor={st.mesesMinimos} onChange={(n) => ajustar({ mesesMinimos: Math.min(24, n) })} /> {st.mesesMinimos === 1 ? "mes (puede cancelar cuando quiera)" : "meses antes de poder cancelar"}
+        </label>
 
-        <div>
-          <span className={rotulo}>Formas de pago</span>
-          <div className="grid gap-3 md:grid-cols-2">
-            {([["mensual", "Pago mensual automático"], ["prepago", "Prepago (un solo pago)"]] as const).map(([k, l]) => {
-              const on = form[k].on;
-              const p = precios.find((x) => x.kind === k);
-              const r = p && p.price > 0 ? resumenPrecio(plan, p, precioDe) : null;
-              return (
-                <div key={k} className={`rounded-xl border p-4 ${on ? "border-brand-blue" : "border-gray-200"}`}>
-                  <label className="flex items-center gap-2 text-sm font-semibold text-brand-dark"><input type="checkbox" checked={on} onChange={(e) => set({ [k]: { ...form[k], on: e.target.checked } } as any)} /> {l}</label>
-                  {on && (
-                    <div className="mt-3 space-y-2">
-                      {k === "prepago" && <label className="block"><span className={rotulo}>Meses</span><input type="number" min={2} max={24} className={campo} value={form.prepago.months} onChange={(e) => set({ prepago: { ...form.prepago, months: e.target.value } })} /></label>}
-                      <label className="block"><span className={rotulo}>{k === "mensual" ? "Precio al mes" : "Precio total"}</span><input type="number" min={0} className={campo} value={form[k].price} onChange={(e) => set({ [k]: { ...form[k], price: e.target.value } } as any)} placeholder="$" /></label>
-                      {r && (
-                        <p className="text-xs leading-relaxed text-brand-gray">
-                          {r.sesiones} sesiones · <b className="text-brand-dark">{clp(r.porSesion)} por sesión</b><br />
-                          Precio normal {clp(r.normal)} → ahorro <b className="text-emerald-700">{clp(r.ahorro)}</b>
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {form.servicios.length > 0 && (
-          <div className="rounded-xl bg-gray-50 p-4 text-sm text-brand-dark">
-            <b>{form.name || "Este plan"}</b>: {form.credits || 0} sesiones al mes de {form.servicios.filter((s) => s.role === "principal").map((s) => nombreDe(s.service_id)).join(" o ") || "—"}
-            {form.servicios.filter((s) => s.role === "extra").map((s) => <span key={s.service_id + s.applies_to}> · {nombreDe(s.service_id)} {s.rule === "una_vez_al_mes" ? "1 vez al mes" : "en cada sesión"}{s.choice_group ? " (a elegir)" : ""}{s.applies_to !== "todas" ? ` (solo ${s.applies_to})` : ""}</span>)}
+        {det.incluidos.length > 0 && (
+          <div className="mt-4 overflow-x-auto rounded-xl border border-gray-100">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50 text-xs text-brand-gray">
+                <tr><th className="px-3 py-2 text-left font-semibold">Servicio</th><th className="px-3 py-2 text-right font-semibold">Cant. al mes</th><th className="px-3 py-2 text-right font-semibold">Precio normal</th><th className="px-3 py-2 text-right font-semibold">Subtotal</th><th className="px-3 py-2 text-right font-semibold">Valor unitario en membresía</th></tr>
+              </thead>
+              <tbody>
+                {det.incluidos.map((f) => (
+                  <tr key={f.s.service_id} className="border-t border-gray-100">
+                    <td className="px-3 py-2 text-brand-dark">{nombreDe(f.s.service_id)}</td><td className="px-3 py-2 text-right">{f.cant}</td>
+                    <td className="px-3 py-2 text-right">{clp(f.unitario)}</td><td className="px-3 py-2 text-right">{clp(f.normal)}</td>
+                    <td className="px-3 py-2 text-right font-semibold text-brand-dark">{precioMes ? clp(f.enMembresia) : "—"}</td>
+                  </tr>
+                ))}
+                {det.regalos.map((f) => (
+                  <tr key={"r" + f.s.service_id} className="border-t border-gray-100 text-emerald-700">
+                    <td className="px-3 py-2">🎁 {nombreDe(f.s.service_id)}{f.s.choice_group ? " (a elegir)" : ""}</td><td className="px-3 py-2 text-right">{f.cant}</td>
+                    <td className="px-3 py-2 text-right">{clp(f.unitario)}</td><td className="px-3 py-2 text-right">{clp(f.normal)}</td><td className="px-3 py-2 text-right font-semibold">Regalo</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="border-t border-gray-200 bg-gray-50 text-sm">
+                <tr><td className="px-3 py-2" colSpan={3}>Precio normal al mes</td><td className="px-3 py-2 text-right" colSpan={2}>{clp(det.normal)}</td></tr>
+                <tr><td className="px-3 py-2" colSpan={3}>Valor membresía al mes</td><td className="px-3 py-2 text-right font-semibold" colSpan={2}>{precioMes ? clp(precioMes) : "—"}</td></tr>
+                <tr className="text-emerald-700"><td className="px-3 py-2 font-semibold" colSpan={3}>Descuento para el cliente</td><td className="px-3 py-2 text-right font-bold" colSpan={2}>{precioMes ? `${clp(det.ahorro)} (${det.pct}%)` : "—"}</td></tr>
+                {form.prepago.on && Number(form.prepago.price) > 0 && Number(form.prepago.months) > 1 && (
+                  <tr><td className="px-3 py-2 text-brand-gray" colSpan={3}>Prepago {form.prepago.months} meses: por visita</td><td className="px-3 py-2 text-right" colSpan={2}>{det.visitas ? clp(Number(form.prepago.price) / (det.visitas * Number(form.prepago.months))) : "—"}</td></tr>
+                )}
+              </tfoot>
+            </table>
           </div>
         )}
+      </Paso>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="button" disabled={guardando} onClick={guardar} className="rounded-xl bg-brand-blue px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{guardando ? "Guardando…" : form.id ? "Guardar cambios" : "Crear membresía"}</button>
-          <label className="flex items-center gap-2 text-sm text-brand-gray"><input type="checkbox" checked={form.active} onChange={(e) => set({ active: e.target.checked })} /> Disponible para vender</label>
-          {form.id && <button type="button" onClick={borrar} className="ml-auto flex items-center gap-1 text-sm text-red-600"><Trash2 className="h-4 w-4" /> Borrar</button>}
+      <Paso n={5} titulo="¿Cuándo vale?" ayuda="Fechas de la promoción, días y horario. Sin nada marcado, vale siempre.">
+        <div className="grid gap-4 md:grid-cols-[3fr_2fr]">
+          <div className="space-y-3">
+            <div>
+              <span className={rotulo}>Rangos de fecha</span>
+              {st.rangos.map((r, i) => (
+                <div key={i} className="mb-2 flex items-center gap-2">
+                  <input type="date" className={campo} value={r.desde} onChange={(e) => ajustar({ rangos: st.rangos.map((x, j) => (j === i ? { ...x, desde: e.target.value } : x)) })} />
+                  <span className="text-xs text-brand-gray">a</span>
+                  <input type="date" className={campo} value={r.hasta} onChange={(e) => ajustar({ rangos: st.rangos.map((x, j) => (j === i ? { ...x, hasta: e.target.value } : x)) })} />
+                  <button type="button" aria-label="Quitar rango" onClick={() => ajustar({ rangos: st.rangos.filter((_, j) => j !== i) })} className="text-brand-gray"><X className="h-4 w-4" /></button>
+                </div>
+              ))}
+              <button type="button" onClick={() => ajustar({ rangos: [...st.rangos, { desde: "", hasta: "" }] })} className="text-xs font-semibold text-brand-blue">+ Agregar rango de fechas</button>
+            </div>
+            <div>
+              <span className={rotulo}>Días de la semana</span>
+              <div className="flex flex-wrap gap-1.5">{DIAS.map((d, i) => <button key={d} type="button" className={chip(st.dias.includes(i + 1))} onClick={() => toggleDia(i + 1)}>{d}</button>)}</div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <label><span className={rotulo}>Horario: desde</span><input type="time" className={campo} value={st.horaDesde} onChange={(e) => ajustar({ horaDesde: e.target.value })} /></label>
+              <label><span className={rotulo}>hasta</span><input type="time" className={campo} value={st.horaHasta} onChange={(e) => ajustar({ horaHasta: e.target.value })} /></label>
+            </div>
+          </div>
+          <div className="rounded-xl bg-amber-50 p-4 text-sm">
+            <p className="font-semibold text-amber-900">Días y horas más lentos</p>
+            <p className="mb-2 text-xs text-amber-800">Según tus reservas de las últimas 8 semanas (Mapa de demanda). Toca para usarlos.</p>
+            {!mapa && <p className="text-xs text-amber-800">Aún no hay datos suficientes.</p>}
+            {diasFlojos.length > 0 && (
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {diasFlojos.map((d) => <button key={d} type="button" className={chip(st.dias.includes(d))} onClick={() => toggleDia(d)}>{DIAS[d - 1]}</button>)}
+                <button type="button" className="text-xs font-semibold text-amber-900 underline" onClick={() => ajustar({ dias: diasFlojos })}>Usar solo estos</button>
+              </div>
+            )}
+            <ul className="space-y-1">
+              {flojos.map((f) => (
+                <li key={`${f.dow}-${f.hour}`}>
+                  <button type="button" className="text-left text-xs text-amber-900 hover:underline" onClick={() => ajustar({ dias: Array.from(new Set([...st.dias, f.dow])).sort(), horaDesde: st.horaDesde && st.horaDesde < hh(f.hour) ? st.horaDesde : hh(f.hour), horaHasta: st.horaHasta && st.horaHasta > hh(f.hour + 1) ? st.horaHasta : hh(f.hour + 1) })}>
+                    {DIAS[f.dow - 1]} {hh(f.hour)} · {f.avg.toFixed(1)} reservas/semana
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
+      </Paso>
+
+      <Paso n={6} titulo="Profesionales" ayuda="Con quién se puede usar. Sin ninguno marcado, con todos.">
+        <div className="flex flex-wrap gap-1.5">
+          {pros.map((p) => {
+            const on = st.profesionalIds.includes(p.id);
+            return <button key={p.id} type="button" className={chip(on)} onClick={() => ajustar({ profesionalIds: on ? st.profesionalIds.filter((x) => x !== p.id) : [...st.profesionalIds, p.id] })}>{p.name}</button>;
+          })}
+        </div>
+      </Paso>
+
+      <Paso n={7} titulo="Reservas y cambios de hora">
+        <span className={rotulo}>¿Cuándo reserva sus horas del mes?</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button type="button" className={chip(st.reserva.modo === "al_pagar")} onClick={() => ajustar({ reserva: { ...st.reserva, modo: "al_pagar" } })}>Al momento de pagar</button>
+          <button type="button" className={chip(st.reserva.modo === "dias_mes")} onClick={() => ajustar({ reserva: { ...st.reserva, modo: "dias_mes" } })}>Ciertos días de cada mes</button>
+          {st.reserva.modo === "dias_mes" && (
+            <span className="ml-1 flex items-center gap-2 text-sm text-brand-gray">
+              del día <input type="number" min={1} max={28} className="w-16 rounded-lg border border-gray-200 px-2 py-1" value={st.reserva.diaDesde} onChange={(e) => ajustar({ reserva: { ...st.reserva, diaDesde: Number(e.target.value) } })} />
+              al <input type="number" min={1} max={28} className="w-16 rounded-lg border border-gray-200 px-2 py-1" value={st.reserva.diaHasta} onChange={(e) => ajustar({ reserva: { ...st.reserva, diaHasta: Number(e.target.value) } })} />
+            </span>
+          )}
+        </div>
+        <label className="mt-4 flex flex-wrap items-center gap-2 text-sm text-brand-dark">
+          <input type="checkbox" checked={st.mover.on} onChange={(e) => ajustar({ mover: { ...st.mover, on: e.target.checked } })} /> Puede mover su hora
+          {st.mover.on && <>hasta <input type="number" min={1} max={168} className="w-16 rounded-lg border border-gray-200 px-2 py-1" value={st.mover.horasAntes} onChange={(e) => ajustar({ mover: { ...st.mover, horasAntes: Number(e.target.value) } })} /> horas antes</>}
+        </label>
+      </Paso>
+
+      <Paso n={8} titulo="Términos y condiciones">
+        <textarea rows={6} className={campo} value={st.terminos} onChange={(e) => ajustar({ terminos: e.target.value })} placeholder="Escribe las reglas de tu membresía" />
+        <div className="mt-1 flex flex-wrap gap-3 text-xs">
+          {!st.terminos && <button type="button" className="font-semibold text-brand-blue" onClick={() => ajustar({ terminos: TERMINOS_BASE })}>Usar texto de ejemplo</button>}
+          <span className="text-brand-gray">Incluye aquí también la permanencia mínima y la regla de cambio de hora, para que el cliente las lea.</span>
+        </div>
+      </Paso>
+
+      <div className="sticky bottom-0 flex flex-wrap items-center gap-3 rounded-2xl border border-gray-100 bg-white/95 p-4 backdrop-blur">
+        <button type="button" disabled={guardando} onClick={guardar} className="rounded-xl bg-brand-blue px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{guardando ? "Guardando…" : form.id ? "Guardar cambios" : "Crear membresía"}</button>
+        <label className="flex items-center gap-2 text-sm text-brand-gray"><input type="checkbox" checked={form.active} onChange={(e) => set({ active: e.target.checked })} /> Disponible para vender</label>
+        {precioMes > 0 && det.normal > 0 && <span className="text-sm text-emerald-700">Descuento {det.pct}%</span>}
+        {form.id && <button type="button" onClick={borrar} className="ml-auto flex items-center gap-1 text-sm text-red-600"><Trash2 className="h-4 w-4" /> Borrar</button>}
       </div>
     </div>
   );
