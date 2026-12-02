@@ -105,7 +105,8 @@ export function leerGuiada(salida: unknown, contexto: string): string | null {
   return datosRespaldados(t, contexto) ? t : null;
 }
 
-export interface DepsIA { llamar: (a: { modelo: string; sistema: string; usuario: string; maxTokens: number }) => Promise<string | null> }
+/** `sistema` = texto completo (base + extra). `sistemaBase` y `sistemaExtra` vienen aparte para poder cachear la parte estable (ver ia-cache.ts). */
+export interface DepsIA { llamar: (a: { modelo: string; sistema: string; sistemaBase?: string; sistemaExtra?: string; usuario: string; maxTokens: number; etapa?: string }) => Promise<string | null> }
 
 /** Texto del negocio que responde (palabra por palabra) o null = que lo vea una persona. */
 /** Arma el mensaje que ve el modelo: el del cliente y, si hay, el tema anterior (líneas del contexto ya usadas; nunca texto de clientes). */
@@ -134,14 +135,14 @@ export async function responderConIA(texto: unknown, a: { contexto: string; nomb
   const extra = (a.reglaExtra ?? "") + (a.historial?.length ? REGLA_HISTORIAL : "");
   let salida: string | null = null;
   if (a.redactar) {
-    try { return leerGuiada(await deps.llamar({ modelo: MODELO_IA, sistema: sistemaGuiado(a.contexto, a.nombreNegocio) + extra, usuario, maxTokens: 220 }), a.contexto); } catch { return null; }
+    try { return leerGuiada(await deps.llamar({ modelo: MODELO_IA, sistema: sistemaGuiado(a.contexto, a.nombreNegocio) + extra, sistemaBase: sistemaGuiado(a.contexto, a.nombreNegocio), sistemaExtra: extra, usuario, maxTokens: 220, etapa: "guiada" }), a.contexto); } catch { return null; }
   }
-  try { salida = await deps.llamar({ modelo: MODELO_IA, sistema: sistemaPrompt(fragmentos, a.nombreNegocio) + extra, usuario, maxTokens: 60 }); } catch { return null; }
+  try { salida = await deps.llamar({ modelo: MODELO_IA, sistema: sistemaPrompt(fragmentos, a.nombreNegocio) + extra, sistemaBase: sistemaPrompt(fragmentos, a.nombreNegocio), sistemaExtra: extra, usuario, maxTokens: 60, etapa: "clasificador" }); } catch { return null; }
   const ids = leerElegidos(salida, fragmentos.length);
   if (!ids) {
     // Ninguna línea responde tal cual: intento guiado (redacta con el contexto, con los datos verificados). Falla cerrado.
     if (!a.guiada) return null;
-    try { return leerGuiada(await deps.llamar({ modelo: MODELO_IA, sistema: sistemaGuiado(a.contexto, a.nombreNegocio) + extra, usuario, maxTokens: 220 }), a.contexto); } catch { return null; }
+    try { return leerGuiada(await deps.llamar({ modelo: MODELO_IA, sistema: sistemaGuiado(a.contexto, a.nombreNegocio) + extra, sistemaBase: sistemaGuiado(a.contexto, a.nombreNegocio), sistemaExtra: extra, usuario, maxTokens: 220, etapa: "guiada" }), a.contexto); } catch { return null; }
   }
   const respuesta = ids.map((n) => fragmentos[n - 1].respuesta).filter((x, i, arr) => arr.indexOf(x) === i).join("\n\n");
   if (!respuesta || respuesta.length > MAX_RESPUESTA_IA) return null;

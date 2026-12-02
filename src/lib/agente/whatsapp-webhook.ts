@@ -1,3 +1,4 @@
+import { multiPreguntaActivo, responderPartes } from "./multi-pregunta";
 import { responderFaq, normalizar, type DatosFaq } from "./faq-fija";
 const INTENCION_AGENDAR = /\b(agendar|agendame|agendarme|reservar|reservame|reserva|agenda|confirmo|quiero)\b/;
 import { conLlamadaAReservar } from "./cta";
@@ -644,6 +645,18 @@ export function crearManejadoresWebhook(config: {
                       if (respuestaFaq === null) {
                         const faq = responderFaq(consulta,datosNegocio);
                         if (faq.tipo === "respuesta") { respuestaFaq = deps.conCta ? conLlamadaAReservar(faq.texto,datosNegocio?.negocio.linkReserva,consulta) : faq.texto; await contar("respuestas_automaticas"); }
+                      }
+                      // 2b) Varias preguntas en un mensaje (AGENTE_MULTI_PREGUNTA=1, apagado por defecto): cada parte pasa por la FAQ y, si no, por la IA.
+                      // Solo responde si TODAS las partes tienen respuesta; si no, sigue el flujo de siempre.
+                      if (respuestaFaq === null && multiPreguntaActivo()) {
+                        try {
+                          const multi = await responderPartes(consulta, async (parte) => {
+                            const f = responderFaq(parte,datosNegocio);
+                            if (f.tipo === "respuesta") return f.texto;
+                            return deps.ia ? await conTiempoMaximo(deps.ia(n.tenantId,parte,datosNegocio,p.remitenteHash),9000) : null;
+                          });
+                          if (multi !== null) { respuestaFaq = deps.conCta ? conLlamadaAReservar(multi,datosNegocio?.negocio.linkReserva,consulta) : multi; await contar("respuestas_automaticas"); }
+                        } catch { /* sin respuesta múltiple: sigue el flujo normal */ }
                       }
                       // 3) Modo Avanzado (IA) con el contexto del negocio, solo si lo anterior no respondió.
                       if (respuestaFaq === null && deps.ia) {

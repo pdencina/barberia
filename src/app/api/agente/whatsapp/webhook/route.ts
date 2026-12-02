@@ -15,6 +15,8 @@ import { ahoraChile } from "@/lib/agente/disponibilidad";
 import { formatPhoneCL } from "@/lib/phone";
 import { contextoDelCurso, REGLA_CURSO } from "@/lib/agente/curso";
 import { responderConIA, TOPE_IA_POR_DEFECTO, MODELO_IA } from "@/lib/agente/ia-respuesta";
+import { resumenDeTraspaso, resumenTraspasoActivo } from "@/lib/agente/traspaso-resumen";
+import { armarSistema, cacheActivo, leerUso, lineaUso } from "@/lib/agente/ia-cache";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { getResendClient } from "@/lib/resend-client";
 import { TEXTOS_DERIVADOS } from "@/lib/agente/derivacion";
@@ -442,7 +444,7 @@ const handlers = () => crearManejadoresWebhook({
               normal: () => medio
                 ? enviarMedioPorId({ para: String(admin.data!.telefono), tipo: medio.tipo, id: medio.id, caption: avisoDeImagen(Number(ins.data.numero)) }, meta(n))
                 : (async () => {
-                    const para = String(admin.data!.telefono), cuerpo = avisoDeConsulta({ numero: Number(ins.data.numero), pregunta: texto });
+                    const para = String(admin.data!.telefono), cuerpo = avisoDeConsulta({ numero: Number(ins.data.numero), pregunta: texto, resumen: resumenTraspasoActivo() ? resumenDeTraspaso(texto) : null });
                     const conBotones = await enviarBotones({ para, cuerpo, botones: botonesDeConsulta(cuerpo)! }, meta(n));
                     return conBotones.estado === "aceptado" ? conBotones : enviarTexto({ para, texto: cuerpo }, meta(n));
                   })(),
@@ -480,14 +482,17 @@ const handlers = () => crearManejadoresWebhook({
           } catch { historial = []; }
         }
         const r = await responderConIA(texto, { historial, contexto: soloCurso ? contextoDelCurso(c.data.contexto) : c.data.contexto, ...(soloCurso ? { reglaExtra: REGLA_CURSO } : {}), nombreNegocio: datosNegocio?.negocio.nombre ?? null, guiada: soloCurso || process.env.AGENTE_IA_GUIADA !== "0", ...(soloCurso ? { redactar: true } : {}), tema: temaPrevio, onTema: (ids) => { temaNuevo = ids; } }, {
-          llamar: async ({ modelo, sistema, usuario, maxTokens }) => {
+          llamar: async ({ modelo, sistema, sistemaBase, sistemaExtra, usuario, maxTokens, etapa }) => {
+            // Con AGENTE_IA_CACHE=1 el contexto del negocio se marca cacheable; apagado = idéntico a antes.
+            const sys = sistemaBase !== undefined ? armarSistema(sistemaBase, sistemaExtra ?? "", cacheActivo()) : sistema;
             const res = await fetch("https://api.anthropic.com/v1/messages", {
               method: "POST", headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-              body: JSON.stringify({ model: modelo || MODELO_IA, max_tokens: maxTokens, thinking: { type: "disabled" }, system: sistema, messages: [{ role: "user", content: usuario }] }),
+              body: JSON.stringify({ model: modelo || MODELO_IA, max_tokens: maxTokens, thinking: { type: "disabled" }, system: sys, messages: [{ role: "user", content: usuario }] }),
               signal: AbortSignal.timeout(8000),
             });
             if (!res.ok) return null;
             const j: any = await res.json().catch(() => null);
+            if (process.env.AGENTE_IA_USO_LOG === "1") { const u = leerUso(j); if (u) console.info(lineaUso(etapa ?? "ia", u)); }
             const t = j?.content?.find?.((b: any) => b?.type === "text")?.text;
             return typeof t === "string" ? t : null;
           },

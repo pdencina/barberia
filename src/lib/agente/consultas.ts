@@ -76,8 +76,8 @@ const limpiar = (s: string) => s.replace(/[\u0000-\u001f\u007f]+/g, " ").replace
 const CON_NUMERO = /^#?(\d{1,9})\s*[:.)\-]\s*([\s\S]+)$/;
 const DESCARTAR = /^(?:descartar|ignorar|no responder|nada|cerrar|listo|terminado)$/;
 
-export function avisoDeConsulta(c: { numero: number; pregunta: string }): string {
-  return `❓ *Consulta #${c.numero}*\nUn cliente preguntó:\n«${limpiar(c.pregunta)}»\n\nRespóndeme citando este mensaje, o escribe *${c.numero}: tu instrucción* (por ejemplo: «${c.numero}: dile que sí, sin costo»). Si no quieres responderla: *${c.numero}: descartar*.`;
+export function avisoDeConsulta(c: { numero: number; pregunta: string; resumen?: string | null }): string {
+  return `❓ *Consulta #${c.numero}*\nUn cliente preguntó:\n«${limpiar(c.pregunta)}»\n${c.resumen ? `📋 ${limpiar(c.resumen)}\n` : ""}\nRespóndeme citando este mensaje, o escribe *${c.numero}: tu instrucción* (por ejemplo: «${c.numero}: dile que sí, sin costo»). Si no quieres responderla: *${c.numero}: descartar*.`;
 }
 
 export function sistemaRedactor(contexto: string, negocio: string | null): string {
