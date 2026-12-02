@@ -5,6 +5,7 @@ export interface Tema { titulo: string; archivo: string }
 export const PLAYLIST: Tema[] = [
   { titulo: "Apertura", archivo: "/musica/01-apertura.m4a" },
   { titulo: "Tech jazz maj7", archivo: "/musica/02-tech-jazz-maj7.m4a" },
+  { titulo: "Réserve (tech funk)", archivo: "/musica/03-reserve-tech-funk.m4a" },
 ];
 
 // Etapa de prueba (1 dic 2026): solo Estudio Levels y Looky Estudio; en los demás negocios el botón y la página no aparecen.
