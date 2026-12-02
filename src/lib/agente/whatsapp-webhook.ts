@@ -22,6 +22,7 @@ import { respuestaDeAtraso, atrasoSobreElMargen, AVISO_ATRASO_LARGO } from "./at
 import { pideCambiar, cambiarPorChat, pideCancelar, cancelarPorChat, ofrecerCancelar, type OperacionesCancelar, type RespuestaCancelar } from "./cancelar-chat";
 import { paredSantiago } from "./recordatorios-whatsapp";
 import { TEXTO_COMPROBANTE } from "./pausa";
+import { intencionDeDerivacion, esManipulacion, TEXTO_DERIVADO } from "./derivacion";
 import { origenesDelAviso } from "./interesados";
 import { responderAviso, tipoDeAviso } from "./aviso-cliente";
 import { esPedidoGeneral, preguntaPreferencia, consultaDePreferencia } from "./pedir-hora";
@@ -130,7 +131,7 @@ export interface DependenciasWebhook {
 }
 /** ¿Se le pregunta al dueño? Todo lo que el agente no entendió y diga algo (2 palabras o más); nunca un saludo, un número ni una palabra suelta. */
 const DICE_CUANDO = /\b(hoy|ma[nñ]ana|lunes|martes|miercoles|jueves|viernes|sabado|domingo|tarde|noche|a las?|\d{1,2} de [a-z]+)\b/;
-export const esConsultable = (t: string) => !esSaludo(t) && (t.match(/[a-záéíóúüñ]{2,}/gi)?.length ?? 0) >= 2;
+export const esConsultable = (t: string) => !esSaludo(t) && !esManipulacion(t) && (t.match(/[a-záéíóúüñ]{2,}/gi)?.length ?? 0) >= 2;
 export class MigracionWebhookPendiente extends Error { constructor() { super("Falta aplicar la migración del webhook"); } }
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 const hour = 60 * 60 * 1000;
@@ -210,11 +211,14 @@ export function crearManejadoresWebhook(config: {
             };
             const responder = async (body: string, acuseBaja = false) => {
               if (!(await habilitado(acuseBaja))) return;
-              // Ya se le dijo "lo confirmo con el equipo": la segunda vez se cambia la frase y la tercera no se repite.
-              if (body === TEXTO_AL_CLIENTE && deps.derivacionesRecientes) {
-                let veces = 0; try { veces = await deps.derivacionesRecientes(n.tenantId,p.remitenteHash); } catch { veces = 0; }
+              // Derivación al equipo: la primera vez se adapta a lo que pidió (cancelar, cambiar hora...) y pide los datos que el equipo necesita;
+              // la segunda se cambia la frase y la tercera no se repite.
+              if (body === TEXTO_AL_CLIENTE) {
+                let veces = 0;
+                if (deps.derivacionesRecientes) { try { veces = await deps.derivacionesRecientes(n.tenantId,p.remitenteHash); } catch { veces = 0; } }
                 if (veces >= 2) return;
                 if (veces === 1) body = TEXTO_YA_AVISADO;
+                else { const intencion = typeof text === "string" ? intencionDeDerivacion(text) : null; if (intencion) body = TEXTO_DERIVADO[intencion]; }
               }
               if (deps.responderLista && (esTextoMenu(body) || esTextoCurso(body) || esTextoManicure(body))) {
                 try { const r: any = await deps.responderLista(n,para,esTextoCurso(body) ? listaDeCurso() : esTextoManicure(body) ? listaDeManicure() : listaDeMenu(body)); if (r && r.estado === "aceptado") { await guardar("saliente","lista",body); return; } } catch { /* se envía el menú de texto */ }

@@ -17,6 +17,7 @@ import { contextoDelCurso, REGLA_CURSO } from "@/lib/agente/curso";
 import { responderConIA, TOPE_IA_POR_DEFECTO, MODELO_IA } from "@/lib/agente/ia-respuesta";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { getResendClient } from "@/lib/resend-client";
+import { TEXTOS_DERIVADOS } from "@/lib/agente/derivacion";
 import { TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO, botonesDeConsulta, avisoDeConsulta, avisoDeImagen, sistemaRedactor, ORDEN_SABER_CHAT, MAX_PREGUNTA } from "@/lib/agente/consultas";
 import { avisoCancelacion, crearRepositorioAccionesCita, EMPATIA, AVISO_PLAZO, HORAS_MIN_CANCELAR } from "@/lib/agente/acciones-cita";
 import { anticipacionCita } from "@/lib/agente/recordatorios-whatsapp";
@@ -67,7 +68,7 @@ const handlers = () => crearManejadoresWebhook({
         return r.error || !r.data?.length ? null : String(r.data[0].texto);
       },
       derivacionesRecientes: async (tenantId, contactHash) => {
-        const r = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").in("texto", [TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO]).gte("created_at", new Date(Date.now() - 6 * 3600000).toISOString()).limit(5);
+        const r = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").in("texto", [TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO, ...TEXTOS_DERIVADOS]).gte("created_at", new Date(Date.now() - 6 * 3600000).toISOString()).limit(5);
         return r.error ? 0 : (r.data?.length ?? 0);
       },
       comprender: async (negocio, contactHash, texto) => {
