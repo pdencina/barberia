@@ -29,7 +29,20 @@ export interface RuleConfig {
   targets: Record<string, number>; // barberId -> % objetivo
 }
 
-const byAgenda = (a: Candidate, b: Candidate) => a.appointments - b.appointments || a.id.localeCompare(b.id);
+// Desempate justo (antes ganaba siempre el mismo por orden de id): primero quien recibio MENOS
+// reservas automaticas esta semana; si siguen empatados, un orden que rota cada dia (estable dentro
+// del mismo dia, para que dos consultas seguidas elijan a la misma persona).
+export function rotacionDelDia(seed: string, id: string): number {
+  let h = 2166136261;
+  for (const ch of `${seed}|${id}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+type Desempate = { autoCounts: Record<string, number>; seed: string };
+const byAgendaCon = (t: Desempate) => (a: Candidate, b: Candidate) =>
+  a.appointments - b.appointments ||
+  (t.autoCounts[a.id] || 0) - (t.autoCounts[b.id] || 0) ||
+  rotacionDelDia(t.seed, a.id) - rotacionDelDia(t.seed, b.id) ||
+  a.id.localeCompare(b.id);
 
 // Reparte lo que falta para llegar a 100% entre quienes no tienen meta propia.
 export function effectiveTargets(allIds: string[], targets: Record<string, number>): Record<string, number> {
@@ -48,9 +61,10 @@ export function effectiveTargets(allIds: string[], targets: Record<string, numbe
 export function rankCandidates(
   candidates: Candidate[],
   cfg: RuleConfig,
-  ctx: { allProIds: string[]; autoCounts: Record<string, number> }
+  ctx: { allProIds: string[]; autoCounts: Record<string, number>; date?: string; weekCounts?: Record<string, number> }
 ): Candidate[] {
   const list = [...candidates];
+  const byAgenda = byAgendaCon({ autoCounts: ctx.weekCounts ?? ctx.autoCounts, seed: ctx.date || "" });
   if (cfg.rule === "earliest_slot") {
     const pri = new Set(cfg.priorityIds);
     return list.sort((a, b) => {

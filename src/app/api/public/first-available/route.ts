@@ -141,8 +141,10 @@ export async function GET(req: NextRequest) {
     if (narrowed.length > 0) pool = narrowed;
   }
 
+  // Siempre se ordena con la regla (tambien la de "menos citas"): asi los empates se reparten de forma
+  // justa (menos reservas automaticas en la semana y luego rotacion diaria) y no gana siempre el mismo.
   let ranked = pool;
-  if (cfg.rule !== "least_agenda" || candParam.length > 0) {
+  {
     let cands: Candidate[] = pool.map((b) => ({ id: b.id, appointments: b.appointments, firstSlot: slot || null }));
     // Sin hora elegida, las reglas 2 y 3 miran las horas libres de cada profesional ese dia.
     if (!slot && cfg.rule !== "least_agenda") {
@@ -157,8 +159,8 @@ export async function GET(req: NextRequest) {
       const free = withSlots.filter((c) => c.firstSlot);
       cands = free.length > 0 ? free : withSlots; // nunca quedarse sin candidatos
     }
-    const autoCounts = cfg.rule === "target_share" ? await weeklyAutoCounts(supabase, tenantId, date) : {};
-    const order = rankCandidates(cands, cfg, { allProIds: barbers.map((b) => b.id), autoCounts });
+    const autoCounts = await weeklyAutoCounts(supabase, tenantId, date);
+    const order = rankCandidates(cands, cfg, { allProIds: barbers.map((b) => b.id), autoCounts, date });
     const byId = new Map(pool.map((b) => [b.id, b]));
     ranked = order.map((c) => byId.get(c.id)!).filter(Boolean);
   }
