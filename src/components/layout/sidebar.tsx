@@ -1,5 +1,6 @@
 "use client";
 
+import { musicaHabilitada } from "@/lib/music";
 import { clearAppCache } from "@/lib/swr-cache";
 import { disableNativePush } from "@/lib/native-push";
 import { useState, useEffect, useRef } from "react";
@@ -22,7 +23,7 @@ import {
   Heart, Bell, Zap, Image, Star, ChevronLeft, ChevronRight, ChevronDown,
   MessageCircle, Clock, FileText, UserCircle, PiggyBank, ClipboardList,
   Building2, ShieldCheck, Ticket, Percent, KeyRound, Truck, Briefcase, Plane, LifeBuoy, HandCoins, Gauge,
-  TrendingUp, Palette,
+  TrendingUp, Palette, Music,
 } from "lucide-react";
 
 interface NavItem {
@@ -140,6 +141,7 @@ const sections: NavSection[] = [
       { name: "Interesados", href: "/dashboard/interesados", icon: Users, minRole: "admin", cap: "agenteWhatsapp", hideIfNoCap: true },
       { name: "Precios", href: "/dashboard/precios", icon: Tag, minRole: "super_admin" },
       { name: "Galería", href: "/dashboard/galeria", icon: Image, minRole: "admin" },
+      { name: "Música", href: "/dashboard/musica", icon: Music, minRole: "admin", onlyRoles: ["admin", "super_admin"] },
       { name: "Pagos", href: "/dashboard/pagos", icon: CreditCard, minRole: "admin", basicLocked: true, cap: "cobrosOnline" },
       { name: "Configuración", href: "/dashboard/configuracion", icon: Settings, minRole: "admin" },
       { name: "Plan y facturación", href: "/dashboard/configuracion/facturacion", icon: CreditCard, minRole: "admin" },
@@ -273,6 +275,7 @@ export function Sidebar({ userName, userRole, tenantName, isSoloBusiness }: Side
     // que no sea super_admin, en vez de mostrarse bloqueados.
     if (item.minRole === "super_admin" && effectiveRole !== "super_admin") return null;
 
+    if (item.href === "/dashboard/musica" && !musicaHabilitada(effectiveTenantName)) return null;
     if (item.onlyRoles && !item.onlyRoles.includes(effectiveRole)) return null;
     if (item.liteOnly && !esLite(overrideTenant?.plan)) return null;
     if (item.hideIfNoCap && item.cap && overrideTenant?.plan && !planPermite(overrideTenant.plan, item.cap)) return null;   // Mi Agenda: solo con 2 o más profesionales
