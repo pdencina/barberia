@@ -1,4 +1,4 @@
-import { MARCA_PAUSA, MARCA_REANUDA } from "@/lib/agente/pausa";
+import { MARCA_PAUSA, MARCA_REANUDA, esMarcaPausa } from "@/lib/agente/pausa";
 import { paredSantiago } from "@/lib/agente/recordatorios-whatsapp";
 import { esUnicoProfesional } from "@/lib/profesional-unico";
 import { crearRepositorioDatosNegocio } from "@/lib/agente/datos-negocio";
@@ -17,7 +17,7 @@ import { contextoDelCurso, REGLA_CURSO } from "@/lib/agente/curso";
 import { responderConIA, TOPE_IA_POR_DEFECTO, MODELO_IA } from "@/lib/agente/ia-respuesta";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { getResendClient } from "@/lib/resend-client";
-import { botonesDeConsulta, avisoDeConsulta, avisoDeImagen, sistemaRedactor, ORDEN_SABER_CHAT, MAX_PREGUNTA } from "@/lib/agente/consultas";
+import { TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO, botonesDeConsulta, avisoDeConsulta, avisoDeImagen, sistemaRedactor, ORDEN_SABER_CHAT, MAX_PREGUNTA } from "@/lib/agente/consultas";
 import { avisoCancelacion, crearRepositorioAccionesCita, EMPATIA, AVISO_PLAZO, HORAS_MIN_CANCELAR } from "@/lib/agente/acciones-cita";
 import { anticipacionCita } from "@/lib/agente/recordatorios-whatsapp";
 import { textoDeFecha } from "@/lib/agente/disponibilidad";
@@ -65,6 +65,10 @@ const handlers = () => crearManejadoresWebhook({
       ultimoMensajeAgente: async (tenantId, contactHash) => {
         const r = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").neq("texto", "[cerrado]").gte("created_at", new Date(Date.now() - 30 * 60000).toISOString()).order("created_at", { ascending: false }).limit(1);
         return r.error || !r.data?.length ? null : String(r.data[0].texto);
+      },
+      derivacionesRecientes: async (tenantId, contactHash) => {
+        const r = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").in("texto", [TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO]).gte("created_at", new Date(Date.now() - 6 * 3600000).toISOString()).limit(5);
+        return r.error ? 0 : (r.data?.length ?? 0);
       },
       comprender: async (negocio, contactHash, texto) => {
         const llave = process.env.ANTHROPIC_API_KEY, tenantId = negocio.tenantId;
@@ -463,7 +467,18 @@ const handlers = () => crearManejadoresWebhook({
         if (total >= (typeof c.data.limite_mensual === "number" ? c.data.limite_mensual : TOPE_IA_POR_DEFECTO)) return null;
         const temaPrevio = contactHash && !soloCurso ? await leerTema(db, tenantId, contactHash, Date.now()) : [];
         let temaNuevo: number[] = [];
-        const r = await responderConIA(texto, { contexto: soloCurso ? contextoDelCurso(c.data.contexto) : c.data.contexto, ...(soloCurso ? { reglaExtra: REGLA_CURSO } : {}), nombreNegocio: datosNegocio?.negocio.nombre ?? null, guiada: soloCurso || process.env.AGENTE_IA_GUIADA !== "0", ...(soloCurso ? { redactar: true } : {}), tema: temaPrevio, onTema: (ids) => { temaNuevo = ids; } }, {
+        // Últimos mensajes de esta conversación (de ambos lados, últimas 12 h) para que entienda seguimientos y no se repita.
+        let historial: { rol: "cliente" | "agente" | "equipo"; texto: string }[] = [];
+        if (contactHash) {
+          try {
+            const h = await db.from("agent_chats").select("direccion,texto,created_at").eq("tenant_id", tenantId).eq("contact_hash", contactHash).gte("created_at", new Date(Date.now() - 12 * 3600000).toISOString()).order("created_at", { ascending: false }).limit(10);
+            const filas = ((h.error ? [] : h.data) ?? []) as { direccion: string; texto: string }[];
+            if (filas[0]?.direccion === "entrante" && filas[0].texto === texto) filas.shift(); // el mensaje actual ya quedó guardado
+            historial = filas.reverse().filter((m) => typeof m.texto === "string" && !esMarcaPausa(m.texto) && m.texto !== "[cerrado]" && !/^\[[a-z]+(?::\d+)?\]$/.test(m.texto))
+              .map((m) => m.direccion === "entrante" ? { rol: "cliente" as const, texto: m.texto } : m.texto.startsWith("[manual] ") ? { rol: "equipo" as const, texto: m.texto.slice(9) } : { rol: "agente" as const, texto: m.texto });
+          } catch { historial = []; }
+        }
+        const r = await responderConIA(texto, { historial, contexto: soloCurso ? contextoDelCurso(c.data.contexto) : c.data.contexto, ...(soloCurso ? { reglaExtra: REGLA_CURSO } : {}), nombreNegocio: datosNegocio?.negocio.nombre ?? null, guiada: soloCurso || process.env.AGENTE_IA_GUIADA !== "0", ...(soloCurso ? { redactar: true } : {}), tema: temaPrevio, onTema: (ids) => { temaNuevo = ids; } }, {
           llamar: async ({ modelo, sistema, usuario, maxTokens }) => {
             const res = await fetch("https://api.anthropic.com/v1/messages", {
               method: "POST", headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },

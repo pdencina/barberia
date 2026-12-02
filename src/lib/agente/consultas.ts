@@ -12,6 +12,8 @@ export const MAX_RESPUESTA_CONSULTA = 600;
 export const MAX_NOTAS = 700;
 export const MAX_PREGUNTA = 500;
 export const ORDEN_SABER_CHAT = 1000; // las preguntas guardadas desde el chat llevan este orden (así se listan y se pueden olvidar)
+/** Segunda vez seguida que se deriva al equipo: no se repite la misma frase. */
+export const TEXTO_YA_AVISADO = "Ya le avisé al equipo 🙌 Te responden por este mismo chat en cuanto puedan.";
 export const TEXTO_AL_CLIENTE = "Déjame confirmarlo con el equipo y te respondo por aquí en un momento 🙌";
 
 export interface Consulta { id: string; numero: number; telefono: string; pregunta: string; notas: string | null; tipo?: "pregunta" | "imagen" }

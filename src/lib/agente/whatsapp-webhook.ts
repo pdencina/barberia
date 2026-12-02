@@ -15,7 +15,7 @@ import { responderServicioProfesional, type ServiciosPorProfesional } from "./se
 import { dudaDeHorario, confirmarHorario, responderHorarioProfesional, type HorariosProfesionales } from "./horario-profesional";
 import { responderDisponibilidad, ahoraChile, sumar, textoDeFecha, type DependenciasDisponibilidad } from "./disponibilidad";
 import { manejarAdmin, pideHorario, conAvisos, type OperacionesAdmin } from "./admin";
-import { manejarConsultaAdmin, botonesDeConsulta, esBotonDeConsulta, TEXTO_AL_CLIENTE, TEXTO_IMAGEN_CLIENTE, type OperacionesConsulta } from "./consultas";
+import { manejarConsultaAdmin, botonesDeConsulta, esBotonDeConsulta, TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO, TEXTO_IMAGEN_CLIENTE, type OperacionesConsulta } from "./consultas";
 import type { Decision } from "./comprension";
 import { manejarAprendizaje, botonesDeAprender, esBotonDeAprender, type OperacionesAprender } from "./aprender-whatsapp";
 import { respuestaDeAtraso, atrasoSobreElMargen, AVISO_ATRASO_LARGO } from "./atraso";
@@ -77,6 +77,8 @@ export interface DependenciasWebhook {
   aprendizaje?: (tenantId: string) => OperacionesAprender;
   /** Lo último que el agente le dijo a este contacto (sin registro de conversaciones: null). */
   ultimoMensajeAgente?: (tenantId: string, contactHash: string) => Promise<string | null>;
+  /** Cuántas veces se le dijo "lo confirmo con el equipo" a este cliente en las últimas horas (para no repetir la misma frase). */
+  derivacionesRecientes?: (tenantId: string, contactHash: string) => Promise<number>;
   /** Entender antes de responder (comprension.ts). Sin esto, o con el interruptor apagado, se responde como siempre. */
   comprender?: (negocio: NegocioWebhook, contactHash: string, texto: string) => Promise<Decision | null>;
   /** Cancelar por pedido escrito ("cancelar por favor"). Sin esto lo ve el equipo. */
@@ -208,6 +210,12 @@ export function crearManejadoresWebhook(config: {
             };
             const responder = async (body: string, acuseBaja = false) => {
               if (!(await habilitado(acuseBaja))) return;
+              // Ya se le dijo "lo confirmo con el equipo": la segunda vez se cambia la frase y la tercera no se repite.
+              if (body === TEXTO_AL_CLIENTE && deps.derivacionesRecientes) {
+                let veces = 0; try { veces = await deps.derivacionesRecientes(n.tenantId,p.remitenteHash); } catch { veces = 0; }
+                if (veces >= 2) return;
+                if (veces === 1) body = TEXTO_YA_AVISADO;
+              }
               if (deps.responderLista && (esTextoMenu(body) || esTextoCurso(body) || esTextoManicure(body))) {
                 try { const r: any = await deps.responderLista(n,para,esTextoCurso(body) ? listaDeCurso() : esTextoManicure(body) ? listaDeManicure() : listaDeMenu(body)); if (r && r.estado === "aceptado") { await guardar("saliente","lista",body); return; } } catch { /* se envía el menú de texto */ }
               }
@@ -652,7 +660,7 @@ export function crearManejadoresWebhook(config: {
                     try { for (const a of deps.archivos.pedidos(typeof text === "string" ? text : "", datosMenu?.negocio.linkReserva)) { await deps.archivos.enviar(n,para,a); await guardar("saliente","archivo",`[archivo enviado: ${String((a as any)?.nombre ?? "documento")}]`); } } catch { /* el texto ya salió; el archivo es un extra */ }
                   }
                   // Tras una respuesta del curso, la lista de lo que suele querer ver el cliente: camino directo, sin preguntas abiertas.
-                  if (deps.responderLista && !derivarChat && p.tipo !== "button" && !esTextoCurso(respuestaFaq) && (DEL_CURSO.test(respuestaFaq) || DEL_CURSO.test(consulta)) && !esTextoMenu(respuestaFaq)) {
+                  if (deps.responderLista && !derivarChat && p.tipo !== "button" && respuestaFaq !== TEXTO_AL_CLIENTE && !esTextoCurso(respuestaFaq) && (DEL_CURSO.test(respuestaFaq) || DEL_CURSO.test(consulta)) && !esTextoMenu(respuestaFaq)) {
                     try { if (await habilitado(false)) await deps.responderLista(n,para,listaDeCurso(TITULO_CURSO_SEGUIR)); } catch { /* la respuesta ya salió */ }
                   }
                   if (deps.responderLista && !derivarChat && p.tipo !== "button" && esRespuestaManicure(respuestaFaq)) {

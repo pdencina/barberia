@@ -375,6 +375,12 @@ async function pruebasConsultas(){
     return {f,abiertas,llamadas};
   };
   const larga="Hola quiero saber si el curso de barbería sirve para alguien que trabaja de noche y cómo pagarlo";
+  { // no repetir "lo confirmo con el equipo": la 2.ª vez cambia la frase y la 3.ª no se repite (la consulta igual se abre)
+    const dos=armar(false);(dos.f.deps as any).derivacionesRecientes=async()=>1;await enviar(dos.f,larga);
+    check("continuidad: la segunda derivación seguida usa otra frase",dos.f.sent.length===1&&dos.f.sent[0].includes("Ya le avisé al equipo")&&!dos.f.sent[0].includes("Déjame confirmarlo"));
+    const tres=armar(false);(tres.f.deps as any).derivacionesRecientes=async()=>2;await enviar(tres.f,larga);
+    check("continuidad: la tercera no repite nada, pero la consulta queda abierta",tres.f.sent.length===0&&tres.abiertas.length===1);
+  }
   { // una consulta larga que nada sabe responder: se registra, el cliente recibe la espera y NO la derivación al teléfono
     const x=armar(false);await enviar(x.f,larga);
     check("consultas: el cliente recibe la espera y se abre la consulta",x.abiertas.length===1&&x.abiertas[0].pregunta===larga&&x.f.sent.length===1&&x.f.sent[0].includes("Déjame confirmarlo con el equipo"));
