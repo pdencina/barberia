@@ -10,6 +10,8 @@ import { biometricLockEnabled, biometricVerify } from "@/lib/biometric";
 // Bloqueo con Face ID / huella (opcional, solo en la app movil). Se pide al abrir la app y al volver
 // a ella tras mas de 30 segundos en segundo plano. Se activa en Mi Perfil.
 const AWAY_MS = 30_000;
+// Solo en la app: tras este tiempo fuera se recarga la pagina al volver (ver onVisibility).
+const RELOAD_AFTER_MS = 60_000;
 
 export function AppLock() {
   const [locked, setLocked] = useState(false);
@@ -37,6 +39,13 @@ export function AppLock() {
       }
       const away = awaySince.current;
       awaySince.current = null;
+      // Al volver tras un rato en segundo plano, iOS/Android dejan la vista web "dormida": conexiones cortadas
+      // y el candado de sesion de Supabase trabado, y nada responde hasta cerrar la app. Se recarga la pagina
+      // (como abrirla de nuevo); si hay Face ID activado, se vuelve a pedir al cargar.
+      if (away && Date.now() - away > RELOAD_AFTER_MS) {
+        window.location.reload();
+        return;
+      }
       if (away && Date.now() - away > AWAY_MS && biometricLockEnabled()) {
         setLocked(true);
         unlock();
