@@ -3,7 +3,35 @@
 import { normalizar } from "./faq-fija";
 import { esVolver, opcionMenu } from "./menu";
 
-const limpio = (t: string) => normalizar(t).replace(/[!¡¿?.,;:*]+/g, " ").replace(/\s+/g, " ").trim();
+const limpio0 = (t: string) => normalizar(t).replace(/[!¡¿?.,;:*]+/g, " ").replace(/\s+/g, " ").trim();
+
+/** Distancia entre dos palabras (una letra de más, de menos, distinta o dos juntas cambiadas cuenta 1). */
+function distancia(a: string, b: string): number {
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 0; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+// Palabras clave que se reconocen aunque vengan con faltas ("cruso", "curo", "inscrbiirme"). Cada una con su palabra correcta.
+const CLAVES: { canon: string; max: (len: number) => number }[] = [
+  { canon: "curso", max: () => 1 }, { canon: "cursos", max: () => 1 },
+  { canon: "inscribirme", max: () => 2 }, { canon: "inscribirse", max: () => 2 }, { canon: "inscribir", max: () => 2 }, { canon: "inscribo", max: () => 2 }, { canon: "inscripcion", max: () => 2 },
+  { canon: "matricula", max: () => 1 }, { canon: "certificado", max: () => 2 }, { canon: "alumnos", max: () => 1 },
+];
+const NO_CORREGIR = new Set(["curar", "cura", "curas", "cursi", "cursor", "curva", "curvo"]);
+/** Texto con las palabras clave mal escritas llevadas a su forma correcta. */
+export function corregirClaves(t: string): string {
+  return t.split(" ").map((w) => {
+    if (w.length < 4 || NO_CORREGIR.has(w)) return w;
+    for (const c of CLAVES) if (w === c.canon) return w;
+    for (const c of CLAVES) if (Math.abs(w.length - c.canon.length) <= 2 && distancia(w, c.canon) <= c.max(w.length)) return c.canon;
+    return w;
+  }).join(" ");
+}
+const limpio = (t: string) => corregirClaves(limpio0(t));
 
 const HABLA_DEL_CURSO = /\b(cursos?|cursillo|malla|temario|academia|clases?|matricul\w*|inscri\w+|alumn\w+|certificad\w+|diploma|aprend\w+|ense[nñ]an|ense[nñ]ar|estudiar)\b/;
 /** "info", "quiero más información": hoy lo que se está consultando es el curso. */
@@ -42,17 +70,21 @@ export function enConversacionDeCurso(mensajes: string[]): boolean {
 /** Quiere inscribirse o pagar: además de responder, se avisa al dueño para cerrar la venta. */
 export function quiereInscribirse(texto: string): boolean {
   const n = limpio(texto);
-  return /\b(?:quiero|queria|quisiera|deseo|como (?:me|lo|la|puedo|hago para)|me (?:quiero|gustaria))\b.{0,25}\b(?:inscri\w+|matricul\w+|tomar el curso|hacer el curso|entrar al curso|reservar (?:mi |un |el )?cupo|abonar|pagar)\b|\b(?:donde|como) (?:abono|transfiero|pago|deposito)\b|\bme inscribo\b/.test(n);
+  return /\b(?:quiero|kiero|quero|queria|quisiera|deseo|como (?:me|lo|la|puedo|hago para)|me (?:quiero|gustaria))\b.{0,25}\b(?:inscri\w+|matricul\w+|tomar el curso|hacer el curso|entrar al curso|reservar (?:mi |un |el )?cupo|abonar|pagar)\b|\b(?:donde|como) (?:abono|transfiero|pago|deposito)\b|\bme inscribo\b/.test(n);
 }
 
-/** Solo las partes del contexto que hablan del curso: así un "¿cuánto vale?" nunca se responde con el precio de un corte. */
+/** Datos generales que también necesita quien pregunta por el curso (cómo llegar, estacionamiento, Instagram). Se mira solo la pregunta del bloque. */
+const GENERAL_UTIL = /estacionamiento|metro|micro|transporte p[uú]blico|instagram|d[oó]nde (?:est[aá]n|queda)|direcci[oó]n|ubicaci[oó]n/i;
+/** Nunca pasan al modo curso: datos bancarios y trabajos químicos. */
+const NO_PASAR = /\bRUT\b|Cuenta Vista|Cuenta Corriente|trabajo qu[ií]mico/i;
+/** Solo las partes del contexto que hablan del curso (y cómo llegar, estacionamiento o Instagram): así un "¿cuánto vale?" nunca se responde con el precio de un corte. */
 export function contextoDelCurso(contexto: string): string {
-  return contexto.replace(/\r\n/g, "\n").split(/\n{2,}/).filter((b) => /\b(curso|cursos|clases?|alumnos?)\b/i.test(b)).join("\n\n");
+  return contexto.replace(/\r\n/g, "\n").split(/\n{2,}/).filter((b) => !NO_PASAR.test(b) && (/\b(curso|cursos|clases?|alumnos?)\b/i.test(b) || GENERAL_UTIL.test(b.split("\n")[0] ?? ""))).join("\n\n");
 }
 
 export const REGLA_CURSO = `
 
-IMPORTANTE: esta conversación es sobre el CURSO DE BARBERÍA. Interpreta cada mensaje como una pregunta sobre el curso (precio, fechas, días, horario, edad, pago, cupos), aunque no lo nombre. Nunca ofrezcas cortes ni horas de atención. Analiza bien qué pregunta antes de responder.
+IMPORTANTE: esta conversación es sobre el CURSO DE BARBERÍA. Interpreta cada mensaje como una pregunta sobre el curso (precio, fechas, días, horario, edad, pago, cupos), aunque no lo nombre. Nunca ofrezcas cortes ni horas de atención. Analiza bien qué pregunta antes de responder. El cliente escribe por WhatsApp: puede tener faltas de ortografía, abreviaciones ("q", "xq", "cnto", "kiero"), no usar tildes ni signos, o juntar varias dudas; interpreta lo que quiso decir y, si trae varias preguntas, responde cada una en una frase corta.
 RESPONDE LO JUSTO Y NECESARIO: solo lo que preguntó, en 1 o 2 frases cortas. No repitas precio, abono, fechas ni ningún dato que no haya pedido. Si la pregunta es de sí o no, empieza con "Sí" o "No" y agrega solo el dato clave (por ejemplo: "Sí, el abono se descuenta. El saldo es de $290.000.").`;
 export const TEXTO_CURSO_SI = "¡Dale! ¿Te cuento el valor, las fechas o la malla del curso?";
 export const TEXTO_CURSO_PENDIENTE = "Ese detalle del curso te lo confirma el equipo por este mismo chat.";

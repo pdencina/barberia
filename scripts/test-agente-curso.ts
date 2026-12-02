@@ -70,3 +70,12 @@ import { REGLA_CURSO } from "../src/lib/agente/curso";
   assert.equal(llamadas.length, 1); assert.ok(llamadas[0].includes("LO JUSTO Y NECESARIO")); assert.equal(r, "Sí, el abono se descuenta. El saldo es de $290.000.");
   console.log("OK curso: respuesta corta y directa (una sola llamada).");
 })();
+
+// El modo curso también ve estacionamiento, metro e Instagram, pero nunca datos bancarios ni trabajos químicos (datos de mentira).
+{
+  const c = "P: ¿Tienen estacionamiento?\nR: Al frente.\n\nP: ¿Hay metro cerca?\nR: Las Mercedes.\n\nP: ¿Cuál es el Instagram?\nR: @ejemplo\n\nP: ¿Cuánto cuesta el curso?\nR: $390.000\n\nP: ¿Cómo reservo un trabajo químico?\nR: Abono por transferencia, RUT 11.111.111-1, Cuenta Vista 0000000000\n\nP: ¿Cuánto cuesta un corte?\nR: $15.000";
+  const o = contextoDelCurso(c);
+  assert.ok(o.includes("estacionamiento") && o.includes("metro") && o.includes("Instagram") && o.includes("$390.000"));
+  assert.ok(!o.includes("RUT") && !o.includes("0000000000") && !o.includes("corte"));
+  console.log("OK curso: ve estacionamiento/metro/Instagram y no ve datos bancarios.");
+}
