@@ -77,6 +77,8 @@ export default function MembresiasPage() {
   const [aviso, setAviso] = useState("");
   const [lista, setLista] = useState<Servicio[]>([]);
   const [pros, setPros] = useState<Array<{ id: string; name: string }>>([]);
+  const [productos, setProductos] = useState<Array<{ id: string; name: string; price: number }>>([]);
+  const [pestana, setPestana] = useState<"servicios" | "consumibles" | "libre">("servicios");
   const [mapa, setMapa] = useState<DemandMap | null>(null);
   const [form, setForm] = useState<Form>(VACIO);
   const [guardando, setGuardando] = useState(false);
@@ -90,6 +92,7 @@ export default function MembresiasPage() {
     cargar();
     fetch(`/api/services?tenantId=${t}`).then((r) => r.json()).then((d) => setLista(Array.isArray(d) ? d.filter((s: any) => !s.internal_only && s.active !== false) : [])).catch(() => {});
     fetch(`/api/barberos?tenantId=${t}`).then((r) => r.json()).then((d) => setPros(Array.isArray(d) ? d.filter((p: any) => p?.id && p?.name).map((p: any) => ({ id: p.id, name: String(p.name).trim() })) : [])).catch(() => {});
+    fetch(`/api/products?tenantId=${t}`).then((r) => r.json()).then((d) => setProductos(Array.isArray(d) ? d.filter((p: any) => p?.id && p.active !== false).map((p: any) => ({ id: p.id, name: String(p.name || "").trim(), price: Number(p.sale_price ?? p.price) || 0 })) : [])).catch(() => {});
     fetch(`/api/reportes/demanda?weeks=8`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((d) => setMapa(d && d.porDia ? d : null)).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t]);
@@ -105,7 +108,7 @@ export default function MembresiasPage() {
       servicios: (p.servicios || []).map((s: any) => ({ ...s, quantity: s.quantity || 1 })),
       mensual: { on: !!men, price: men ? String(Number(men.price)) : "" },
       prepago: { on: !!pre, months: pre ? String(pre.months) : "6", price: pre ? String(Number(pre.price)) : "" },
-      settings: { ...AJUSTES_VACIOS, ...(p.settings || {}), reserva: { ...AJUSTES_VACIOS.reserva, ...(p.settings?.reserva || {}) }, mover: { ...AJUSTES_VACIOS.mover, ...(p.settings?.mover || {}) } },
+      settings: { ...AJUSTES_VACIOS, ...(p.settings || {}), consumibles: p.settings?.consumibles || [], extrasLibres: p.settings?.extrasLibres || [], reserva: { ...AJUSTES_VACIOS.reserva, ...(p.settings?.reserva || {}) }, mover: { ...AJUSTES_VACIOS.mover, ...(p.settings?.mover || {}) } },
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -127,6 +130,16 @@ export default function MembresiasPage() {
   ];
   const precioMes = Number(form.mensual.price) || (form.prepago.on && Number(form.prepago.months) ? Number(form.prepago.price) / Number(form.prepago.months) : 0);
   const det = detalleValor(form.servicios, precioMes, precioDe, form.mensual.on ? "mensual" : "prepago");
+  const visitasMes = det.visitas;
+  const veces = (c: number, f: string) => (f === "visita" ? visitasMes : c);
+  const regalosOtros = [
+    ...st.consumibles.map((c) => { const pr = productos.find((x) => x.id === c.product_id); const n = veces(c.cantidad, c.frecuencia); return { clave: "p" + c.product_id, nombre: `🧴 ${pr?.name || "Producto"}`, cant: n, unitario: pr?.price || 0 }; }),
+    ...st.extrasLibres.map((x, i) => ({ clave: "l" + i, nombre: `✍️ ${x.texto || "Extra"}`, cant: veces(x.cantidad, x.frecuencia), unitario: x.valor })),
+  ];
+  const normalOtros = regalosOtros.reduce((t, r) => t + r.cant * r.unitario, 0);
+  const normalTotal = det.normal + normalOtros;
+  const ahorroTotal = Math.max(0, normalTotal - precioMes);
+  const pctTotal = normalTotal > 0 ? Math.round((ahorroTotal / normalTotal) * 1000) / 10 : 0;
   const plan: PlanMembresia = { id: form.id, name: form.name, description: form.description, max_members: form.max ? Number(form.max) : null, active: form.active, servicios: form.servicios, precios, settings: st };
 
   const guardar = async () => {
@@ -198,8 +211,51 @@ export default function MembresiasPage() {
           fila={(s) => <span className="flex items-center gap-2 text-xs text-brand-gray"><Cantidad valor={fs("principal", s.id).quantity} onChange={(n) => cambiar("principal", s.id, { quantity: n })} /> al mes</span>} />
       </Paso>
 
-      <Paso n={3} titulo="Extras de regalo (opcional)" ayuda="Un incentivo que va sin costo dentro de la membresía. Ej: cejas una vez al mes.">
-        <ListaServicios lista={lista} elegidos={esta("extra")} onToggle={toggle("extra")}
+      <Paso n={3} titulo="Extras de regalo (opcional)" ayuda="Un incentivo que va sin costo dentro de la membresía: un servicio, un producto o algo que escribas.">
+        <div className="mb-3 flex flex-wrap gap-1.5">
+          {([["servicios", `Servicios (${de("extra").length})`], ["consumibles", `Consumibles (${st.consumibles.length})`], ["libre", `Escrito a mano (${st.extrasLibres.length})`]] as const).map(([k, l]) => <button key={k} type="button" className={chip(pestana === k)} onClick={() => setPestana(k)}>{l}</button>)}
+        </div>
+        {pestana === "consumibles" && (
+          <div className="rounded-xl border border-gray-200 p-1">
+            {productos.map((pr) => {
+              const c = st.consumibles.find((x) => x.product_id === pr.id);
+              const upd = (p: Partial<typeof c & object>) => ajustar({ consumibles: st.consumibles.map((x) => (x.product_id === pr.id ? { ...x, ...p } : x)) });
+              return (
+                <div key={pr.id} className="flex flex-wrap items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-gray-50">
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm text-brand-dark">
+                    <input type="checkbox" checked={!!c} onChange={(e) => ajustar({ consumibles: e.target.checked ? [...st.consumibles, { product_id: pr.id, cantidad: 1, frecuencia: "mes" }] : st.consumibles.filter((x) => x.product_id !== pr.id) })} />
+                    <span className="min-w-0 flex-1">{pr.name}</span><span className="text-xs text-brand-gray">{clp(pr.price)}</span>
+                  </label>
+                  {c && <span className="flex flex-wrap items-center gap-1.5">
+                    <Cantidad valor={c.cantidad} onChange={(n) => upd({ cantidad: n })} />
+                    <button type="button" className={chip(c.frecuencia === "mes")} onClick={() => upd({ frecuencia: "mes" })}>Al mes</button>
+                    <button type="button" className={chip(c.frecuencia === "visita")} onClick={() => upd({ frecuencia: "visita" })}>En cada visita</button>
+                  </span>}
+                </div>
+              );
+            })}
+            {!productos.length && <p className="p-3 text-sm text-brand-gray">No hay productos. Agrégalos en Inventario.</p>}
+          </div>
+        )}
+        {pestana === "libre" && (
+          <div className="space-y-2">
+            {st.extrasLibres.map((x, i) => {
+              const upd = (p: Partial<typeof x>) => ajustar({ extrasLibres: st.extrasLibres.map((y, j) => (j === i ? { ...y, ...p } : y)) });
+              return (
+                <div key={i} className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 p-2">
+                  <input className={`${campo} min-w-[12rem] flex-1`} value={x.texto} onChange={(e) => upd({ texto: e.target.value })} placeholder="Ej: Bebida de cortesía" />
+                  <input type="number" min={0} className="w-28 rounded-xl border border-gray-200 px-3 py-2.5 text-sm" value={x.valor || ""} onChange={(e) => upd({ valor: Number(e.target.value) || 0 })} placeholder="Valor $" title="Valor de referencia (opcional), para calcular el ahorro" />
+                  <Cantidad valor={x.cantidad} onChange={(n) => upd({ cantidad: n })} />
+                  <button type="button" className={chip(x.frecuencia === "mes")} onClick={() => upd({ frecuencia: "mes" })}>Al mes</button>
+                  <button type="button" className={chip(x.frecuencia === "visita")} onClick={() => upd({ frecuencia: "visita" })}>En cada visita</button>
+                  <button type="button" aria-label="Quitar" onClick={() => ajustar({ extrasLibres: st.extrasLibres.filter((_, j) => j !== i) })} className="text-brand-gray"><X className="h-4 w-4" /></button>
+                </div>
+              );
+            })}
+            <button type="button" onClick={() => ajustar({ extrasLibres: [...st.extrasLibres, { texto: "", valor: 0, cantidad: 1, frecuencia: "mes" }] })} className="text-xs font-semibold text-brand-blue">+ Agregar extra escrito</button>
+          </div>
+        )}
+        {pestana === "servicios" && <ListaServicios lista={lista} elegidos={esta("extra")} onToggle={toggle("extra")}
           fila={(s) => {
             const x = fs("extra", s.id);
             return (
@@ -210,7 +266,7 @@ export default function MembresiasPage() {
                 <button type="button" title="El cliente elige uno de los extras marcados así en cada visita" className={chip(!!x.choice_group)} onClick={() => cambiar("extra", s.id, { choice_group: x.choice_group ? null : "A" })}>A elegir</button>
               </span>
             );
-          }} />
+          }} />}
       </Paso>
 
       <Paso n={4} titulo="Valor de la membresía" ayuda="Pon el precio y mira el detalle: cuánto vale normal, el descuento y lo que sale cada servicio.">
@@ -253,11 +309,17 @@ export default function MembresiasPage() {
                     <td className="px-3 py-2 text-right">{clp(f.unitario)}</td><td className="px-3 py-2 text-right">{clp(f.normal)}</td><td className="px-3 py-2 text-right font-semibold">Regalo</td>
                   </tr>
                 ))}
+                {regalosOtros.map((r) => (
+                  <tr key={r.clave} className="border-t border-gray-100 text-emerald-700">
+                    <td className="px-3 py-2">{r.nombre}</td><td className="px-3 py-2 text-right">{r.cant}</td>
+                    <td className="px-3 py-2 text-right">{r.unitario ? clp(r.unitario) : "—"}</td><td className="px-3 py-2 text-right">{r.unitario ? clp(r.unitario * r.cant) : "—"}</td><td className="px-3 py-2 text-right font-semibold">Regalo</td>
+                  </tr>
+                ))}
               </tbody>
               <tfoot className="border-t border-gray-200 bg-gray-50 text-sm">
-                <tr><td className="px-3 py-2" colSpan={3}>Precio normal al mes</td><td className="px-3 py-2 text-right" colSpan={2}>{clp(det.normal)}</td></tr>
+                <tr><td className="px-3 py-2" colSpan={3}>Precio normal al mes</td><td className="px-3 py-2 text-right" colSpan={2}>{clp(normalTotal)}</td></tr>
                 <tr><td className="px-3 py-2" colSpan={3}>Valor membresía al mes</td><td className="px-3 py-2 text-right font-semibold" colSpan={2}>{precioMes ? clp(precioMes) : "—"}</td></tr>
-                <tr className="text-emerald-700"><td className="px-3 py-2 font-semibold" colSpan={3}>Descuento para el cliente</td><td className="px-3 py-2 text-right font-bold" colSpan={2}>{precioMes ? `${clp(det.ahorro)} (${det.pct}%)` : "—"}</td></tr>
+                <tr className="text-emerald-700"><td className="px-3 py-2 font-semibold" colSpan={3}>Descuento para el cliente</td><td className="px-3 py-2 text-right font-bold" colSpan={2}>{precioMes ? `${clp(ahorroTotal)} (${pctTotal}%)` : "—"}</td></tr>
                 {form.prepago.on && Number(form.prepago.price) > 0 && Number(form.prepago.months) > 1 && (
                   <tr><td className="px-3 py-2 text-brand-gray" colSpan={3}>Prepago {form.prepago.months} meses: por visita</td><td className="px-3 py-2 text-right" colSpan={2}>{det.visitas ? clp(Number(form.prepago.price) / (det.visitas * Number(form.prepago.months))) : "—"}</td></tr>
                 )}
@@ -352,7 +414,7 @@ export default function MembresiasPage() {
       <div className="sticky bottom-0 flex flex-wrap items-center gap-3 rounded-2xl border border-gray-100 bg-white/95 p-4 backdrop-blur">
         <button type="button" disabled={guardando} onClick={guardar} className="rounded-xl bg-brand-blue px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{guardando ? "Guardando…" : form.id ? "Guardar cambios" : "Crear membresía"}</button>
         <label className="flex items-center gap-2 text-sm text-brand-gray"><input type="checkbox" checked={form.active} onChange={(e) => set({ active: e.target.checked })} /> Disponible para vender</label>
-        {precioMes > 0 && det.normal > 0 && <span className="text-sm text-emerald-700">Descuento {det.pct}%</span>}
+        {precioMes > 0 && normalTotal > 0 && <span className="text-sm text-emerald-700">Descuento {pctTotal}%</span>}
         {form.id && <button type="button" onClick={borrar} className="ml-auto flex items-center gap-1 text-sm text-red-600"><Trash2 className="h-4 w-4" /> Borrar</button>}
       </div>
     </div>

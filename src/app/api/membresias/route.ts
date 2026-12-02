@@ -47,6 +47,11 @@ export async function POST(req: NextRequest) {
   const { data: propios } = await sb.from("services").select("id").eq("tenant_id", n.tenantId).in("id", ids);
   if ((propios || []).length !== ids.length) return NextResponse.json({ error: "Hay servicios que no son de este negocio" }, { status: 400 });
 
+  const prods = p.settings.consumibles.map((c) => c.product_id);
+  if (prods.length) {
+    const { data: misProds } = await sb.from("products").select("id").eq("tenant_id", n.tenantId).in("id", prods);
+    if ((misProds || []).length !== prods.length) return NextResponse.json({ error: "Hay consumibles que no son de este negocio" }, { status: 400 });
+  }
   const fila = { tenant_id: n.tenantId, name: p.name, description: p.description || null, credits_per_month: p.credits_per_month, max_members: p.max_members || null, active: p.active, settings: p.settings, updated_at: new Date().toISOString() };
   let planId = p.id;
   if (planId) {

@@ -18,12 +18,17 @@ export interface AjustesPlan {
   reserva: { modo: "al_pagar" | "dias_mes"; diaDesde: number; diaHasta: number };
   mover: { on: boolean; horasAntes: number };
   terminos: string;
+  consumibles: Consumible[];         // productos del inventario de regalo
+  extrasLibres: ExtraLibre[];        // extras escritos a mano (ej. "Bebida de cortesía")
 }
+export type Frecuencia = "mes" | "visita";
+export interface Consumible { product_id: string; cantidad: number; frecuencia: Frecuencia }
+export interface ExtraLibre { texto: string; valor: number; cantidad: number; frecuencia: Frecuencia }
 export interface PlanMembresia { id?: string; name: string; description?: string | null; max_members?: number | null; active: boolean; servicios: ServicioPlan[]; precios: PrecioPlan[]; settings: AjustesPlan }
 
 export const AJUSTES_VACIOS: AjustesPlan = {
   tipo: "individual", personas: 2, mesesMinimos: 1, rangos: [], dias: [], horaDesde: "", horaHasta: "", profesionalIds: [],
-  reserva: { modo: "al_pagar", diaDesde: 1, diaHasta: 5 }, mover: { on: false, horasAntes: 24 }, terminos: "",
+  reserva: { modo: "al_pagar", diaDesde: 1, diaHasta: 5 }, mover: { on: false, horasAntes: 24 }, terminos: "", consumibles: [], extrasLibres: [],
 };
 
 const ent = (v: unknown) => Math.round(Number(v));
@@ -54,7 +59,21 @@ export function limpiarAjustes(a: Partial<AjustesPlan> | undefined): AjustesPlan
   if (modo === "dias_mes" && !(diaDesde >= 1 && diaHasta <= 28 && diaDesde <= diaHasta)) return "Días para reservar: entre el 1 y el 28, y el primero antes del segundo";
   const horasAntes = ent(s.mover?.horasAntes) || 0;
   if (s.mover?.on && !(horasAntes >= 1 && horasAntes <= 168)) return "Para mover la hora: entre 1 y 168 horas antes";
+  const frec = (f: unknown): Frecuencia => (f === "visita" ? "visita" : "mes");
+  const cant = (c: unknown) => Math.min(60, Math.max(1, ent(c) || 1));
+  const consumibles: Consumible[] = [];
+  for (const c of Array.isArray(s.consumibles) ? s.consumibles : []) {
+    if (!c?.product_id || typeof c.product_id !== "string" || consumibles.some((x) => x.product_id === c.product_id)) continue;
+    consumibles.push({ product_id: c.product_id, cantidad: cant(c.cantidad), frecuencia: frec(c.frecuencia) });
+  }
+  const extrasLibres: ExtraLibre[] = [];
+  for (const x of Array.isArray(s.extrasLibres) ? s.extrasLibres : []) {
+    const texto = String(x?.texto || "").trim().slice(0, 80);
+    if (!texto) continue;
+    extrasLibres.push({ texto, valor: Math.max(0, ent(x.valor) || 0), cantidad: cant(x.cantidad), frecuencia: frec(x.frecuencia) });
+  }
   return {
+    consumibles: consumibles.slice(0, 30), extrasLibres: extrasLibres.slice(0, 20),
     tipo, personas, mesesMinimos, rangos, dias, horaDesde, horaHasta, profesionalIds,
     reserva: { modo, diaDesde, diaHasta }, mover: { on: !!s.mover?.on, horasAntes: horasAntes || 24 },
     terminos: String(s.terminos || "").slice(0, 4000),
