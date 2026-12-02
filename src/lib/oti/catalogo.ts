@@ -158,6 +158,14 @@ export const PANTALLAS: EntradaOti[] = [
     ruta: "/dashboard/promociones",
   },
   {
+    id: "membresias",
+    titulo: "Membresías",
+    para: "Administrador",
+    claves: ["membresia", "membresias", "suscripcion", "pago mensual", "socios", "plan mensual"],
+    resumen: "«Membresías» arma planes de pago mensual o prepago (servicios incluidos, extras, fechas, horarios, profesionales y reglas). El cliente paga online y agenda con su código; en el tótem solo marca su llegada.",
+    ruta: "/dashboard/membresias",
+  },
+  {
     id: "interesados",
     titulo: "Interesados",
     para: "Administrador",
