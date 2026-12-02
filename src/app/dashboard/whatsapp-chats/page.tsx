@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MessageCircle, ArrowLeft, Bot, UserRound, RefreshCw, Send, Sparkles, Image as ImagenIcono, Pause, Play, Maximize2, Minimize2, GraduationCap } from "lucide-react";
 import { esMarcaPausa, estaPausado, medioDeTexto } from "@/lib/agente/pausa";
-import { PageHeader, Panel } from "@/components/ui/premium";
+import { Panel } from "@/components/ui/premium";
 import { AprenderPanel } from "@/components/whatsapp/aprender-panel";
 
 interface Resumen { conversaciones: number; persona: number; confuso: number; confirmacion: number; consulta: number; confirmacionesEnviadas: number; confirmadas: number; canceladas: number; salud: { clientesNuevos: number; reservasAgente: number; mensajesFallidos: number; enviosFallidos: number; ultimoEntrante: string | null } | null }
@@ -141,44 +141,41 @@ export default function WhatsappChatsPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Conversaciones de WhatsApp" subtitle="Lo que escriben los clientes y lo que responde el agente" />
-      {error && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
-
-      <Panel title={registrando ? "Guardando conversaciones" : "El guardado está apagado"} subtitle={`Solo administración las ve. Se borran solas a los ${dias} días.`}>
-        <div className="flex flex-wrap items-center gap-3">
-          <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${registrando ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-600"}`}><span className={`h-2 w-2 rounded-full ${registrando ? "bg-emerald-500" : "bg-gray-400"}`} />{registrando ? "Encendido" : "Apagado"}</span>
-          <button onClick={alternar} disabled={guardando} className="rounded-xl border border-gray-200 px-3 py-1.5 text-sm font-semibold text-brand-dark hover:border-brand-blue/50 disabled:opacity-50">{registrando ? "Apagar" : "Encender"}</button>
-          <button onClick={cargar} className="ml-auto inline-flex items-center gap-1 text-xs text-brand-gray hover:text-brand-dark"><RefreshCw className="h-3.5 w-3.5" />Actualizar</button>
-        </div>
-        {!registrando && <p className="mt-2 text-xs text-brand-gray">Al encenderlo se empiezan a guardar los mensajes desde ese momento. Los clientes deberían saber que los atiende un asistente y que la conversación se guarda para mejorar el servicio.</p>}
-      </Panel>
-
-      {comprension !== null && (
-        <Panel title="Entender antes de responder" subtitle="El agente analiza qué quiere el cliente; si no le queda claro, pregunta antes de responder">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${comprension ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-600"}`}><span className={`h-2 w-2 rounded-full ${comprension ? "bg-emerald-500" : "bg-gray-400"}`} />{comprension ? "Encendido" : "Apagado"}</span>
-            <button onClick={alternarComprension} disabled={guardando} className="rounded-xl border border-gray-200 px-3 py-1.5 text-sm font-semibold text-brand-dark hover:border-brand-blue/50 disabled:opacity-50">{comprension ? "Apagar" : "Encender"}</button>
-            <p className="text-xs text-brand-gray">Hace como máximo 2 preguntas seguidas; después lo pasa a una persona con un resumen.{!registrando && " Funciona mejor con el guardado de conversaciones encendido."}</p>
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0f1f2e] via-[#12323a] to-[#1d4d4a] px-5 py-5 text-white shadow-sm sm:px-7">
+        <div className="flex flex-wrap items-start gap-4">
+          <div className="min-w-0 flex-1">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-white/80"><MessageCircle className="h-3.5 w-3.5" />WhatsApp</span>
+            <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Conversaciones</h1>
+            <p className="mt-1 text-sm text-white/70">Lo que escriben los clientes y lo que responde el agente. Se borran solas a los {dias} días.</p>
           </div>
-        </Panel>
-      )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Interruptor titulo="Guardar chats" nota={registrando ? "Encendido" : "Apagado"} activo={registrando} onClick={alternar} disabled={guardando} />
+            {comprension !== null && <Interruptor titulo="Entender antes" nota={comprension ? "Máx. 2 preguntas" : "Apagado"} activo={comprension} onClick={alternarComprension} disabled={guardando} />}
+            <button onClick={cargar} title="Actualizar" className="rounded-full bg-white/10 p-2.5 text-white/80 hover:bg-white/20"><RefreshCw className="h-4 w-4" /></button>
+          </div>
+        </div>
+        {!registrando && <p className="mt-3 text-xs text-white/70">Al encenderlo se guardan los mensajes desde ese momento. Los clientes deberían saber que los atiende un asistente y que la conversación se guarda.</p>}
 
-      {resumen && (
-        <Panel title="Resumen de hoy" subtitle="Toca un recuadro para ver solo esas conversaciones">
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        {resumen && (
+          <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
             {ETIQUETAS.map((e) => (
-              <button key={e.clave} onClick={() => { setFiltro(filtro === e.clave ? null : e.clave); setElegida(null); }} aria-pressed={filtro === e.clave} className={`rounded-xl border px-3 py-2 text-left ${filtro === e.clave ? "border-brand-blue bg-brand-blue/5" : "border-gray-100 hover:border-brand-blue/40 dark:border-white/10"}`}>
-                <p className={`text-2xl font-bold ${e.clave === "persona" && resumen.persona > 0 ? "text-red-600" : "text-brand-dark"}`}>{resumen[e.clave]}</p>
-                <p className="text-xs text-brand-gray">{e.titulo}</p>
+              <button key={e.clave} onClick={() => { setFiltro(filtro === e.clave ? null : e.clave); setElegida(null); }} aria-pressed={filtro === e.clave} className={`flex items-center gap-3 rounded-2xl px-3 py-2 text-left transition ${filtro === e.clave ? "bg-white text-brand-dark" : "bg-white/10 hover:bg-white/15"}`}>
+                <span className={`text-xl font-bold ${e.clave === "persona" && resumen.persona > 0 ? "text-red-400" : ""}`}>{resumen[e.clave]}</span>
+                <span className={`text-xs leading-tight ${filtro === e.clave ? "text-brand-gray" : "text-white/70"}`}>{e.titulo}</span>
               </button>
             ))}
           </div>
-          <p className="mt-3 text-sm text-brand-dark">Confirmaciones enviadas: <b>{resumen.confirmacionesEnviadas}</b> · confirmadas: <b>{resumen.confirmadas}</b> · canceladas: <b>{resumen.canceladas}</b></p>
-          {resumen.salud && (
-            <p className="mt-1 text-sm text-brand-dark">Clientes nuevos: <b>{resumen.salud.clientesNuevos}</b> · reservas del agente: <b>{resumen.salud.reservasAgente}</b> · {resumen.salud.mensajesFallidos + resumen.salud.enviosFallidos === 0 ? <span className="text-emerald-700">sin fallas registradas</span> : <span className="font-semibold text-red-600">{resumen.salud.mensajesFallidos} mensajes sin procesar, {resumen.salud.enviosFallidos} envíos fallidos</span>}{resumen.salud.ultimoEntrante ? ` · último mensaje recibido ${hace(resumen.salud.ultimoEntrante)}` : ""}</p>
-          )}
-        </Panel>
-      )}
+        )}
+        {resumen && (
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-white/70">
+            <span>Confirmaciones <b className="text-white">{resumen.confirmacionesEnviadas}</b> · confirmadas <b className="text-white">{resumen.confirmadas}</b> · canceladas <b className="text-white">{resumen.canceladas}</b></span>
+            {resumen.salud && <span>Nuevos <b className="text-white">{resumen.salud.clientesNuevos}</b> · reservas del agente <b className="text-white">{resumen.salud.reservasAgente}</b></span>}
+            {resumen.salud && (resumen.salud.mensajesFallidos + resumen.salud.enviosFallidos === 0 ? <span className="text-emerald-300">● sin fallas</span> : <span className="font-semibold text-red-300">{resumen.salud.mensajesFallidos} sin procesar, {resumen.salud.enviosFallidos} envíos fallidos</span>)}
+            {resumen.salud?.ultimoEntrante && <span>último mensaje {hace(resumen.salud.ultimoEntrante)}</span>}
+          </div>
+        )}
+      </section>
+      {error && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
 
       <AprenderPanel
         nombre={(contacto) => { const c = convs?.find((x) => x.contacto === contacto); return c ? (c.cliente ?? telefonoBonito(c.telefono)) : null; }}
@@ -286,5 +283,14 @@ export default function WhatsappChatsPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+function Interruptor({ titulo, nota, activo, onClick, disabled }: { titulo: string; nota: string; activo: boolean; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button onClick={onClick} disabled={disabled} role="switch" aria-checked={activo} className="flex items-center gap-3 rounded-2xl bg-white/10 px-3 py-2 text-left hover:bg-white/15 disabled:opacity-50">
+      <span><span className="block text-sm font-semibold leading-tight">{titulo}</span><span className="block text-[11px] text-white/60">{nota}</span></span>
+      <span className={`relative h-6 w-11 rounded-full transition ${activo ? "bg-emerald-400" : "bg-white/25"}`}><span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${activo ? "left-[22px]" : "left-0.5"}`} /></span>
+    </button>
   );
 }
