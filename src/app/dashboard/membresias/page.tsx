@@ -6,7 +6,8 @@ import { useTenant } from "@/lib/tenant-context";
 import { useToast } from "@/components/ui/toast";
 import { contieneSinTildes } from "@/lib/busqueda";
 import { porCategoria } from "@/lib/categorias-servicios";
-import { DIAS, horariosFlojos, nivelesPorDia, type DemandMap } from "@/lib/demand-map";
+import type { DemandMap } from "@/lib/demand-map";
+import { CuandoVale } from "./cuando-vale";
 import { AJUSTES_VACIOS, TERMINOS_BASE, clp, detalleValor, type AjustesPlan, type PlanMembresia, type PrecioPlan, type ServicioPlan } from "@/lib/membresias";
 
 type Servicio = { id: string; name: string; price: number; category?: string | null };
@@ -166,11 +167,6 @@ export default function MembresiasPage() {
     setEnabled(!enabled);
   };
 
-  const niveles = mapa ? nivelesPorDia(mapa) : null;
-  const flojos = mapa ? horariosFlojos(mapa, [], 6) : [];
-  const diasFlojos = niveles ? Array.from(niveles.entries()).filter(([, v]) => v.nivel === "flojo").map(([d]) => d) : [];
-  const toggleDia = (d: number) => ajustar({ dias: st.dias.includes(d) ? st.dias.filter((x) => x !== d) : [...st.dias, d].sort() });
-  const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
 
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-4 md:p-6">
@@ -329,51 +325,8 @@ export default function MembresiasPage() {
         )}
       </Paso>
 
-      <Paso n={5} titulo="¿Cuándo vale?" ayuda="Fechas de la promoción, días y horario. Sin nada marcado, vale siempre.">
-        <div className="grid gap-4 md:grid-cols-[3fr_2fr]">
-          <div className="space-y-3">
-            <div>
-              <span className={rotulo}>Rangos de fecha</span>
-              {st.rangos.map((r, i) => (
-                <div key={i} className="mb-2 flex items-center gap-2">
-                  <input type="date" className={campo} value={r.desde} onChange={(e) => ajustar({ rangos: st.rangos.map((x, j) => (j === i ? { ...x, desde: e.target.value } : x)) })} />
-                  <span className="text-xs text-brand-gray">a</span>
-                  <input type="date" className={campo} value={r.hasta} onChange={(e) => ajustar({ rangos: st.rangos.map((x, j) => (j === i ? { ...x, hasta: e.target.value } : x)) })} />
-                  <button type="button" aria-label="Quitar rango" onClick={() => ajustar({ rangos: st.rangos.filter((_, j) => j !== i) })} className="text-brand-gray"><X className="h-4 w-4" /></button>
-                </div>
-              ))}
-              <button type="button" onClick={() => ajustar({ rangos: [...st.rangos, { desde: "", hasta: "" }] })} className="text-xs font-semibold text-brand-blue">+ Agregar rango de fechas</button>
-            </div>
-            <div>
-              <span className={rotulo}>Días de la semana</span>
-              <div className="flex flex-wrap gap-1.5">{DIAS.map((d, i) => <button key={d} type="button" className={chip(st.dias.includes(i + 1))} onClick={() => toggleDia(i + 1)}>{d}</button>)}</div>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <label><span className={rotulo}>Horario: desde</span><input type="time" className={campo} value={st.horaDesde} onChange={(e) => ajustar({ horaDesde: e.target.value })} /></label>
-              <label><span className={rotulo}>hasta</span><input type="time" className={campo} value={st.horaHasta} onChange={(e) => ajustar({ horaHasta: e.target.value })} /></label>
-            </div>
-          </div>
-          <div className="rounded-xl bg-amber-50 p-4 text-sm">
-            <p className="font-semibold text-amber-900">Días y horas más lentos</p>
-            <p className="mb-2 text-xs text-amber-800">Según tus reservas de las últimas 8 semanas (Mapa de demanda). Toca para usarlos.</p>
-            {!mapa && <p className="text-xs text-amber-800">Aún no hay datos suficientes.</p>}
-            {diasFlojos.length > 0 && (
-              <div className="mb-2 flex flex-wrap gap-1.5">
-                {diasFlojos.map((d) => <button key={d} type="button" className={chip(st.dias.includes(d))} onClick={() => toggleDia(d)}>{DIAS[d - 1]}</button>)}
-                <button type="button" className="text-xs font-semibold text-amber-900 underline" onClick={() => ajustar({ dias: diasFlojos })}>Usar solo estos</button>
-              </div>
-            )}
-            <ul className="space-y-1">
-              {flojos.map((f) => (
-                <li key={`${f.dow}-${f.hour}`}>
-                  <button type="button" className="text-left text-xs text-amber-900 hover:underline" onClick={() => ajustar({ dias: Array.from(new Set([...st.dias, f.dow])).sort(), horaDesde: st.horaDesde && st.horaDesde < hh(f.hour) ? st.horaDesde : hh(f.hour), horaHasta: st.horaHasta && st.horaHasta > hh(f.hour + 1) ? st.horaHasta : hh(f.hour + 1) })}>
-                    {DIAS[f.dow - 1]} {hh(f.hour)} · {f.avg.toFixed(1)} reservas/semana
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
+      <Paso n={5} titulo="¿Cuándo vale?" ayuda="Sin nada marcado, vale siempre.">
+        <CuandoVale st={st} ajustar={ajustar} mapa={mapa} />
       </Paso>
 
       <Paso n={6} titulo="Profesionales" ayuda="Con quién se puede usar. Sin ninguno marcado, con todos.">
