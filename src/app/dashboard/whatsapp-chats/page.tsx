@@ -15,7 +15,7 @@ const ETIQUETAS: { clave: Etiqueta; titulo: string; corto: string; color: string
   { clave: "confirmacion", titulo: "De confirmación hoy", corto: "Confirmación", color: "bg-emerald-100 text-emerald-700" },
 ];
 interface Conv { pausado?: boolean; porConfirmar?: string | null; etiquetas?: Etiqueta[]; contacto: string; telefono: string | null; cliente: string | null; total: number; entrantes: number; ultimo: { texto: string; direccion: "entrante" | "saliente"; created_at: string } }
-interface Ficha { cliente: string | null; proximas: { inicio: string; profesional: string; estado: string }[]; interesado: { tema: string; primeraVez: string; origen: string | null; mensajes: number } | null }
+interface Ficha { cliente: string | null; proximas: { inicio: string; profesional: string; estado: string }[]; ultima?: { inicio: string; profesional: string; estado: string } | null; interesado: { tema: string; primeraVez: string; origen: string | null; mensajes: number } | null }
 interface Msg { id: string; direccion: "entrante" | "saliente"; tipo: string; texto: string; created_at: string }
 
 const telefonoBonito = (t: string | null) => { if (!t) return "Sin número"; const d = t.replace(/\D/g, ""); return d.startsWith("56") && d.length === 11 ? `+56 ${d[2]} ${d.slice(3, 7)} ${d.slice(7)}` : `+${d}`; };
@@ -220,7 +220,7 @@ export default function WhatsappChatsPage() {
                     <p className="font-semibold">{ficha.cliente ? `Cliente: ${ficha.cliente}` : "Aún no es cliente registrado"}<span className="ml-2 text-xs font-normal text-brand-gray">{telefonoBonito(elegida.telefono)}</span></p>
                     {ficha.proximas.length > 0
                       ? <ul className="mt-1 space-y-0.5">{ficha.proximas.map((p, i) => <li key={i}>📅 <b>{cuando(p.inicio)}</b> con <b>{p.profesional}</b> <span className="text-xs text-brand-gray">({p.estado})</span></li>)}</ul>
-                      : <p className="mt-1 text-brand-gray">📅 Sin hora agendada</p>}
+                      : <p className="mt-1 text-brand-gray">📅 Sin próxima hora{ficha.ultima && <> · última visita: <b className="text-brand-dark">{cuando(ficha.ultima.inicio)}</b> con <b className="text-brand-dark">{ficha.ultima.profesional}</b> <span className="text-xs">({ficha.ultima.estado})</span></>}</p>}
                     <p className="mt-1 text-xs text-brand-gray">{ficha.interesado ? `Escribió por primera vez ${hora(ficha.interesado.primeraVez)} · consultó por ${TEMAS_FICHA[ficha.interesado.tema] ?? ficha.interesado.tema}` : "Sin registro de primer contacto"} · {ficha.interesado?.origen ? <b className="text-brand-dark">Viene de: {ficha.interesado.origen}</b> : "Origen: no viene de un anuncio detectado"}</p>
                   </div>
                 )}
