@@ -1,6 +1,8 @@
 "use client";
 
-import { CalendarRange, Clock, Sparkles, X } from "lucide-react";
+import { useState } from "react";
+
+import { BarChart3, CalendarRange, Clock, Sparkles, X } from "lucide-react";
 import { DIAS, horariosFlojos, nivelesPorDia, type DemandMap } from "@/lib/demand-map";
 import type { AjustesPlan } from "@/lib/membresias";
 
@@ -11,6 +13,7 @@ const FRANJAS: Array<[string, number, number]> = [["Mañana", 9, 13], ["Tarde", 
 
 // Paso «¿Cuándo vale?»: fechas, días y horario sobre un mapa de calor de la semana (lo lento en claro, lo lleno en oscuro).
 export function CuandoVale({ st, ajustar, mapa }: { st: AjustesPlan; ajustar: (p: Partial<AjustesPlan>) => void; mapa: DemandMap | null }) {
+  const [verMapa, setVerMapa] = useState(false);
   const niveles = mapa ? nivelesPorDia(mapa) : null;
   const diasLentos = niveles ? Array.from(niveles.entries()).filter(([, v]) => v.nivel === "flojo").map(([d]) => d) : [];
   const flojos = mapa ? horariosFlojos(mapa, [], 4) : [];
@@ -56,53 +59,64 @@ export function CuandoVale({ st, ajustar, mapa }: { st: AjustesPlan; ajustar: (p
         </div>
       </div>
 
-      {/* Días y horario sobre el mapa de calor */}
+      {/* Días y horario */}
       <div>
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="mb-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-brand-gray"><Clock className="h-4 w-4" /> Días y horario</div>
-          <div className="flex flex-wrap gap-1.5">
-            {FRANJAS.map(([l, a, b]) => <button key={l} type="button" className={pill(desde === a && hasta === b)} onClick={() => franja(a, b)}>{l}</button>)}
-            {(st.dias.length > 0 || st.horaDesde) && <button type="button" className="px-2 text-xs font-semibold text-brand-gray hover:text-brand-dark" onClick={() => ajustar({ dias: [], horaDesde: "", horaHasta: "" })}>Limpiar</button>}
-          </div>
+          {mapa && <button type="button" onClick={() => setVerMapa(true)} className="flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-brand-blue hover:bg-brand-blue/5"><BarChart3 className="h-3.5 w-3.5" /> Ver mapa de demanda</button>}
         </div>
-
-        <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white p-3">
-          <div className="grid min-w-[34rem] gap-1" style={{ gridTemplateColumns: `3rem repeat(7, minmax(0, 1fr))` }}>
-            <span />
-            {DIAS.map((d, i) => {
-              const on = st.dias.includes(i + 1);
-              const lento = diasLentos.includes(i + 1);
-              return (
-                <button key={d} type="button" onClick={() => toggleDia(i + 1)} className={`relative rounded-xl py-2 text-xs font-bold transition ${on ? "bg-brand-blue text-white" : "bg-gray-50 text-brand-dark hover:bg-gray-100"}`}>
-                  {d}{lento && <span title="Día lento" className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-amber-400" />}
-                </button>
-              );
-            })}
-            {horas.map((h) => (
-              <div key={h} className="contents">
-                <span className={`self-center pr-1 text-right text-[11px] tabular-nums ${enHorario(h) ? "font-bold text-brand-blue" : "text-gray-400"}`}>{hh(h)}</span>
-                {DIAS.map((_, i) => {
-                  const d = i + 1;
-                  const abierta = !mapa || abiertas.has(`${d}-${h}`);
-                  const v = celda.get(`${d}-${h}`) || 0;
-                  const elegida = (st.dias.length === 0 || st.dias.includes(d)) && (st.horaDesde ? enHorario(h) : st.dias.includes(d));
-                  return (
-                    <button key={d} type="button" disabled={!abierta} onClick={() => tocar(d, h)}
-                      title={abierta ? `${DIAS[i]} ${hh(h)}: ${v.toFixed(1)} reservas por semana` : "Cerrado"}
-                      className={`h-6 rounded-md transition ${!abierta ? "bg-transparent" : elegida ? "ring-2 ring-brand-blue ring-offset-1" : "hover:ring-2 hover:ring-gray-300"}`}
-                      style={abierta ? { backgroundColor: `rgba(15, 118, 110, ${0.08 + (v / max) * 0.72})` } : undefined} />
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-          <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] text-brand-gray">
-            <span className="flex items-center gap-1.5">Menos <span className="h-3 w-16 rounded-full bg-gradient-to-r from-teal-700/10 to-teal-700/80" /> Más reservas</span>
-            <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-amber-400" /> Día lento</span>
-            <span>Toca un día o una celda para elegir</span>
-          </div>
+        <div className="flex flex-wrap gap-1.5">
+          {DIAS.map((d, i) => (
+            <button key={d} type="button" onClick={() => toggleDia(i + 1)} className={`relative ${pill(st.dias.includes(i + 1))}`}>
+              {d}{diasLentos.includes(i + 1) && <span title="Día lento" className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-amber-400 ring-2 ring-white" />}
+            </button>
+          ))}
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          {FRANJAS.map(([l, a, b]) => <button key={l} type="button" className={pill(desde === a && hasta === b)} onClick={() => franja(a, b)}>{l}</button>)}
+          <span className="mx-1 text-gray-300">|</span>
+          <input type="time" aria-label="Desde" className="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-brand-dark outline-none" value={st.horaDesde} onChange={(e) => ajustar({ horaDesde: e.target.value })} />
+          <span className="text-xs text-gray-400">a</span>
+          <input type="time" aria-label="Hasta" className="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-brand-dark outline-none" value={st.horaHasta} onChange={(e) => ajustar({ horaHasta: e.target.value })} />
+          {(st.dias.length > 0 || st.horaDesde) && <button type="button" className="px-2 text-xs font-semibold text-brand-gray hover:text-brand-dark" onClick={() => ajustar({ dias: [], horaDesde: "", horaHasta: "" })}>Limpiar</button>}
         </div>
       </div>
+
+      {/* Mapa de demanda: solo de apoyo, en una ventana */}
+      {verMapa && mapa && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-sm" onClick={() => setVerMapa(false)}>
+          <div className="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <div><p className="font-bold text-brand-dark">Mapa de demanda</p><p className="text-xs text-brand-gray">Últimas 8 semanas. Toca una celda para elegirla.</p></div>
+              <button type="button" aria-label="Cerrar" onClick={() => setVerMapa(false)} className="rounded-full p-1.5 text-gray-400 hover:bg-gray-100"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="grid gap-[3px]" style={{ gridTemplateColumns: `2.5rem repeat(7, minmax(0, 1fr))` }}>
+              <span />
+              {DIAS.map((d, i) => <span key={d} className={`text-center text-[10px] font-bold ${st.dias.includes(i + 1) ? "text-brand-blue" : "text-brand-gray"}`}>{d}{diasLentos.includes(i + 1) ? " •" : ""}</span>)}
+              {horas.map((h) => (
+                <div key={h} className="contents">
+                  <span className={`pr-1 text-right text-[10px] leading-4 tabular-nums ${enHorario(h) ? "font-bold text-brand-blue" : "text-gray-400"}`}>{hh(h)}</span>
+                  {DIAS.map((_, i) => {
+                    const d = i + 1;
+                    const abierta = abiertas.has(`${d}-${h}`);
+                    const v = celda.get(`${d}-${h}`) || 0;
+                    const elegida = (st.dias.length === 0 || st.dias.includes(d)) && (st.horaDesde ? enHorario(h) : st.dias.includes(d));
+                    return (
+                      <button key={d} type="button" disabled={!abierta} onClick={() => tocar(d, h)} title={abierta ? `${DIAS[i]} ${hh(h)}: ${v.toFixed(1)} reservas por semana` : "Cerrado"}
+                        className={`h-4 rounded-[4px] ${!abierta ? "" : elegida ? "ring-[1.5px] ring-brand-blue" : "hover:ring-1 hover:ring-gray-300"}`}
+                        style={abierta ? { backgroundColor: `rgba(15, 118, 110, ${0.08 + (v / max) * 0.72})` } : undefined} />
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+            <div className="mt-3 flex items-center justify-between text-[10px] text-brand-gray">
+              <span className="flex items-center gap-1.5">Menos <span className="h-2 w-12 rounded-full bg-gradient-to-r from-teal-700/10 to-teal-700/80" /> Más</span>
+              <span>• día lento</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Sugerencia */}
       {(diasLentos.length > 0 || flojos.length > 0) && (
