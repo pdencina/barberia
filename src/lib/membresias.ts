@@ -19,6 +19,7 @@ export interface AjustesPlan {
   mover: { on: boolean; horasAntes: number };
   // Citas siguientes (2.ª, 3.ª…): cómo y cuándo se agendan.
   siguientes: {
+    todasDesdeYa: boolean;           // al pagar puede dejar agendadas todas las citas del mes (respetando el rango entre citas)
     conCodigo: boolean;              // puede reservarlas desde ya con su código de cliente en el link de reserva
     correo: boolean; correoDias: number; // correo para agendar la siguiente, N días después de cada visita
     separacionMin: number; separacionMax: number; // días entre una cita y la siguiente (rango permitido)
@@ -34,7 +35,7 @@ export interface PlanMembresia { id?: string; name: string; description?: string
 
 export const AJUSTES_VACIOS: AjustesPlan = {
   tipo: "individual", personas: 2, mesesMinimos: 1, rangos: [], dias: [], horaDesde: "", horaHasta: "", profesionalIds: [],
-  reserva: { modo: "al_pagar", diaDesde: 1, diaHasta: 5 }, mover: { on: true, horasAntes: 48 }, siguientes: { conCodigo: true, correo: true, correoDias: 7, separacionMin: 7, separacionMax: 21 }, terminos: "", consumibles: [], extrasLibres: [],
+  reserva: { modo: "al_pagar", diaDesde: 1, diaHasta: 5 }, mover: { on: true, horasAntes: 48 }, siguientes: { todasDesdeYa: true, conCodigo: true, correo: true, correoDias: 7, separacionMin: 7, separacionMax: 21 }, terminos: "", consumibles: [], extrasLibres: [],
 };
 
 const ent = (v: unknown) => Math.round(Number(v));
@@ -82,7 +83,7 @@ export function limpiarAjustes(a: Partial<AjustesPlan> | undefined): AjustesPlan
   const correoDias = ent(sg.correoDias) || 7, separacionMin = ent(sg.separacionMin) || 0, separacionMax = ent(sg.separacionMax) || 0;
   if (sg.correo && !(correoDias >= 1 && correoDias <= 60)) return "El correo para agendar debe salir entre 1 y 60 días después de la visita";
   if (!(separacionMin >= 0 && separacionMax >= 1 && separacionMax <= 90 && separacionMin <= separacionMax)) return "Días entre citas: el mínimo no puede ser mayor que el máximo (máximo hasta 90)";
-  const siguientes = { conCodigo: !!sg.conCodigo, correo: !!sg.correo, correoDias, separacionMin, separacionMax };
+  const siguientes = { todasDesdeYa: !!sg.todasDesdeYa, conCodigo: !!sg.conCodigo, correo: !!sg.correo, correoDias, separacionMin, separacionMax };
   return {
     siguientes,
     consumibles: consumibles.slice(0, 30), extrasLibres: extrasLibres.slice(0, 20),

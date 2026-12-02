@@ -374,7 +374,7 @@ export default function MembresiasPage() {
               {/* Línea de tiempo del mes */}
               <ol className="flex flex-wrap items-center gap-2 rounded-2xl bg-gradient-to-r from-brand-blue/10 to-transparent px-4 py-3 text-xs font-medium text-brand-dark">
                 <li className="rounded-full bg-white px-3 py-1 shadow-sm">💳 Paga</li><li className="text-gray-400">→</li>
-                <li className="rounded-full bg-white px-3 py-1 shadow-sm">✂️ 1.ª cita</li><li className="text-gray-400">→</li>
+                <li className="rounded-full bg-white px-3 py-1 shadow-sm">✂️ 1.ª cita{sg.todasDesdeYa ? " (y las demás, si quiere)" : ""}</li><li className="text-gray-400">→</li>
                 <li className="rounded-full bg-white px-3 py-1 shadow-sm">{sg.correo ? `📩 Correo a los ${sg.correoDias} días` : "🔑 Agenda con su código"}</li><li className="text-gray-400">→</li>
                 <li className="rounded-full bg-white px-3 py-1 shadow-sm">✂️ 2.ª cita entre {sg.separacionMin} y {sg.separacionMax} días después</li>
               </ol>
@@ -383,7 +383,7 @@ export default function MembresiasPage() {
                 <span className={rotulo}>1 · Primera cita</span>
                 <div className="flex flex-col gap-3 sm:flex-row">
                   <button type="button" className={opcion(st.reserva.modo === "al_pagar")} onClick={() => ajustar({ reserva: { ...st.reserva, modo: "al_pagar" } })}>
-                    <p className="text-sm font-bold text-brand-dark">Al momento de pagar</p><p className="mt-0.5 text-xs text-brand-gray">Elige su primera hora junto con el pago.</p>
+                    <p className="text-sm font-bold text-brand-dark">Al momento de pagar</p><p className="mt-0.5 text-xs text-brand-gray">Elige su primera hora junto con el pago{st.siguientes.todasDesdeYa ? " y, si quiere, las siguientes" : ""}.</p>
                   </button>
                   <div className={opcion(st.reserva.modo === "dias_mes")} onClick={() => ajustar({ reserva: { ...st.reserva, modo: "dias_mes" } })} role="button" tabIndex={0}>
                     <p className="text-sm font-bold text-brand-dark">Ciertos días de cada mes</p>
@@ -398,6 +398,10 @@ export default function MembresiasPage() {
               <div>
                 <span className={rotulo}>2 · Citas siguientes (2.ª, 3.ª…)</span>
                 <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-3 rounded-2xl bg-gray-50 p-4">
+                    <div><p className="text-sm font-bold text-brand-dark">🗓️ Puede reservar desde ya todas sus citas</p><p className="mt-0.5 text-xs text-brand-gray">Al pagar (o después, con su código) deja agendadas la 2.ª, 3.ª… respetando el rango entre citas.</p></div>
+                    <Interruptor on={sg.todasDesdeYa} onChange={(v) => setSg({ todasDesdeYa: v })} label="Reservar todas desde ya" />
+                  </div>
                   <div className="flex items-center justify-between gap-3 rounded-2xl bg-gray-50 p-4">
                     <div><p className="text-sm font-bold text-brand-dark">🔑 Agenda con su código de cliente</p><p className="mt-0.5 text-xs text-brand-gray">Con su correo y su código entra al link de reserva y agenda desde ya. El profesional se lo recuerda al terminar.</p></div>
                     <Interruptor on={sg.conCodigo} onChange={(v) => setSg({ conCodigo: v })} label="Agenda con su código" />
