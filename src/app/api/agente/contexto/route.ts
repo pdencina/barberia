@@ -1,3 +1,4 @@
+import { tokensDelMes, TOPE_TOKENS_POR_DEFECTO } from "@/lib/agente/tokens-negocio";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, resolveTenantForRequest, isManagerLevel } from "@/lib/supabase/server";
 
@@ -20,7 +21,11 @@ export async function GET(req: NextRequest) {
   const c = await contexto(req); if ("error" in c) return c.error;
   const r = await createAdminSupabase().from("agent_ai_context").select("contexto,ia_activa,updated_at,limite_mensual").eq("tenant_id", c.tenantId).maybeSingle();
   if (r.error) return falta(r.error) ? NextResponse.json({ error: "Falta aplicar la migración 012" }, { status: 409 }) : NextResponse.json({ error: "No se pudo leer" }, { status: 500 });
-  return NextResponse.json({ contexto: r.data?.contexto ?? "", iaActiva: r.data?.ia_activa === true, actualizado: r.data?.updated_at ?? null, limiteMensual: r.data?.limite_mensual ?? 300, llaveConfigurada: !!process.env.ANTHROPIC_API_KEY, minimoParaActivar: MIN_PARA_ACTIVAR });
+  const db = createAdminSupabase();
+  const usados = await tokensDelMes(db, c.tenantId);
+  const tope = usados === null ? null : await db.from("agent_ai_context").select("limite_tokens_mes").eq("tenant_id", c.tenantId).maybeSingle();
+  const tokens = usados === null ? null : { usados, tope: typeof tope?.data?.limite_tokens_mes === "number" ? tope.data.limite_tokens_mes : TOPE_TOKENS_POR_DEFECTO };
+  return NextResponse.json({ tokens, contexto: r.data?.contexto ?? "", iaActiva: r.data?.ia_activa === true, actualizado: r.data?.updated_at ?? null, limiteMensual: r.data?.limite_mensual ?? 300, llaveConfigurada: !!process.env.ANTHROPIC_API_KEY, minimoParaActivar: MIN_PARA_ACTIVAR });
 }
 
 export async function PUT(req: NextRequest) {

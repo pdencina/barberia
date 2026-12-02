@@ -40,12 +40,13 @@ export default function Avanzado() {
   const [iaActiva, setIaActiva] = useState(false);
   const [llave, setLlave] = useState(true);
   const [limite, setLimite] = useState(300);
+  const [tokens, setTokens] = useState<{ usados: number; tope: number } | null>(null);
 
   useEffect(() => {
     fetch("/api/agente/contexto", { cache: "no-store" }).then(async (r) => {
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { setMsg({ ok: false, t: j.error || "No se pudo cargar" }); return; }
-      setContexto(j.contexto ?? ""); setGuardado(j.contexto ?? ""); setIaActiva(j.iaActiva === true); setLlave(j.llaveConfigurada !== false); setLimite(j.limiteMensual ?? 300); setCargado(true);
+      setContexto(j.contexto ?? ""); setGuardado(j.contexto ?? ""); setIaActiva(j.iaActiva === true); setLlave(j.llaveConfigurada !== false); setLimite(j.limiteMensual ?? 300); setTokens(j.tokens ?? null); setCargado(true);
     }).catch(() => setMsg({ ok: false, t: "No se pudo cargar" }));
   }, []);
 
@@ -83,7 +84,7 @@ export default function Avanzado() {
         {msg && <p className={`mt-2 text-sm ${msg.ok ? "text-brand-blue" : "text-red-600"}`}>{msg.t}</p>}
       </Panel>
 
-      <Panel title="Paso 3: activa las respuestas con IA" subtitle={`La IA solo ENTIENDE la pregunta del cliente y elige cuál de tus líneas la responde. No escribe ni inventa nada: la respuesta es tu texto, palabra por palabra. Si ninguna línea responde, o el tema no es de tu negocio, avisa a una persona. Primero responde el modo Clásico. Tope: ${limite} usos de IA al mes.`}>
+      <Panel title="Paso 3: activa las respuestas con IA" subtitle={`La IA solo ENTIENDE la pregunta del cliente y elige cuál de tus líneas la responde. No escribe ni inventa nada: la respuesta es tu texto, palabra por palabra. Si ninguna línea responde, o el tema no es de tu negocio, avisa a una persona. Primero responde el modo Clásico. Tope: ${limite} usos de IA al mes.${tokens ? ` Tokens este mes: ${tokens.usados.toLocaleString("es-CL")} de ${tokens.tope.toLocaleString("es-CL")}${tokens.usados >= tokens.tope ? " (tope alcanzado: la IA vuelve el próximo mes)" : ""}.` : ""}`}>
         <label className="flex items-start gap-3 text-sm text-brand-dark">
           <input type="checkbox" className="mt-1" checked={iaActiva} disabled={!cargado || guardando || (contexto !== guardado)} onChange={(e) => guardar(e.target.checked)} />
           <span><b>Activar la IA para entender mensajes</b>{contexto !== guardado && <span className="block text-xs text-amber-700">Guarda el contexto antes de activar.</span>}</span>
