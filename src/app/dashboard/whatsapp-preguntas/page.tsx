@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Plus, Trash2, Pencil, Sparkles } from "lucide-react";
 import { PageHeader, Panel } from "@/components/ui/premium";
 import Avanzado from "./avanzado";
+import Botones from "./botones";
 
 interface Pregunta { id: string; titulo: string; claves: string[]; respuesta: string; activo: boolean }
 const PENDIENTE = "Escribe aquí la respuesta.";
@@ -129,15 +130,15 @@ function Clasica() {
 }
 
 export default function PreguntasPage() {
-  const [modo, setModo] = useState<"clasica" | "avanzado">("clasica");
-  const tab = (id: "clasica" | "avanzado", texto: string) => (
+  const [modo, setModo] = useState<"clasica" | "avanzado" | "botones">("clasica");
+  const tab = (id: "clasica" | "avanzado" | "botones", texto: string) => (
     <button onClick={() => setModo(id)} className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${modo === id ? "bg-brand-blue text-white" : "border border-gray-200 text-brand-gray hover:border-brand-blue/40 dark:border-white/10"}`}>{texto}</button>
   );
   return (
     <div className="p-3 md:p-6 space-y-4 max-w-4xl animate-fade-in">
       <PageHeader title="Preguntas del agente" subtitle="Enséñale a tu agente de WhatsApp lo que tus clientes preguntan siempre" />
-      <div className="flex gap-2">{tab("clasica", "Clásica (preguntas y respuestas)")}{tab("avanzado", "Avanzado (IA)")}</div>
-      {modo === "clasica" ? <Clasica /> : <Avanzado />}
+      <div className="flex gap-2">{tab("clasica", "Clásica (preguntas y respuestas)")}{tab("avanzado", "Avanzado (IA)")}{tab("botones", "Botones del menú")}</div>
+      {modo === "clasica" ? <Clasica /> : modo === "avanzado" ? <Avanzado /> : <Botones />}
     </div>
   );
 }

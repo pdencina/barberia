@@ -1,3 +1,4 @@
+import { botonesValidos } from "./menu-propio";
 import { atiende } from "@/lib/profesional-unico";
 import { fetchAllRows } from "../accounting";
 import { tenantBookingUrl } from "../retention";
@@ -130,7 +131,13 @@ export function crearRepositorioDatosNegocio(db:any,dependencias:{enlace?:typeof
      const r=await db.from("agent_faq_custom").select("id,claves,respuesta").eq("tenant_id",tenantId).eq("activo",true).order("orden",{ascending:true}).limit(200);
      if(!r.error&&Array.isArray(r.data))personalizadas=r.data.filter(preguntaPropiaValida);
     }catch{personalizadas=null;}
-    return {negocio:{nombre:texto(t.name),direccion:texto(t.address),telefono:texto(t.phone),linkReserva:linkReserva?`${linkReserva.replace(/\/+$/,"")}/whatsapp`:null},horario,servicios:catalogo,sucursales,profesionales,personalizadas};
+    // Botones propios del menú (migración 203). Sin la columna se sigue con el menú de siempre.
+    let botones:DatosNegocio["botones"]=null;
+    try{
+     const r=await db.from("agent_whatsapp_settings").select("botones_menu").eq("tenant_id",tenantId).maybeSingle();
+     if(!r.error&&r.data){const v=botonesValidos(r.data.botones_menu);botones=v.length?v:null;}
+    }catch{botones=null;}
+    return {botones,negocio:{nombre:texto(t.name),direccion:texto(t.address),telefono:texto(t.phone),linkReserva:linkReserva?`${linkReserva.replace(/\/+$/,"")}/whatsapp`:null},horario,servicios:catalogo,sucursales,profesionales,personalizadas};
    }catch{return null;} // Error operativo no se disfraza de dato conocido ni se serializa en logs.
   },
  };

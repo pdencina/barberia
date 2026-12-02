@@ -1,3 +1,4 @@
+import { botonesValidos, lineasMenuPropio, filasDesdeTexto } from "./menu-propio";
 // Menú de opciones cuando el agente no entiende o el cliente solo saluda. Sin memoria: cada número se interpreta solo, y
 // solo si no hay una reserva en curso (esa conversación se atiende antes).
 import { normalizar, datoSeguro, responderFaq, type DatosFaq } from "./faq-fija";
@@ -60,7 +61,9 @@ export function textoMenu(datos: DatosFaq | null, tipo: "saludo" | "no_entendi" 
   const encabezado = tipo === "saludo"
     ? `¡Hola! ${nombre ? `Soy el asistente de ${nombre}. ` : ""}¿En qué te puedo ayudar? Elige una opción:`
     : tipo === "volver" ? "Volvamos al inicio. Elige una opción:" : "No entendí lo que me escribes. Por favor elige una de estas opciones:";
-  return `${encabezado}\n\n1. Deseo reservar.\n2. Quiero información del curso.\n3. Quiero información de precios, horarios y ubicación.\n4. Otras preguntas.\n5. Manicure.${tel ? `\n\nSi tienes dudas, llámanos al ${tel}, con gusto te atenderemos.` : ""}`;
+  const botones = botonesValidos(datos?.botones);
+  const opciones = botones.length ? lineasMenuPropio(botones) : "1. Deseo reservar.\n2. Quiero información del curso.\n3. Quiero información de precios, horarios y ubicación.\n4. Otras preguntas.\n5. Manicure.";
+  return `${encabezado}\n\n${opciones}${tel ? `\n\nSi tienes dudas, llámanos al ${tel}, con gusto te atenderemos.` : ""}`;
 }
 
 /** Opción 3: horario, dirección y precios, cada uno con su regla de siempre. Solo lo que el negocio tiene cargado; null si no hay nada. */
@@ -83,10 +86,13 @@ const FILAS_MENU = [
   { id: "m5", title: "Manicure", description: "Reservar, precios y trabajos" }, // siempre de las últimas y aparte de la barbería
 ] as const;
 export const BOTON_MENU = "Ver opciones";
+/** Menú propio: empieza con "1. Deseo reservar." pero no es el de siempre (su 2 no es el curso). */
+function esMenuPropio(cuerpo: string): boolean { return /\n1\. Deseo reservar\.\n2\./.test(cuerpo) && !/\n2\. Quiero información del curso\./.test(cuerpo); }
 export function esTextoMenu(cuerpo: string): boolean { return /\n1\. Deseo reservar\.\n2\./.test(cuerpo); }
 export function listaDeMenu(cuerpo: string): { cuerpo: string; boton: string; filas: readonly { id: string; title: string; description?: string }[] } {
-  const sinNumeros = cuerpo.replace(/\n*1\. Deseo reservar\.\n2\. [^\n]*\n3\. [^\n]*\n4\. [^\n]*(?:\n5\. [^\n]*)?\n*/, "\n\n").replace(/\n{3,}/g, "\n\n").trim();
-  return { cuerpo: sinNumeros.replace(/Elige una opción:|elige una de estas opciones:/i, (m) => m.replace(/:$/, " en el botón:")), boton: BOTON_MENU, filas: FILAS_MENU };
+  const propias = esMenuPropio(cuerpo) ? filasDesdeTexto(cuerpo) : null;
+  const sinNumeros = propias ? cuerpo.replace(/\n*(?:^[1-5]\. [^\n]*\n?)+/m, "\n\n").replace(/\n{3,}/g, "\n\n").trim() : cuerpo.replace(/\n*1\. Deseo reservar\.\n2\. [^\n]*\n3\. [^\n]*\n4\. [^\n]*(?:\n5\. [^\n]*)?\n*/, "\n\n").replace(/\n{3,}/g, "\n\n").trim();
+  return { cuerpo: sinNumeros.replace(/Elige una opción:|elige una de estas opciones:/i, (m) => m.replace(/:$/, " en el botón:")), boton: BOTON_MENU, filas: propias ?? FILAS_MENU };
 }
 
 // ---- Submenú del curso (lista de WhatsApp). Cada fila vuelve como un id "c_..." que se traduce a una consulta concreta.
@@ -111,6 +117,7 @@ const CONSULTA_BOTON: Record<string, string> = {
   c_malla: "quiero la malla del curso de barbería", c_valor: "cuánto cuesta el curso de barbería y cómo reservo mi cupo",
   c_fechas: "cuándo comienza el curso de barbería y en qué horario son las clases", c_video: "quiero el video explicativo del curso de barbería",
   c_otras: "4", c_menu: "menú",
+  p1: "1", p2: "2", p3: "3", p4: "4", p5: "5", // menú propio del negocio (migración 203)
 };
 /** Un botón o fila de lista llega como su id: aquí se traduce al texto que el flujo ya entiende. null = no es uno de nuestros botones. */
 export function textoDeBoton(tipo: string, id: unknown): string | null {
