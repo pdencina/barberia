@@ -15,13 +15,14 @@ import { responderServicioProfesional, type ServiciosPorProfesional } from "./se
 import { dudaDeHorario, confirmarHorario, responderHorarioProfesional, type HorariosProfesionales } from "./horario-profesional";
 import { responderDisponibilidad, ahoraChile, sumar, textoDeFecha, type DependenciasDisponibilidad } from "./disponibilidad";
 import { manejarAdmin, pideHorario, conAvisos, type OperacionesAdmin } from "./admin";
-import { manejarConsultaAdmin, botonesDeConsulta, esBotonDeConsulta, TEXTO_AL_CLIENTE, TEXTO_IMAGEN_CLIENTE, type OperacionesConsulta } from "./consultas";
+import { manejarConsultaAdmin, botonesDeConsulta, esBotonDeConsulta, TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO, TEXTO_IMAGEN_CLIENTE, type OperacionesConsulta } from "./consultas";
 import type { Decision } from "./comprension";
 import { manejarAprendizaje, botonesDeAprender, esBotonDeAprender, type OperacionesAprender } from "./aprender-whatsapp";
 import { respuestaDeAtraso, atrasoSobreElMargen, AVISO_ATRASO_LARGO } from "./atraso";
 import { pideCambiar, cambiarPorChat, pideCancelar, cancelarPorChat, ofrecerCancelar, type OperacionesCancelar, type RespuestaCancelar } from "./cancelar-chat";
 import { paredSantiago } from "./recordatorios-whatsapp";
 import { TEXTO_COMPROBANTE } from "./pausa";
+import { intencionDeDerivacion, esManipulacion, TEXTO_DERIVADO } from "./derivacion";
 import { origenesDelAviso } from "./interesados";
 import { responderAviso, tipoDeAviso } from "./aviso-cliente";
 import { esPedidoGeneral, preguntaPreferencia, consultaDePreferencia } from "./pedir-hora";
@@ -77,6 +78,8 @@ export interface DependenciasWebhook {
   aprendizaje?: (tenantId: string) => OperacionesAprender;
   /** Lo último que el agente le dijo a este contacto (sin registro de conversaciones: null). */
   ultimoMensajeAgente?: (tenantId: string, contactHash: string) => Promise<string | null>;
+  /** Cuántas veces se le dijo "lo confirmo con el equipo" a este cliente en las últimas horas (para no repetir la misma frase). */
+  derivacionesRecientes?: (tenantId: string, contactHash: string) => Promise<number>;
   /** Entender antes de responder (comprension.ts). Sin esto, o con el interruptor apagado, se responde como siempre. */
   comprender?: (negocio: NegocioWebhook, contactHash: string, texto: string) => Promise<Decision | null>;
   /** Cancelar por pedido escrito ("cancelar por favor"). Sin esto lo ve el equipo. */
@@ -86,7 +89,8 @@ export interface DependenciasWebhook {
   /** Registro de conversaciones para que el dueño las revise (solo si el negocio lo encendió). Mejor esfuerzo: nunca debe romper la atención. */
   registrarChat?: (r: RegistroChat) => Promise<void>;
   /** true = el dueño le escribió a mano a este contacto hace poco: el agente no responde "No entendí"; lo que no sepa se lo pasa al dueño. */
-  conversacionHumana?: (n: NegocioWebhook, contactHash: string) => Promise<boolean>;
+  /** ¿Una persona del equipo le escribió a mano a este cliente en las últimas `horas` (por defecto 12)? */
+  conversacionHumana?: (n: NegocioWebhook, contactHash: string, horas?: number) => Promise<boolean>;
   /** El dueño pausó al agente en este chat: no se responde. */
   pausado?: (tenantId: string, contactHash: string) => Promise<boolean>;
   /** ¿Lo último que se le envió fue la confirmación de su hora? null = no se sabe (sin registro de conversaciones). */
@@ -128,7 +132,7 @@ export interface DependenciasWebhook {
 }
 /** ¿Se le pregunta al dueño? Todo lo que el agente no entendió y diga algo (2 palabras o más); nunca un saludo, un número ni una palabra suelta. */
 const DICE_CUANDO = /\b(hoy|ma[nñ]ana|lunes|martes|miercoles|jueves|viernes|sabado|domingo|tarde|noche|a las?|\d{1,2} de [a-z]+)\b/;
-export const esConsultable = (t: string) => !esSaludo(t) && (t.match(/[a-záéíóúüñ]{2,}/gi)?.length ?? 0) >= 2;
+export const esConsultable = (t: string) => !esSaludo(t) && !esManipulacion(t) && (t.match(/[a-záéíóúüñ]{2,}/gi)?.length ?? 0) >= 2;
 export class MigracionWebhookPendiente extends Error { constructor() { super("Falta aplicar la migración del webhook"); } }
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 const hour = 60 * 60 * 1000;
@@ -208,6 +212,17 @@ export function crearManejadoresWebhook(config: {
             };
             const responder = async (body: string, acuseBaja = false) => {
               if (!(await habilitado(acuseBaja))) return;
+              // Derivación al equipo: la primera vez se adapta a lo que pidió (cancelar, cambiar hora...) y pide los datos que el equipo necesita;
+              // la segunda se cambia la frase y la tercera no se repite.
+              if (body === TEXTO_AL_CLIENTE) {
+                // Si una persona del equipo le escribió hace poco, el agente no se mete con "déjame confirmarlo": la consulta igual queda avisada.
+                if (deps.conversacionHumana) { let humana = false; try { humana = await deps.conversacionHumana(n,p.remitenteHash,4); } catch { humana = false; } if (humana) return; }
+                let veces = 0;
+                if (deps.derivacionesRecientes) { try { veces = await deps.derivacionesRecientes(n.tenantId,p.remitenteHash); } catch { veces = 0; } }
+                if (veces >= 2) return;
+                if (veces === 1) body = TEXTO_YA_AVISADO;
+                else { const intencion = typeof text === "string" ? intencionDeDerivacion(text) : null; if (intencion) body = TEXTO_DERIVADO[intencion]; }
+              }
               if (deps.responderLista && (esTextoMenu(body) || esTextoCurso(body) || esTextoManicure(body))) {
                 try { const r: any = await deps.responderLista(n,para,esTextoCurso(body) ? listaDeCurso() : esTextoManicure(body) ? listaDeManicure() : listaDeMenu(body)); if (r && r.estado === "aceptado") { await guardar("saliente","lista",body); return; } } catch { /* se envía el menú de texto */ }
               }
@@ -652,7 +667,7 @@ export function crearManejadoresWebhook(config: {
                     try { for (const a of deps.archivos.pedidos(typeof text === "string" ? text : "", datosMenu?.negocio.linkReserva)) { await deps.archivos.enviar(n,para,a); await guardar("saliente","archivo",`[archivo enviado: ${String((a as any)?.nombre ?? "documento")}]`); } } catch { /* el texto ya salió; el archivo es un extra */ }
                   }
                   // Tras una respuesta del curso, la lista de lo que suele querer ver el cliente: camino directo, sin preguntas abiertas.
-                  if (deps.responderLista && !derivarChat && p.tipo !== "button" && !esTextoCurso(respuestaFaq) && (DEL_CURSO.test(respuestaFaq) || DEL_CURSO.test(consulta)) && !esTextoMenu(respuestaFaq)) {
+                  if (deps.responderLista && !derivarChat && p.tipo !== "button" && respuestaFaq !== TEXTO_AL_CLIENTE && !esTextoCurso(respuestaFaq) && (DEL_CURSO.test(respuestaFaq) || DEL_CURSO.test(consulta)) && !esTextoMenu(respuestaFaq)) {
                     try { if (await habilitado(false)) await deps.responderLista(n,para,listaDeCurso(TITULO_CURSO_SEGUIR)); } catch { /* la respuesta ya salió */ }
                   }
                   if (deps.responderLista && !derivarChat && p.tipo !== "button" && esRespuestaManicure(respuestaFaq)) {
@@ -670,6 +685,7 @@ export function crearManejadoresWebhook(config: {
                   if (deps.consultas && (humana || esConsultable(text))) { try { consultada = await deps.consultas.abrir(n,p.remitenteHash,para,text); } catch { consultada = false; } }
                   if (consultada) { await responder(TEXTO_AL_CLIENTE); await contar("derivadas_persona"); }
                   else if (humana) { await contar("derivadas_persona"); } // el dueño ya está atendiendo a mano: no se le tira el menú
+                  else if (!/[a-záéíóúüñ0-9]/i.test(text)) { /* solo emojis o signos (un 😐, un 👍): no se responde con el menú */ }
                   else {
                   // No entendido o solo saluda: opciones en vez de derivar (no se avisa al administrador).
                   await responder(textoMenu(datosMenu, esSaludo(text) ? "saludo" : "no_entendi"));
