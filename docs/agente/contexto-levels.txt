@@ -181,8 +181,11 @@ R: Es un curso muy práctico: se aprende desde lo básico, primero con cabezal t
 P: ¿Entregan un certificado al finalizar el curso?
 R: Sí, entregamos un certificado de participación al finalizar el curso exitosamente.
 
-P: ¿Necesito herramientas propias para el curso? ¿Tengo que comprar algo antes de empezar? ¿Puedo comprar un kit?
-R: No necesitas tenerlas antes de empezar: en la primera clase (online) te explicamos qué comprar para que no gastes de más. Para practicar fuera de clases sí necesitas tus implementos, como máquinas y tijeras. Podemos ofrecerte una cotización con descuento con todos los implementos recomendados.
+P: ¿Necesito herramientas propias para el curso? ¿Tengo que comprar algo antes de empezar? ¿Puedo comprar un kit? ¿Qué herramientas, materiales, máquinas o tijeras necesito? ¿Qué lista de herramientas debe tener el alumno?
+R: Lo ideal es que tengas tus herramientas antes de partir el curso. Las que debe tener el alumno son: atomizador, peineta de corte, tijera de corte, tijera esculpidora, máquina de corte, máquina trimmer, shaver, bota pelos, porta navajas, pinches seccionadores (8 unidades), brush de limpieza, secador, feather y capa. Si necesitas ayuda para elegirlas, te asesoramos y podemos ofrecerte una cotización con descuento con todos los implementos recomendados.
+
+P: ¿El curso incluye materiales o herramientas? ¿Prestan herramientas en clases? ¿Qué tijeras o máquinas me recomiendan? ¿Dónde compro las herramientas? ¿Sirven máquinas baratas para empezar? ¿Puedo usar mis propias herramientas? ¿Cuánto sale el kit?
+R: Las herramientas no están incluidas en el valor del curso: cada alumno las adquiere, idealmente antes de partir. Te asesoramos sobre qué tijeras y máquinas comprar y dónde, para que no gastes de más, y puedes pedirnos una cotización con descuento con todos los implementos recomendados. Si ya tienes herramientas, cuéntanos cuáles y te confirmamos si te sirven.
 
 P: ¿Tienen un video del curso? Quiero ver el video de presentación.
 R: Sí, puedes ver el video de presentación del curso aquí: https://youtu.be/Cv4-g-LBzXo

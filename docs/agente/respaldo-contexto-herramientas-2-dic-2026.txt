@@ -1,0 +1,8 @@
+Respaldo de las dos líneas R: cambiadas el 2 dic. 2026 en agent_ai_context (producción, Estudio Levels c81dce57-211e-46fe-b5ac-704d01912bcf).
+Para volver atrás: replace(contexto, <nuevo>, <antiguo>) con estos textos.
+
+ANTIGUO 1:
+R: No necesitas tenerlas antes de empezar: en la primera clase (online) te explicamos qué comprar para que no gastes de más. Las herramientas que debe tener el alumno son: atomizador, peineta de corte, tijera de corte, tijera esculpidora, máquina de corte, máquina trimmer, shaver, bota pelos, porta navajas, pinches seccionadores (8 unidades), brush de limpieza, secador, feather y capa. Podemos ofrecerte una cotización con descuento con todos los implementos recomendados.
+
+ANTIGUO 2:
+R: Las herramientas no están incluidas en el valor del curso: cada alumno las adquiere. En la primera clase (online) te asesoramos sobre qué tijeras y máquinas comprar y dónde, para que no gastes de más, y puedes pedirnos una cotización con descuento con todos los implementos recomendados. Si ya tienes herramientas, cuéntanos cuáles y te confirmamos si te sirven.
