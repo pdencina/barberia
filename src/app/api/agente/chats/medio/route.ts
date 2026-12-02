@@ -1,3 +1,4 @@
+import { tokenDeNegocio } from "@/lib/agente/token-meta";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { contextoChats } from "@/lib/agente/chats-acceso";
@@ -12,7 +13,7 @@ export async function GET(req: NextRequest) {
   const db = createAdminSupabase();
   const r = await db.from("agent_chats").select("id").eq("tenant_id", c.tenantId).eq("direccion", "entrante").in("texto", [`[imagen:${id}]`, `[documento:${id}]`]).limit(1);
   if (r.error || !r.data?.length) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
-  const token = process.env.WHATSAPP_ACCESS_TOKEN ?? "", version = process.env.WHATSAPP_API_VERSION ?? "";
+  const token = await tokenDeNegocio(db, c.tenantId), version = process.env.WHATSAPP_API_VERSION ?? "";
   try {
     const info: any = await fetch(`https://graph.facebook.com/${version}/${id}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000) }).then((x) => (x.ok ? x.json() : null));
     const url = typeof info?.url === "string" ? info.url : "";

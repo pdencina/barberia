@@ -1,3 +1,4 @@
+import { tokenMeta } from "@/lib/agente/token-meta";
 import { MARCA_PAUSA, MARCA_REANUDA, esMarcaPausa } from "@/lib/agente/pausa";
 import { paredSantiago } from "@/lib/agente/recordatorios-whatsapp";
 import { esUnicoProfesional } from "@/lib/profesional-unico";
@@ -324,7 +325,7 @@ const handlers = () => crearManejadoresWebhook({
       },
       // Consultas difíciles (migración 016): el agente se las pasa al dueño por WhatsApp, redacta la respuesta con su instrucción y la guarda.
       consultas: (() => {
-        const meta = (n: { phoneNumberId: string }) => ({ token: process.env.WHATSAPP_ACCESS_TOKEN ?? "", version: process.env.WHATSAPP_API_VERSION ?? "", phone_number_id: n.phoneNumberId, fetch: (url: any, options: any) => fetch(url, { ...options, signal: AbortSignal.timeout(5000) }) });
+        const meta = (n: { phoneNumberId: string; token?: string | null }) => ({ token: tokenMeta(n), version: process.env.WHATSAPP_API_VERSION ?? "", phone_number_id: n.phoneNumberId, fetch: (url: any, options: any) => fetch(url, { ...options, signal: AbortSignal.timeout(5000) }) });
         const columnas = "id,numero,telefono,contact_hash,pregunta,notas,tipo";
         const llamarIA = async (tenantId: string, sistema: string, usuario: string) => {
           const llave = process.env.ANTHROPIC_API_KEY;
@@ -522,16 +523,16 @@ const handlers = () => crearManejadoresWebhook({
         return r.data.active !== true || r.data.status === "suspended";
       },
       responder: (negocio, para, texto) => enviarTexto({ para, texto }, {
-        token: process.env.WHATSAPP_ACCESS_TOKEN ?? "", version: process.env.WHATSAPP_API_VERSION ?? "",
+        token: tokenMeta(negocio), version: process.env.WHATSAPP_API_VERSION ?? "",
         phone_number_id: negocio.phoneNumberId,
         fetch: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(5000) }),
       }),
       responderBotones: (negocio, para, cuerpo, botones) => enviarBotones({ para, cuerpo, botones }, {
-        token: process.env.WHATSAPP_ACCESS_TOKEN ?? "", version: process.env.WHATSAPP_API_VERSION ?? "", phone_number_id: negocio.phoneNumberId,
+        token: tokenMeta(negocio), version: process.env.WHATSAPP_API_VERSION ?? "", phone_number_id: negocio.phoneNumberId,
         fetch: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(5000) }),
       }),
       responderLista: (negocio, para, l) => enviarLista({ para, ...l }, {
-        token: process.env.WHATSAPP_ACCESS_TOKEN ?? "", version: process.env.WHATSAPP_API_VERSION ?? "", phone_number_id: negocio.phoneNumberId,
+        token: tokenMeta(negocio), version: process.env.WHATSAPP_API_VERSION ?? "", phone_number_id: negocio.phoneNumberId,
         fetch: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(5000) }),
       }),
       archivos: {
@@ -539,7 +540,7 @@ const handlers = () => crearManejadoresWebhook({
         enviar: async (negocio, para, a: any) => {
           const bytes = new Uint8Array(readFileSync(path.join(process.cwd(), a.ruta)));
           return enviarArchivo({ para, archivo: { nombre: a.nombre, mime: a.mime, bytes, caption: a.caption } }, {
-            token: process.env.WHATSAPP_ACCESS_TOKEN ?? "", version: process.env.WHATSAPP_API_VERSION ?? "", phone_number_id: negocio.phoneNumberId,
+            token: tokenMeta(negocio), version: process.env.WHATSAPP_API_VERSION ?? "", phone_number_id: negocio.phoneNumberId,
             fetch: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(15000) }),
           });
         },

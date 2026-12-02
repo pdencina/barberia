@@ -1,3 +1,4 @@
+import { tokenDeNegocio } from "@/lib/agente/token-meta";
 import { variablesPlantillaRecordatorio } from "@/lib/agente/plantilla-recordatorio";
 import { getClientColorTheme } from "@/lib/client-theme";
 import { crearManejadorRecordatorios, crearRepositorioRecordatorios } from "@/lib/agente/recordatorios-whatsapp";
@@ -32,12 +33,12 @@ export const GET = crearManejadorRecordatorios({
         if (canal === "whatsapp") { const c = await tryConsumirCreditos(tenant, "utility", citaId, db); if (c !== null) return c; }
         return tryConsumeQuota(tenant, canal, "reminder", citaId);
       },
-      enviarWhatsApp: (negocio, cita, para) => enviarPlantilla({
+      enviarWhatsApp: async (negocio, cita, para) => enviarPlantilla({
         para, plantilla: process.env.WHATSAPP_REMINDER_TEMPLATE ?? "",
         idioma: process.env.WHATSAPP_REMINDER_LANGUAGE ?? "",
         variables: variablesPlantillaRecordatorio(cita),
       }, {
-        token: process.env.WHATSAPP_ACCESS_TOKEN ?? "", version: process.env.WHATSAPP_API_VERSION ?? "",
+        token: await tokenDeNegocio(db, cita.tenant_id), version: process.env.WHATSAPP_API_VERSION ?? "",
         phone_number_id: negocio.phoneNumberId,
         fetch: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(5000) }),
       }),

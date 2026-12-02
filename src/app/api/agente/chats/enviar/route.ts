@@ -1,3 +1,4 @@
+import { tokenDeNegocio } from "@/lib/agente/token-meta";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { contextoChats, MARCA_MANUAL, VENTANA_RESPUESTA_MS } from "@/lib/agente/chats-acceso";
@@ -22,7 +23,7 @@ export async function POST(req: NextRequest) {
   if (!para) return NextResponse.json({ error: "Número no válido" }, { status: 400 });
   const aj = await db.from("agent_whatsapp_settings").select("phone_number_id").eq("tenant_id", c.tenantId).maybeSingle();
   if (aj.error || !aj.data?.phone_number_id) return NextResponse.json({ error: "El negocio no tiene WhatsApp conectado" }, { status: 409 });
-  const r = await enviarTexto({ para, texto }, { fetch: (u, o) => fetch(u, o) as any, token: process.env.WHATSAPP_ACCESS_TOKEN ?? "", version: process.env.WHATSAPP_API_VERSION ?? "", phone_number_id: String(aj.data.phone_number_id) });
+  const r = await enviarTexto({ para, texto }, { fetch: (u, o) => fetch(u, o) as any, token: await tokenDeNegocio(db, c.tenantId), version: process.env.WHATSAPP_API_VERSION ?? "", phone_number_id: String(aj.data.phone_number_id) });
   if (r.estado !== "aceptado") return NextResponse.json({ error: "WhatsApp no aceptó el mensaje. Intenta de nuevo." }, { status: 502 });
   await registrarChat(db, { tenantId: c.tenantId, contactHash: contacto, telefono: para, direccion: "saliente", tipo: "texto", texto: MARCA_MANUAL + texto });
   // Ya le respondió una persona: la consulta abierta de ese cliente queda resuelta.
