@@ -7,6 +7,8 @@
 // Lineas automaticas (salen de datos que ya existen, no se escriben en el libro):
 //   - Propinas del mes (transactions.tip_amount): 100% al profesional que atendio.        effect +1
 //   - Comision por venta de productos (products.sales_commission_*).                      effect +1
+//   - Visitas de socios de membresía: comisión = % del profesional sobre el VALOR UNITARIO   effect +1
+//     (arriendo: el negocio recibió el dinero online, se le abona el valor unitario completo).
 // Lineas del libro (professional_ledger): dinero a su favor, consumibles, descuento por planilla,
 // descuento/quincena y movimientos manuales.
 //
@@ -19,6 +21,7 @@ import { productCommission, type ProductRule } from "@/lib/product-commission";
 import { getCosmeticRule, cosmeticAmountOn } from "@/lib/cosmetic-amount";
 import { calcularProductosArriendo, type ConfigNegocio, type Venta } from "@/lib/rental-products";
 import { isCosmeticCategory } from "@/lib/product-commission";
+import { visitasSocioPorProfesional } from "@/lib/membresias-comision";
 
 export type ProMode = "commission" | "rental";
 
@@ -132,7 +135,9 @@ export async function computeProMonths(
   const recsP = mode === "rental"
     ? run(supabase.from("rental_records").select("barber_id, days_worked").eq("tenant_id", tenantId).eq("month", month).eq("year", year))
     : null;
+  const sociosP = visitasSocioPorProfesional(supabase, tenantId, first, last).catch(() => new Map());
   const txs = await txsP;
+  const socios = await sociosP;
   const sales = txs.filter((t) => !String(t.notes || "").startsWith("[AJUSTE MANUAL]"));
   const txBarber = new Map<string, string>(sales.map((t) => [t.id, t.barber_id]));
 
@@ -289,6 +294,11 @@ export async function computeProMonths(
     if (rOwed > 0) lines.push({ key: "auto-rental-product-owed", label: "Productos que vendió con dinero suyo (precio menos su comisión)", amount: rOwed, effect: -1, source: "auto", reason: "El producto es del negocio: lo que recibió el profesional se rinde a fin de mes, descontando su comisión" });
     if (rCredit > 0) lines.push({ key: "auto-rental-product-credit", label: "Comisión por productos vendidos (el negocio recibió el dinero)", amount: rCredit, effect: 1, source: "auto" });
     if (prodCom > 0) lines.push({ key: "auto-product-commission", label: "Comisión por venta de productos", amount: prodCom, effect: 1, source: "auto" });
+    const soc = socios.get(p.id);
+    if (soc && soc.monto > 0) {
+      const monto = Math.round(mode === "rental" ? soc.monto : soc.monto * (Number(p.commission_rate) || 40) / 100);
+      if (monto > 0) lines.push({ key: "auto-membership-visits", label: mode === "rental" ? `Visitas de socios de membresía (${soc.visitas}, pagadas online al negocio)` : `Comisión por visitas de socios de membresía (${soc.visitas})`, amount: monto, effect: 1, source: "auto", reason: `Valor unitario de la membresía: ${"$" + Math.round(soc.monto).toLocaleString("es-CL")}` });
+    }
     for (const r of (ledgerRows || []).filter((x: any) => x.barber_id === p.id)) {
       const kind = (LEDGER_KINDS as any)[r.kind];
       lines.push({

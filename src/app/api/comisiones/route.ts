@@ -58,12 +58,23 @@ export async function GET(req: NextRequest) {
     .gte("created_at", startDate)
     .lt("created_at", endDate));
 
+  // Visitas de socios de membresía: comisión sobre el valor unitario (el dinero entró online, no hay venta).
+  let socios = new Map<string, { monto: number; visitas: number }>();
+  if (tenantId && tenantId !== "ALL") {
+    const { visitasSocioPorProfesional } = await import("@/lib/membresias-comision");
+    const desde = `${year}-${String(month).padStart(2, "0")}-01`;
+    const hasta = `${year}-${String(month).padStart(2, "0")}-${String(new Date(Date.UTC(year, month, 0)).getUTCDate()).padStart(2, "0")}`;
+    socios = await visitasSocioPorProfesional(supabase, tenantId, desde, hasta).catch(() => new Map());
+  }
+
   // Calculate per barber
   const barberStats = (barbers || []).map((barber: any) => {
     const barberTx = (transactions || []).filter((t: any) => t.barber_id === barber.id);
     const totalSales = barberTx.reduce((sum: number, t: any) => sum + Number(t.total), 0);
     const rate = Number(barber.commission_rate) || 40;
-    const commissionAmount = Math.round(totalSales * rate / 100);
+    const soc = socios.get(barber.id);
+    const membershipCommission = soc ? Math.round(soc.monto * rate / 100) : 0;
+    const commissionAmount = Math.round(totalSales * rate / 100) + membershipCommission;
 
     const paidTotal = (paidCommissions || [])
       .filter((c: any) => c.barber_id === barber.id && c.paid)
@@ -78,6 +89,8 @@ export async function GET(req: NextRequest) {
       paidAmount: paidTotal,
       pendingAmount: commissionAmount - paidTotal,
       transactionCount: barberTx.length,
+      membershipVisits: soc?.visitas || 0,
+      membershipCommission,
     };
   });
 

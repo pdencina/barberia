@@ -843,3 +843,24 @@ export async function sendHonorariosNotice(p: SendHonorariosNoticeParams) {
     return { success: false, error: e.message };
   }
 }
+
+
+// Membresías: correo para agendar la siguiente hora (N días después de la visita).
+export async function sendMembershipBookingReminder(p: { to: string; name: string; businessName: string; businessLogoUrl?: string | null; planName: string; quedan: number; link: string }) {
+  const html = mailShell({
+    label: "Tu membresía",
+    businessLogoUrl: p.businessLogoUrl,
+    inner: `
+      <p style="font-size:15px;color:#111827;margin:8px 0 16px;">Hola <strong>${escHtml(p.name)}</strong>,</p>
+      <p style="font-size:14px;color:#374151;line-height:1.6;margin:0 0 18px;">Te quedan <strong>${p.quedan} ${p.quedan === 1 ? "sesión" : "sesiones"}</strong> de tu membresía <strong>${escHtml(p.planName)}</strong> en ${escHtml(p.businessName)}. Agenda tu próxima hora con tu correo y tu código de cliente:</p>
+      <p style="text-align:center;margin:0 0 18px;"><a href="${escHtml(p.link)}" style="display:inline-block;background:#111827;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:14px 28px;border-radius:14px;">Agendar mi hora</a></p>
+      <p style="font-size:12px;color:#6B7280;line-height:1.6;margin:0;">Si ya agendaste, ignora este correo.</p>`,
+  });
+  try {
+    const { error } = await getResendClient().emails.send({ from: process.env.EMAIL_FROM || "re-booking <no-reply@re-booking.cl>", to: p.to, subject: `Agenda tu próxima hora - ${p.businessName}`, html });
+    if (error) return { success: false, error: error.message };
+    return { success: true };
+  } catch (e: any) {
+    return { success: false, error: e.message };
+  }
+}

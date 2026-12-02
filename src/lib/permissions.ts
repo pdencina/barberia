@@ -34,6 +34,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission> = {
       "/dashboard/inventario",
       "/dashboard/cupones",
       "/dashboard/promociones",
+      "/dashboard/membresias",
       "/dashboard/boletas",
       "/dashboard/finanzas",
       "/dashboard/reviews",

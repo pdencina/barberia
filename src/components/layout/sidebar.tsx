@@ -1,6 +1,7 @@
 "use client";
 
 import { musicaHabilitada } from "@/lib/music";
+import { membresiasVisibles } from "@/lib/membresias";
 import { MiniReproductor } from "@/components/layout/mini-reproductor";
 import { clearAppCache } from "@/lib/swr-cache";
 import { disableNativePush } from "@/lib/native-push";
@@ -98,6 +99,7 @@ const sections: NavSection[] = [
         ],
       },
       { name: "WhatsApp", href: "/dashboard/whatsapp", icon: MessageCircle, minRole: "admin", basicLocked: true },
+      { name: "Membresías", href: "/dashboard/membresias", icon: Ticket, minRole: "admin", onlyRoles: ["admin", "super_admin"] },
       { name: "Promociones", href: "/dashboard/promociones", icon: Tag, minRole: "admin", feature: "coupons", basicLocked: true },
       { name: "Cupones", href: "/dashboard/cupones", icon: Ticket, minRole: "admin", feature: "coupons", basicLocked: true },
       { name: "Reseñas", href: "/dashboard/resenas", icon: Star, minRole: "receptionist", cap: "resenas" },
@@ -277,6 +279,7 @@ export function Sidebar({ userName, userRole, tenantName, isSoloBusiness }: Side
     if (item.minRole === "super_admin" && effectiveRole !== "super_admin") return null;
 
     if (item.href === "/dashboard/musica" && !musicaHabilitada(effectiveTenantName)) return null;
+    if (item.href === "/dashboard/membresias" && !membresiasVisibles(effectiveTenantName)) return null;
     if (item.onlyRoles && !item.onlyRoles.includes(effectiveRole)) return null;
     if (item.liteOnly && !esLite(overrideTenant?.plan)) return null;
     if (item.hideIfNoCap && item.cap && overrideTenant?.plan && !planPermite(overrideTenant.plan, item.cap)) return null;   // Mi Agenda: solo con 2 o más profesionales
