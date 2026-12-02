@@ -3,6 +3,7 @@
 export interface Tema { titulo: string; archivo: string }
 
 export const PLAYLIST: Tema[] = [
+  { titulo: "Tema de prueba", archivo: "/musica/00-prueba.wav" },
   // { titulo: "Apertura", archivo: "/musica/01-apertura.mp3" },
 ];
 

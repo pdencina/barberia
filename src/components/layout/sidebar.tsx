@@ -1,6 +1,7 @@
 "use client";
 
 import { musicaHabilitada } from "@/lib/music";
+import { MiniReproductor } from "@/components/layout/mini-reproductor";
 import { clearAppCache } from "@/lib/swr-cache";
 import { disableNativePush } from "@/lib/native-push";
 import { useState, useEffect, useRef } from "react";
@@ -627,6 +628,7 @@ export function Sidebar({ userName, userRole, tenantName, isSoloBusiness }: Side
         </div>
         {renderNav(true)}
         <div className="border-t border-gray-100 dark:border-white/10 p-3">
+          <MiniReproductor tenantName={effectiveTenantName} role={effectiveRole} />
           <div className="flex items-center gap-3">
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-brand-dark truncate">{userName}</p>
@@ -683,6 +685,7 @@ export function Sidebar({ userName, userRole, tenantName, isSoloBusiness }: Side
         )}
         {renderNav(!collapsed, !collapsed)}
         <div className="border-t border-gray-100 dark:border-white/10 p-3">
+          {!collapsed && <MiniReproductor tenantName={effectiveTenantName} role={effectiveRole} />}
           {collapsed ? (
             <button onClick={handleLogout} className="w-full flex justify-center text-brand-gray hover:text-red-500 p-2" title="Cerrar sesion">
               <LogOut className="h-4 w-4" />
