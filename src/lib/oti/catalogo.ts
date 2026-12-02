@@ -158,6 +158,22 @@ export const PANTALLAS: EntradaOti[] = [
     ruta: "/dashboard/promociones",
   },
   {
+    id: "interesados",
+    titulo: "Interesados",
+    para: "Administrador",
+    claves: ["interesados", "quien me escribio por whatsapp", "lista de interesados", "personas que escribieron", "contactar interesados", "acepta promociones"],
+    resumen: "«Interesados» lista a todas las personas que escribieron por WhatsApp, aunque no hayan reservado. Puedes marcar si ya las contactaste y, para escribirles promociones, deben haber dado permiso.",
+    ruta: "/dashboard/interesados",
+  },
+  {
+    id: "musica",
+    titulo: "Música",
+    para: "Administrador",
+    claves: ["musica", "playlist", "poner musica", "musica para el local", "reproductor"],
+    resumen: "«Música» reproduce la playlist re-booking tech (deep y tech house instrumental) para el local. También la controlas desde el reproductor del menú lateral. Por ahora solo está en etapa de prueba en algunos negocios.",
+    ruta: "/dashboard/musica",
+  },
+  {
     id: "conversaciones-whatsapp",
     titulo: "Conversaciones de WhatsApp",
     para: "Administrador",
