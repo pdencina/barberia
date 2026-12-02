@@ -3,8 +3,7 @@
 export interface Tema { titulo: string; archivo: string }
 
 export const PLAYLIST: Tema[] = [
-  { titulo: "Tema de prueba", archivo: "/musica/00-prueba.wav" },
-  // { titulo: "Apertura", archivo: "/musica/01-apertura.mp3" },
+  { titulo: "Apertura", archivo: "/musica/01-apertura.m4a" },
 ];
 
 // Etapa de prueba (1 dic 2026): solo los negocios "Levels". Después se abre a todos quitando este filtro.
