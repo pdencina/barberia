@@ -2,9 +2,7 @@
 // No lleva descuento anual ni de promociones: siempre se cobra completo.
 export const ASISTENTES = {
   wa130: { nombre: "Asistente 130", neto: 9990, confirmaciones: 130 },
-  wa350: { nombre: "Asistente 350", neto: 15000, confirmaciones: 350 },
-  // Agente de WhatsApp con IA para Basic y Starter (en Pro o superior viene incluido). Nico, 2 dic. 2026: $16.490 neto + IVA al mes.
-  agente: { nombre: "Agente WhatsApp", neto: 16490, confirmaciones: 350 },
+  wa350: { nombre: "Asistente 350", neto: 14990, confirmaciones: 350 }, // Nico, 2 dic. 2026: $14.990
 } as const;
 export type Asistente = keyof typeof ASISTENTES;
 /** false mientras el asistente se está construyendo: no se ofrece ni se cobra en compras nuevas. Para volver a venderlo, poner true. */

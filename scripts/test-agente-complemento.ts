@@ -6,7 +6,6 @@ for (const p of ["pro", "enterprise"]) assert.ok(negocioPermite({ plan: p }, "ag
 for (const p of ["basic", "starter", "lite"]) assert.ok(!negocioPermite({ plan: p }, "agenteWhatsapp"), p);
 assert.ok(negocioPermite({ plan: "basic", agente_complemento: true }, "agenteWhatsapp"));
 assert.ok(!negocioPermite({ plan: "basic", agente_complemento: true }, "caja"), "el complemento solo abre el agente");
-assert.equal(ASISTENTES.agente.neto, 16490);
-assert.equal(mensualAsistente("agente"), 19623);
-assert.equal(ASISTENTES.wa130.neto, 9990); assert.equal(ASISTENTES.wa350.neto, 15000);
+assert.equal(ASISTENTES.wa130.neto, 9990); assert.equal(ASISTENTES.wa350.neto, 14990);
+assert.equal(mensualAsistente("wa350"), 17838);
 console.log("OK complemento agente");
