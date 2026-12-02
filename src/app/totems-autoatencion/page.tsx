@@ -561,9 +561,9 @@ function Totem() {
           <div className="grid flex-1 items-center gap-x-16 gap-y-8 md:grid-cols-2">
             <div>
               <h2 className="tt-display mb-3 text-6xl font-semibold">{modo === "pagar" ? "Escribe tu código para pagar" : "Escribe tu código"}</h2>
-              <p className="mb-8 text-2xl text-white/65">{modo === "pagar" ? "Son 5 letras o números. Después podrás pagar con tarjeta, desde tu celular o en caja: si eliges caja, le avisamos al equipo para que te atienda." : "Son 5 letras o números. Es tu código personal: lo ves al confirmar tu reserva. Si no lo recuerdas, pídelo a quien te atiende."}</p>
+              <p className="mb-8 text-2xl text-white/65">{modo === "pagar" ? "Son 5 letras o números. Después podrás pagar con tarjeta, desde tu celular o en caja: si eliges caja, le avisamos al equipo para que te atienda." : "Son 5 letras o números. Es tu código personal: lo ves al confirmar tu reserva. Si eres socio de una membresía, usa tu código de socio (6)."}</p>
               <div className="mb-8 flex gap-4">
-                {Array.from({ length: 5 }).map((_, i) => (
+                {Array.from({ length: modo === "llegue" && code.length >= 5 ? 6 : 5 }).map((_, i) => (
                   <div key={i} className="flex h-28 w-24 items-center justify-center rounded-xl border border-white/[0.12] bg-white/[0.04] text-6xl font-semibold">{code[i] || ""}</div>
                 ))}
               </div>
@@ -580,12 +580,12 @@ function Totem() {
                 </div>
               ) : (
                 <>
-                  <button className={principal} disabled={code.length !== 5 || cargando} onClick={() => buscar()}>{cargando ? "Buscando…" : "Continuar"}</button>
+                  <button className={principal} disabled={!(code.length === 5 || (modo === "llegue" && code.length === 6)) || cargando} onClick={() => buscar()}>{cargando ? "Buscando…" : "Continuar"}</button>
                   <button className={`${secundario} mt-4`} disabled={cargando} onClick={abrirVinculo}>No recuerdo mi código · Verlo con mi celular</button>
                 </>
               )}
             </div>
-            <Teclado onTecla={(k) => { setMsg(""); setSinCita(false); setCode((c) => (c.length < 5 ? c + k : c)); }} onBorrar={() => { setSinCita(false); setCode((c) => c.slice(0, -1)); }} />
+            <Teclado onTecla={(k) => { setMsg(""); setSinCita(false); setCode((c) => (c.length < (modo === "llegue" ? 6 : 5) ? c + k : c)); }} onBorrar={() => { setSinCita(false); setCode((c) => c.slice(0, -1)); }} />
           </div>
         </section>
       )}

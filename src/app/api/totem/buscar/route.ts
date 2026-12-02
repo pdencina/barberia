@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { saldoCita } from "@/lib/totem-pago";
 import { citasYaCobradas } from "@/lib/totem-citas";
+import { citaParaTotem, citasSocioHoy, codigoSocio } from "@/lib/membresias-totem";
 import { negocioDelTotem, normalizarCodigo, celular9, hoyChile, soloDiaDelTotem, primerNombre, demasiadosIntentos, ipDe } from "@/lib/totem";
 
 // POST {codigo, code?, phone?, modo?}: citas de HOY de ese negocio que calzan con el codigo corto (o, de respaldo, el celular).
@@ -14,6 +15,14 @@ export async function POST(req: NextRequest) {
   const t = await negocioDelTotem(supabase, body.codigo);
   if (!t) return NextResponse.json({ error: "Totem no disponible" }, { status: 404 });
 
+  // Socio de membresía: código de 6 caracteres. Solo para avisar la llegada (ya pagó online, no hay cobro).
+  const socio6 = codigoSocio(body.code);
+  if (socio6.length === 6) {
+    if (body.modo === "pagar") return NextResponse.json({ citas: [], yaPagada: true });
+    const { socio, citas } = await citasSocioHoy(supabase, t.id, socio6);
+    if (socio && socio.status !== "active") return NextResponse.json({ error: "Tu membresía tiene un pago pendiente. Avisa en recepción." }, { status: 402 });
+    return NextResponse.json({ citas: socio ? citas.map((a: any) => citaParaTotem(a, socio, socio6)) : [] });
+  }
   const code = normalizarCodigo(body.code);
   const phone = celular9(body.phone);
   if (code.length !== 5 && !phone) return NextResponse.json({ error: "Ingresa tu código de 5 letras o tu celular" }, { status: 400 });

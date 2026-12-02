@@ -101,6 +101,8 @@ export async function POST(req: NextRequest) {
     const apptId = d?.appointment?.id || d?.appointmentId || d?.id;
     if (!r.ok || !apptId) return fail(d?.error || "No se pudo agendar", r.status || 500);
     await sb.from("membership_bookings").insert({ member_id: s.id, tenant_id: t.id, appointment_id: apptId, service_id: serviceId, period_start: s.period_start });
+    // Ya se pagó online con la membresía: la cita queda en $0 para que no aparezca cobro pendiente en caja ni en el tótem.
+    await sb.from("appointment_services").update({ price: 0 }).eq("appointment_id", apptId);
     // Segunda revisión del cupo: dos pestañas al mismo tiempo podían pasar la primera.
     const { ctx: despues } = await contexto(sb, s);
     const c = cupos(despues, meses).find((x) => x.serviceId === serviceId);

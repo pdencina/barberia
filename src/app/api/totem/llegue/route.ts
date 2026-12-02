@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
+import { citasSocioHoy, codigoSocio } from "@/lib/membresias-totem";
 import { negocioDelTotem, normalizarCodigo, soloDiaDelTotem, primerNombre, demasiadosIntentos, ipDe } from "@/lib/totem";
 import { notify } from "@/lib/notify";
 
@@ -12,13 +13,16 @@ export async function POST(req: NextRequest) {
   const t = await negocioDelTotem(supabase, body.codigo);
   if (!t) return NextResponse.json({ error: "Totem no disponible" }, { status: 404 });
 
+  // Socio de membresía: su código de 6 caracteres prueba que la cita es suya.
+  const socio6 = codigoSocio(body.code);
   const code = normalizarCodigo(body.code);
-  if (!body.appointmentId || code.length !== 5) return NextResponse.json({ error: "Falta el código" }, { status: 400 });
+  if (!body.appointmentId || (code.length !== 5 && socio6.length !== 6)) return NextResponse.json({ error: "Falta el código" }, { status: 400 });
 
   const { data: a } = await soloDiaDelTotem(supabase.from("appointments")
     .select("id, status, barber_id, arrived_at, checkin_code, client:clients(name)")
     .eq("id", body.appointmentId).eq("tenant_id", t.id)).maybeSingle();
-  if (!a || (a as any).checkin_code !== code || !["scheduled", "confirmed", "in_progress"].includes((a as any).status)) {
+  const esDelSocio = socio6.length === 6 && (await citasSocioHoy(supabase, t.id, socio6)).citas.some((c: any) => c.id === body.appointmentId);
+  if (!a || (!esDelSocio && (a as any).checkin_code !== code) || !["scheduled", "confirmed", "in_progress"].includes((a as any).status)) {
     return NextResponse.json({ error: "No encontramos tu cita" }, { status: 404 });
   }
   const cita: any = a;
