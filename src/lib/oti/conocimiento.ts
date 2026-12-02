@@ -68,7 +68,7 @@ export const CONOCIMIENTO: EntradaOti[] = [
   },
   {
     id: "k-bloqueo-puntual", titulo: "Bloquear una hora o un día puntual", para: "Todo el equipo",
-    claves: ["bloquear una hora", "reunion no puedo atender", "salir antes un dia", "cerrar solo una tarde", "bloquear una tarde", "tengo un trámite un dia", "cierra mañana mi agenda", "no voy a estar el viernes"],
+    claves: ["bloquear una hora", "reunion no puedo atender", "salir antes un dia", "cerrar solo una tarde", "bloquear una tarde", "tengo un trámite un dia", "cierra mañana mi agenda", "no voy a estar el viernes", "cerrar el sabado", "cerrar un sabado", "no atiendo el sabado", "necesito cerrar un dia"],
     resumen: "Desde el Calendario (o Mi Agenda) toca un horario libre de la columna del profesional y elige «Bloquear». También puedes pedírmelo: escríbeme, por ejemplo, «cierra mañana mi agenda» o «cierra del 28 al 30 de octubre a Javier».",
     ruta: "/dashboard/calendario",
   },
@@ -153,7 +153,7 @@ export const CONOCIMIENTO: EntradaOti[] = [
   },
   {
     id: "k-agenda-vacia", titulo: "Mi agenda se ve vacía o no aparece una cita", para: "Todo el equipo",
-    claves: ["mi agenda esta vacia", "no veo mis citas", "no aparece una cita", "desaparecio una cita", "la cita no sale en el calendario", "agenda sin citas", "no veo a mis clientes agendados"],
+    claves: ["mi agenda esta vacia", "no veo mis citas", "no aparece una cita", "desaparecio una cita", "la cita no sale en el calendario", "agenda sin citas", "no veo a mis clientes agendados", "mi agenda sale vacia", "agenda vacia", "no me aparece una cita", "no me sale una cita", "falta una cita en mi agenda", "no veo la cita que agende"],
     resumen: "Revisa que estés mirando el día y el profesional correctos (en el Calendario cada profesional tiene su columna, y los filtros pueden ocultar a otros). Las citas canceladas no se muestran en la agenda. Si sigue sin aparecer, avísame con el nombre del cliente y el día y abro un caso a soporte.",
     ruta: "/dashboard/calendario",
   },
@@ -244,7 +244,7 @@ export const CONOCIMIENTO: EntradaOti[] = [
   },
   {
     id: "k-registrar-gasto", titulo: "Registrar un gasto del negocio", para: "Administrador",
-    claves: ["registrar un gasto", "anotar un egreso", "pague la luz", "gasto del negocio", "pago de arriendo del local", "anotar una compra", "gasto de insumos", "agregar un egreso"],
+    claves: ["registrar un gasto", "anotar un egreso", "pague la luz", "gasto del negocio", "pago de arriendo del local", "anotar una compra", "gasto de insumos", "agregar un egreso", "anotar un gasto", "anotar un pago", "poner un gasto", "registrar una compra", "anotar una boleta de compra"],
     resumen: "En «Ingresos/Egresos» toca «Nueva transacción» y elige gasto: monto, descripción, método de pago y el mes al que corresponde. También puedes decirme, por ejemplo, «compré insumos por $30.000 para la barbería» y lo anoto como gasto del negocio.",
     ruta: "/dashboard/finanzas",
   },
