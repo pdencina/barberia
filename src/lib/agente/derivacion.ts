@@ -29,6 +29,6 @@ export const TEXTO_DERIVADO: Record<Exclude<IntencionDerivada, null>, string> = 
   cancelar: "Entendido 🙌 Ya le avisé al equipo para ver tu hora. Para ubicarla rápido, escríbeme tu *nombre completo* y la *fecha y hora* que tenías, y te confirman por aquí.",
   cambiar: "Entendido 🙌 Ya le avisé al equipo. Para mover tu hora, dime *qué día y a qué hora* te acomoda y con *qué profesional*, y te confirman por aquí.",
   hora: "Anotado 🙌 Se lo paso al equipo para confirmarte esa hora. Si puedes, escríbeme tu *nombre* y con *qué profesional*, así lo resuelven más rápido.",
-  avisar_antes: "Anotado 🙌 Le aviso al equipo para que te escriba si se libera una hora antes.",
+  avisar_antes: "Anotado 🙌 Le paso tu mensaje al equipo para que vea si se puede ajustar tu hora y te confirman por aquí.",
 };
 export const TEXTOS_DERIVADOS: string[] = Object.values(TEXTO_DERIVADO);
