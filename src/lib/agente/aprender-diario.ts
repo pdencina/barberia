@@ -1,3 +1,4 @@
+import { tokenDeNegocio } from "./token-meta";
 // Una vez al día (20:00 a 21:59, hora de Chile) el agente le escribe al dueño: resumen del día y la primera pregunta para aprender.
 // Solo si el negocio lo encendió y si WhatsApp permite escribirle (le escribió al bot en las últimas 23 h).
 import { ahoraChile } from "./disponibilidad";
@@ -26,7 +27,7 @@ export async function enviarAprendizajeDiario(db: any, ahora = Date.now()): Prom
     // Se marca antes de enviar (y solo una vez): dos ejecuciones a la vez no duplican.
     const marca = await db.from("agent_whatsapp_settings").update({ aprender_ultimo: fecha }).eq("tenant_id", n.tenant_id).or(`aprender_ultimo.is.null,aprender_ultimo.neq.${fecha}`).select("tenant_id");
     if (marca.error || !marca.data?.length) continue;
-    const meta = { token: process.env.WHATSAPP_ACCESS_TOKEN ?? "", version: process.env.WHATSAPP_API_VERSION ?? "", phone_number_id: String(n.phone_number_id), fetch: (url: any, o: any) => fetch(url, { ...o, signal: AbortSignal.timeout(5000) }) };
+    const meta = { token: await tokenDeNegocio(db, n.tenant_id), version: process.env.WHATSAPP_API_VERSION ?? "", phone_number_id: String(n.phone_number_id), fetch: (url: any, o: any) => fetch(url, { ...o, signal: AbortSignal.timeout(5000) }) };
     const enviar = async (texto: string) => {
       const botones = botonesDeAprender(texto);
       let e = botones && texto.length <= 1024 ? await enviarBotones({ para, cuerpo: texto, botones }, meta) : null;

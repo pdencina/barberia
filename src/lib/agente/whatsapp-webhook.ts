@@ -1,3 +1,4 @@
+import { tokenDesdeCifrado } from "./token-meta";
 import { opcionPropia, botonesValidos } from "./menu-propio";
 import { multiPreguntaActivo, responderPartes } from "./multi-pregunta";
 import { responderFaq, normalizar, type DatosFaq } from "./faq-fija";
@@ -41,7 +42,7 @@ import { clasificarRespuestaCliente } from "./respuesta-cliente";
 import { extraerMensajesEntrantes, resolverDesafioWebhook, hashContactoWhatsApp, normalizarTelefonoWhatsApp } from "./whatsapp-meta";
 import { confirmarCitaPropia, cancelarCitaPropia, crearRepositorioAccionesCita, type ResultadoAccionCita, EMPATIA, AVISO_PLAZO } from "./acciones-cita";
 
-export interface NegocioWebhook { tenantId: string; phoneNumberId: string; enabled: boolean }
+export interface NegocioWebhook { tenantId: string; phoneNumberId: string; enabled: boolean; /** Token propio de Meta (migración 204); vacío = el de siempre. */ token?: string | null }
 export interface RepositorioWebhook {
   negocio: (phoneId: string) => Promise<NegocioWebhook | null>;
   admitir: (evento: { key: string; tenantId: string; contactHash: string; messageHash: string; ahora: number }) => Promise<{ repetido: boolean; historial: EventoUso[]; consecutivos: number }>;
@@ -750,13 +751,15 @@ export function crearRepositorioWebhook(db: any, sal: string): RepositorioWebhoo
   const check = (r: any) => { if (r.error) { if (["42P01","42703","42883","PGRST202","PGRST204","PGRST205"].includes(r.error.code)) throw new MigracionWebhookPendiente(); throw new Error("Operación de webhook no disponible"); } return r; };
   return {
     async negocio(id) {
-      const r=check(await db.from("agent_whatsapp_settings").select("tenant_id,phone_number_id,enabled").eq("phone_number_id",id).maybeSingle()).data;
-      if (r) return {tenantId:r.tenant_id,phoneNumberId:r.phone_number_id,enabled:r.enabled===true};
+      const r=check(await db.from("agent_whatsapp_settings").select("*").eq("phone_number_id",id).maybeSingle()).data;
+      // Token propio del negocio (migración 204) viene en la misma fila: "*" no falla si la columna aún no existe.
+      const conToken=(f:any)=>f?.access_token_cifrado?{token:tokenDesdeCifrado(f.access_token_cifrado)}:{};
+      if (r) return {tenantId:r.tenant_id,phoneNumberId:r.phone_number_id,enabled:r.enabled===true,...conToken(r)};
       // Segundo número del mismo negocio (migración 018): atiende igual y responde desde el número que recibió el mensaje.
       // Si la columna no existe todavía, simplemente no hay segundo número (no es una migración pendiente del webhook).
-      const q=await db.from("agent_whatsapp_settings").select("tenant_id,phone_number_id_2,enabled").eq("phone_number_id_2",id).maybeSingle();
+      const q=await db.from("agent_whatsapp_settings").select("*").eq("phone_number_id_2",id).maybeSingle();
       if (q.error) { if (["42703","PGRST204","PGRST205"].includes(q.error.code)) return null; throw new Error("Operación de webhook no disponible"); }
-      return q.data ? {tenantId:q.data.tenant_id,phoneNumberId:q.data.phone_number_id_2,enabled:q.data.enabled===true} : null;
+      return q.data ? {tenantId:q.data.tenant_id,phoneNumberId:q.data.phone_number_id_2,enabled:q.data.enabled===true,...conToken(q.data)} : null;
     },
     async admitir(e) { return check(await db.rpc("agent_claim_whatsapp_event",{p_event_key:e.key,p_tenant_id:e.tenantId,p_contact_hash:e.contactHash,p_message_hash:e.messageHash,p_received_at:new Date(e.ahora).toISOString()})).data; },
     async terminar(tenant,key,status) { check(await db.from("agent_whatsapp_events").update({status}).eq("tenant_id",tenant).eq("event_key",key).eq("status","procesando")); },

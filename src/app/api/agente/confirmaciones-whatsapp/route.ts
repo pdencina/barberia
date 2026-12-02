@@ -1,3 +1,4 @@
+import { tokenDeNegocio } from "@/lib/agente/token-meta";
 import { enviarAprendizajeDiario } from "@/lib/agente/aprender-diario";
 import { registrarChat, purgarChats } from "@/lib/agente/chats";
 import { hashContactoWhatsApp } from "@/lib/agente/whatsapp-meta";
@@ -56,7 +57,7 @@ const confirmaciones = crearManejadorRecordatorios({
           variables,
           ...(conBotones ? { botones: BOTONES_CONFIRMACION } : {}),
         }, {
-          token: process.env.WHATSAPP_ACCESS_TOKEN ?? "", version: process.env.WHATSAPP_API_VERSION ?? "",
+          token: await tokenDeNegocio(db, cita.tenant_id), version: process.env.WHATSAPP_API_VERSION ?? "",
           phone_number_id: negocio.phoneNumberId,
           fetch: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(5000) }),
         });
@@ -97,7 +98,7 @@ async function avisos() {
       const t = await db.from("tenants").select("name").eq("id", cita.tenant_id).maybeSingle();
       const variables = [...variablesPlantillaConfirmacion(cita, t.data?.name ? String(t.data.name) : ""), horaAmPm(limite)];
       const r = await enviarPlantilla({ para, plantilla: PLANTILLA_ULTIMO_AVISO, idioma: IDIOMA_PLANTILLAS_CONFIRMACION, variables, botones: BOTONES_CONFIRMACION }, {
-        token: process.env.WHATSAPP_ACCESS_TOKEN ?? "", version: process.env.WHATSAPP_API_VERSION ?? "", phone_number_id: negocio.phoneNumberId,
+        token: await tokenDeNegocio(db, cita.tenant_id), version: process.env.WHATSAPP_API_VERSION ?? "", phone_number_id: negocio.phoneNumberId,
         fetch: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(5000) }),
       });
       if (r.estado === "aceptado") await registrarChat(db, { tenantId: cita.tenant_id, contactHash: hashContactoWhatsApp(sal, cita.tenant_id, para), telefono: para, direccion: "saliente", tipo: "plantilla", texto: textoPlantillaUltimoAviso(variables) });

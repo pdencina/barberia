@@ -1,3 +1,4 @@
+import { tokenDeNegocio } from "@/lib/agente/token-meta";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { contextoChats } from "@/lib/agente/chats-acceso";
@@ -48,7 +49,7 @@ export async function POST(req: NextRequest) {
         const t = await db.from("tenants").select("name").eq("id", tenantId).maybeSingle();
         const variables = variablesPlantillaConfirmacion(cita, t.data?.name ? String(t.data.name) : "");
         const res = await enviarPlantilla({ para, plantilla: conBotones ? PLANTILLA_CONFIRMACION_BOTONES : PLANTILLA_CITA_AVISO, idioma: IDIOMA_PLANTILLAS_CONFIRMACION, variables, ...(conBotones ? { botones: BOTONES_CONFIRMACION } : {}) }, {
-          token: process.env.WHATSAPP_ACCESS_TOKEN ?? "", version: process.env.WHATSAPP_API_VERSION ?? "", phone_number_id: String(aj.data!.phone_number_id),
+          token: await tokenDeNegocio(db, tenantId), version: process.env.WHATSAPP_API_VERSION ?? "", phone_number_id: String(aj.data!.phone_number_id),
           fetch: (u, o) => fetch(u, { ...o, signal: AbortSignal.timeout(5000) }),
         });
         if (res.estado === "aceptado") await registrarChat(db, { tenantId, contactHash: hashContactoWhatsApp(sal, tenantId, para), telefono: para, direccion: "saliente", tipo: "plantilla", texto: textoPlantillaConfirmacion(conBotones, variables) });

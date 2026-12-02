@@ -3,6 +3,7 @@
 import { ThemePicker } from "@/components/settings/theme-picker";
 import { type AppTheme, THEMES, normalizeTheme } from "@/lib/themes";
 import { BookingRuleCard } from "@/components/settings/booking-rule-card";
+import ConectarWhatsapp from "@/components/agente/conectar-whatsapp";
 import { planPermite, negocioPermite, type Capacidad } from "@/lib/plan-access";
 import { PlazoCambiosCard } from "@/components/settings/plazo-cambios-card";
 import { NotificationsCard } from "@/components/settings/notifications-card";
@@ -829,6 +830,8 @@ export default function ConfiguracionPage() {
           <span className="text-xs font-semibold text-brand-blue">Abrir →</span>
         </a>
       )}
+      {/* Conectar el WhatsApp propio del negocio (oculto hasta que Meta apruebe la app) */}
+      {isAdmin && puedeCfg("agenteWhatsapp") && <ConectarWhatsapp />}
       {/* Indicadores del agente de WhatsApp */}
       {isAdmin && puedeCfg("agenteWhatsapp") && (
         <a href="/dashboard/whatsapp-indicadores" className="flex items-center gap-2 rounded-xl border border-gray-100 dark:border-white/10 bg-white dark:bg-brand-white px-3 py-2 transition-colors hover:border-brand-blue/40">
