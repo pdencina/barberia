@@ -1,3 +1,4 @@
+import { opcionPropia, botonesValidos } from "./menu-propio";
 import { multiPreguntaActivo, responderPartes } from "./multi-pregunta";
 import { responderFaq, normalizar, type DatosFaq } from "./faq-fija";
 const INTENCION_AGENDAR = /\b(agendar|agendame|agendarme|reservar|reservame|reserva|agenda|confirmo|quiero)\b/;
@@ -335,7 +336,7 @@ export function crearManejadoresWebhook(config: {
                     let reiniciado = false;
                     // Modo curso: quien está preguntando por el curso no es llevado a agendar horas.
                     let curso = false;
-                    if (deps.mensajesDelCliente && deps.conMenu && tipo === "desconocido" && entradaTexto && negocioConArchivos(datosNegocio?.negocio.linkReserva)) {
+                    if (deps.mensajesDelCliente && deps.conMenu && tipo === "desconocido" && entradaTexto && !datosNegocio?.botones?.length && negocioConArchivos(datosNegocio?.negocio.linkReserva)) {
                       try {
                         const previos = await deps.mensajesDelCliente(n.tenantId,p.remitenteHash);
                         curso = enConversacionDeCurso(previos[previos.length - 1] === text ? previos : [...previos, text]);
@@ -500,7 +501,12 @@ export function crearManejadoresWebhook(config: {
                     if (respuestaFaq === null && tipo === "desconocido" && deps.conMenu) {
                       // Respuesta a las opciones del menú: 1 reservar, 2 curso, 3 precios/horarios/ubicación, 4 una persona.
                       const op = opcionMenu(text);
-                      if (op === 4) { respuestaFaq = (deps.derivarAlTelefono && textoDerivacionTelefono(datosNegocio,"Perfecto, para otras consultas te atiende una persona del equipo.")) || RESPUESTA_OTRAS; derivarChat = true; }
+                      const propia = opcionPropia(op, botonesValidos(datosNegocio?.botones));
+                      if (propia?.tipo === "otras") { respuestaFaq = (deps.derivarAlTelefono && textoDerivacionTelefono(datosNegocio,"Perfecto, para otras consultas te atiende una persona del equipo.")) || RESPUESTA_OTRAS; derivarChat = true; }
+                      else if (propia?.tipo === "boton" && propia.boton.respuesta) { respuestaFaq = propia.boton.respuesta; await contar("respuestas_automaticas"); }
+                      else if (propia?.tipo === "boton") { consulta = propia.boton.titulo; desdeMenu = true; }
+                      else if (propia?.tipo === "reservar") { consulta = CONSULTA_POR_OPCION[1]; desdeMenu = true; }
+                      else if (op === 4) { respuestaFaq = (deps.derivarAlTelefono && textoDerivacionTelefono(datosNegocio,"Perfecto, para otras consultas te atiende una persona del equipo.")) || RESPUESTA_OTRAS; derivarChat = true; }
                       else if (op === 3 && infoGeneral(datosNegocio)) { const info = infoGeneral(datosNegocio) as string; respuestaFaq = deps.conCta ? conLlamadaAReservar(info,datosNegocio?.negocio.linkReserva) : info; await contar("respuestas_automaticas"); }
                       else if (op === 2 || (op === null && pideInfoCursoGeneral(text))) { respuestaFaq = textoCurso(); await contar("respuestas_automaticas"); }
                       else if (op === 5) { respuestaFaq = textoManicure(); await contar("respuestas_automaticas"); } // sin reserva en curso, el 5 del menú es Manicure

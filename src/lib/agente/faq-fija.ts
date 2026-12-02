@@ -9,6 +9,8 @@ export interface DatosFaq {
  profesionales?:{id?:string;nombre:string;link:string;duracionMin?:number|null;/** ids de servicio que hace (Profesionales > Servicios); null/ausente = todos */serviciosIds?:string[]|null}[]|null;
  // Preguntas y respuestas que escribe el administrador (curso, políticas, cómo llegar...). Tienen prioridad sobre las reglas fijas.
  personalizadas?:{id:string;claves:string[];respuesta:string}[]|null;
+ // Botones propios del menú (migración 203). Vacío o ausente = menú de siempre.
+ botones?:{titulo:string;respuesta:string}[]|null;
 }
 import { responderPersonalizadas, responderExtra } from "./faq-extra";
 export type IntencionFaq="horario"|"direccion"|"telefono"|"precio_servicio"|"servicios"|"agendar";
