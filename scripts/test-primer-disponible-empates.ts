@@ -27,6 +27,6 @@ t("con empate total, a lo largo de un mes todos ganan algun dia", () => {
     const date = `2026-12-${String(d).padStart(2, "0")}`;
     ganadores.add(rankCandidates(cands, cfg, { allProIds: ids, autoCounts: {}, date })[0].id);
   }
-  assert.equal(ganadores.size, ids.length, `ganaron solo: ${[...ganadores].join(", ")}`);
+  assert.equal(ganadores.size, ids.length, `ganaron solo: ${Array.from(ganadores).join(", ")}`);
 });
 console.log(`\n${ok} pruebas OK`);
