@@ -15,6 +15,7 @@ import { ahoraChile } from "@/lib/agente/disponibilidad";
 import { formatPhoneCL } from "@/lib/phone";
 import { contextoDelCurso, REGLA_CURSO } from "@/lib/agente/curso";
 import { responderConIA, TOPE_IA_POR_DEFECTO, MODELO_IA } from "@/lib/agente/ia-respuesta";
+import { resumenDeTraspaso, resumenTraspasoActivo } from "@/lib/agente/traspaso-resumen";
 import { armarSistema, cacheActivo, leerUso, lineaUso } from "@/lib/agente/ia-cache";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { getResendClient } from "@/lib/resend-client";
@@ -443,7 +444,7 @@ const handlers = () => crearManejadoresWebhook({
               normal: () => medio
                 ? enviarMedioPorId({ para: String(admin.data!.telefono), tipo: medio.tipo, id: medio.id, caption: avisoDeImagen(Number(ins.data.numero)) }, meta(n))
                 : (async () => {
-                    const para = String(admin.data!.telefono), cuerpo = avisoDeConsulta({ numero: Number(ins.data.numero), pregunta: texto });
+                    const para = String(admin.data!.telefono), cuerpo = avisoDeConsulta({ numero: Number(ins.data.numero), pregunta: texto, resumen: resumenTraspasoActivo() ? resumenDeTraspaso(texto) : null });
                     const conBotones = await enviarBotones({ para, cuerpo, botones: botonesDeConsulta(cuerpo)! }, meta(n));
                     return conBotones.estado === "aceptado" ? conBotones : enviarTexto({ para, texto: cuerpo }, meta(n));
                   })(),
