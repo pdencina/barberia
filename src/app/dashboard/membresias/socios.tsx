@@ -41,6 +41,7 @@ export function Socios({ tenantId, slug }: { tenantId?: string; slug?: string })
           <div className="min-w-0 flex-1"><p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Link para vender</p><p className="truncate text-sm font-medium text-brand-dark">{link}</p></div>
           <button type="button" onClick={() => { navigator.clipboard?.writeText(link); showToast("Link copiado", "success"); }} className="flex items-center gap-1.5 rounded-full bg-brand-dark px-4 py-2 text-xs font-semibold text-white"><Copy className="h-3.5 w-3.5" /> Copiar</button>
           <a href={link} target="_blank" rel="noreferrer" className="rounded-full bg-gray-100 px-4 py-2 text-xs font-semibold text-brand-gray">Ver</a>
+          <button type="button" onClick={() => { navigator.clipboard?.writeText(link.replace("/membresias?", "/membresias/agendar?")); showToast("Link de socios copiado", "success"); }} className="rounded-full bg-gray-100 px-4 py-2 text-xs font-semibold text-brand-gray">Copiar link para agendar (socios)</button>
         </div>
       )}
       {d?.aviso && <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{d.aviso}</p>}

@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
   const { data: t } = await sb.from("tenants").select("name, slug, logo_url").eq("id", s.tenant_id).single();
   const activo = estado === "active";
   return NextResponse.json({
-    estado, negocio: t, plan: s.plan_snapshot?.name, nombre: s.client_name, kind: s.price_kind,
+    estado, negocio: t, plan: s.plan_snapshot?.name, nombre: s.client_name, email: activo ? s.client_email : null, kind: s.price_kind,
     codigo: activo ? s.member_code : null,
     ajustes: activo ? s.plan_snapshot?.settings?.siguientes || null : null,
   });

@@ -26,7 +26,7 @@ function Resultado() {
         <button type="button" onClick={() => { navigator.clipboard?.writeText(d.codigo); setCopiado(true); }} className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs"><Copy className="h-3.5 w-3.5" /> {copiado ? "Copiado" : "Copiar"}</button>
       </div>
       <p className="mt-4 text-xs text-gray-500">Guárdalo: con tu correo y este código agendas tus horas{d.ajustes?.todasDesdeYa ? ", incluso todas las del mes desde ya" : ""}.</p>
-      {d.negocio?.slug && <a href={`/booking?tenant=${d.negocio.slug}`} className="mt-5 block rounded-2xl bg-teal-600 py-3.5 text-sm font-bold text-white">Agendar mi primera hora</a>}
+      {d.negocio?.slug && <a href={`/membresias/agendar?tenant=${d.negocio.slug}&e=${encodeURIComponent(d.email || "")}`} className="mt-5 block rounded-2xl bg-teal-600 py-3.5 text-sm font-bold text-white">Agendar mis horas</a>}
     </Caja>
   );
   if (d.estado === "pending") return <Caja><Clock className="mx-auto h-10 w-10 text-amber-400" /><p className="mt-3 text-sm text-gray-600">Estamos esperando la confirmación de Mercado Pago. Esta página se actualiza sola.</p></Caja>;
