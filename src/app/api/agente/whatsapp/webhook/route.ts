@@ -497,7 +497,7 @@ const handlers = () => crearManejadoresWebhook({
             });
             if (!res.ok) {
               // Diagnóstico (solo con AGENTE_IA_USO_LOG=1): qué rechazó Anthropic. El cuerpo del error no lleva texto del cliente.
-              if (process.env.AGENTE_IA_USO_LOG === "1") console.warn(lineaError(etapa ?? "ia", res.status, await res.text().catch(() => "")));
+              if (process.env.AGENTE_IA_USO_LOG === "1") console.info(lineaError(etapa ?? "ia", res.status, await res.text().catch(() => "")));
               return null;
             }
             const j: any = await res.json().catch(() => null);
