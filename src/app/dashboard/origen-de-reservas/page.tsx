@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Copy, CheckCircle2, Megaphone, Users, Link2 } from "lucide-react";
+import { Copy, CheckCircle2, Megaphone, Users, Link2, Plus, Trash2 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { useTenant } from "@/lib/tenant-context";
 import { useToast } from "@/components/ui/toast";
 import { PageHeader, Panel, StatCard, Segmented, inputClass, primaryButton, tableStyles } from "@/components/ui/premium";
-import { META_URL_PARAMETERS } from "@/lib/ad-tracking";
+import { META_URL_PARAMETERS, AD_MEDIUMS, buildTrackedLink, slugifyAd } from "@/lib/ad-tracking";
 import GuiaMeta from "@/components/publicidad/guia-meta";
 
 interface CampaignRow { campaign: string; content: string; medium: string; bookings: number; completed: number; cancelled: number; clients: number; newClients: number }
+interface AdCampaign { id: string; name: string; slug: string; medium: string; created_at: string }
 interface Report { days: number; totalLinkBookings: number; taggedBookings: number; untaggedBookings: number; paidBookings: number; otherTaggedBookings: number; newClientsTotal: number; campaigns: CampaignRow[] }
 
 // "Publicidad": cuantos clientes reservan gracias a tus anuncios de Meta. Tres pasos para conectarlo y una tabla simple.
@@ -25,6 +26,11 @@ export default function PublicidadPage() {
   const [pixel, setPixel] = useState("");
   const [savedPixel, setSavedPixel] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [campaigns, setCampaigns] = useState<AdCampaign[]>([]);
+  const [campError, setCampError] = useState("");
+  const [newName, setNewName] = useState("");
+  const [newMedium, setNewMedium] = useState("paid");
+  const [savingCamp, setSavingCamp] = useState(false);
 
   const bookingLink = typeof window !== "undefined" && tenant?.slug ? `${window.location.origin}/${tenant.slug}` : "";
 
@@ -41,6 +47,37 @@ export default function PublicidadPage() {
       setReport(d);
     }).catch(() => setReportError("No se pudo cargar"));
   }, [isAdmin, days]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    fetch("/api/settings/campanas", { cache: "no-store" }).then((r) => r.json()).then((d) => { setCampaigns(d.campaigns || []); setCampError(d.error || ""); }).catch(() => {});
+  }, [isAdmin]);
+
+  const saveCampaigns = async (list: AdCampaign[], ok: string) => {
+    setSavingCamp(true);
+    const r = await fetch("/api/settings/campanas", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ campaigns: list }) });
+    const d = await r.json().catch(() => ({}));
+    setSavingCamp(false);
+    if (!r.ok) { showToast(d.error || "No se pudo guardar", "error"); return false; }
+    setCampaigns(d.campaigns || []);
+    showToast(ok, "success");
+    return true;
+  };
+  const addCampaign = async () => {
+    const name = newName.trim();
+    if (!slugifyAd(name)) { showToast("Escribe un nombre para la campaña", "error"); return; }
+    if (campaigns.some((c) => c.slug === slugifyAd(name))) { showToast("Ya existe una campaña con ese nombre", "error"); return; }
+    const item: AdCampaign = { id: Math.random().toString(36).slice(2, 10), name, slug: slugifyAd(name), medium: newMedium, created_at: new Date().toISOString() };
+    if (await saveCampaigns([item, ...campaigns], "Campaña creada")) setNewName("");
+  };
+  const removeCampaign = (id: string) => {
+    if (!confirm("¿Quitar esta campaña de la lista? Las reservas que ya llegaron se siguen contando abajo.")) return;
+    saveCampaigns(campaigns.filter((c) => c.id !== id), "Campaña quitada");
+  };
+  const resultFor = (slug: string) => {
+    const rows = (report?.campaigns || []).filter((r) => r.campaign === slug);
+    return { bookings: rows.reduce((a, r) => a + r.bookings, 0), newClients: rows[0]?.newClients || 0, completed: rows.reduce((a, r) => a + r.completed, 0) };
+  };
 
   const savePixel = async () => {
     setSaving(true);
@@ -91,6 +128,42 @@ export default function PublicidadPage() {
           <input value={pixel} onChange={(e) => setPixel(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder="Ej: 955315870712237" className={inputClass} />
           <button type="button" onClick={savePixel} disabled={saving || pixel === (savedPixel || "")} className={`${primaryButton} sm:flex-shrink-0`}>Guardar</button>
         </div>
+      </Panel>
+
+      <Panel title="Mis campañas" subtitle="Crea una campaña y usa su link en el anuncio, la biografía o una historia. Cada link mide por separado.">
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addCampaign(); }} placeholder="Nombre, ej: Diciembre 20% descuento" maxLength={80} className={inputClass} />
+          <select value={newMedium} onChange={(e) => setNewMedium(e.target.value)} className={`${inputClass} sm:w-64`}>
+            {AD_MEDIUMS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+          </select>
+          <button type="button" onClick={addCampaign} disabled={savingCamp || !newName.trim() || !bookingLink} className={`${primaryButton} sm:flex-shrink-0`}><Plus className="h-4 w-4" /> Crear</button>
+        </div>
+        {campError && <p className="mt-2 text-sm text-red-600">{campError}</p>}
+        {campaigns.length === 0 ? (
+          <p className="mt-4 text-sm text-brand-gray">Aún no tienes campañas. Crea una y copia su link.</p>
+        ) : (
+          <ul className="mt-4 space-y-3">
+            {campaigns.map((c) => {
+              const link = bookingLink ? buildTrackedLink(bookingLink, { medium: c.medium, campaign: c.slug }) : "";
+              const res = resultFor(c.slug);
+              return (
+                <li key={c.id} className="rounded-xl border border-gray-200 p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-semibold text-brand-dark">{c.name}</p>
+                      <p className="text-[11px] text-brand-gray">{nombreMedio(c.medium)} · {res.bookings} reservas · {res.newClients} clientes nuevos · {res.completed} atendidas (últimos {days} días)</p>
+                    </div>
+                    <button type="button" onClick={() => removeCampaign(c.id)} className="text-brand-gray hover:text-red-600" aria-label="Quitar campaña"><Trash2 className="h-4 w-4" /></button>
+                  </div>
+                  <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <input readOnly value={link} className={`${inputClass} font-mono text-xs`} />
+                    <button type="button" onClick={() => copy(link, "Link de la campaña copiado")} className={`${primaryButton} sm:flex-shrink-0`}><Copy className="h-4 w-4" /> Copiar link</button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </Panel>
 
       <GuiaMeta />
