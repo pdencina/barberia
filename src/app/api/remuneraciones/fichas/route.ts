@@ -1,3 +1,4 @@
+import { cifrarRut, descifrarRut } from "@/lib/rut-cifrado";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, getCurrentUserRoleAndTenant } from "@/lib/supabase/server";
 
@@ -17,7 +18,7 @@ export async function GET() {
   const { data: pros } = await supabase.from("profiles").select("id, name, role, work_mode, also_attends_clients")
     .eq("tenant_id", c.tenantId!).eq("active", true).in("role", ["barber", "receptionist", "admin"]).order("name");
   const { data: files, error } = await supabase.from("employee_files").select("*").eq("tenant_id", c.tenantId!);
-  const byId = new Map((files || []).map((f: any) => [f.barber_id, f]));
+  const byId = new Map((files || []).map((f: any) => [f.barber_id, { ...f, rut: descifrarRut(f.rut) }]));
   return NextResponse.json({
     team: (pros || []).map((p: any) => ({ id: p.id, name: p.name, role: p.role, workMode: p.work_mode, file: byId.get(p.id) || null })),
     migrationMissing: !!error && /does not exist|schema cache/i.test(error.message),
@@ -44,7 +45,7 @@ export async function PUT(req: NextRequest) {
     health_system: health, isapre_plan_uf: health === "isapre" ? num(f.isapre_plan_uf) : null,
     colacion: Math.round(num(f.colacion)), movilizacion: Math.round(num(f.movilizacion)),
     gratification_mode: gmode, updated_at: new Date().toISOString(),
-    rut: String(f.rut || "").trim().slice(0, 20) || null, position: String(f.position || "").trim().slice(0, 60) || null,
+    rut: cifrarRut(String(f.rut || "").trim().slice(0, 20) || null), position: String(f.position || "").trim().slice(0, 60) || null,
     cost_center: String(f.cost_center || "").trim().slice(0, 60) || null,
   };
   let { error } = await supabase.from("employee_files").upsert(row, { onConflict: "tenant_id,barber_id" });

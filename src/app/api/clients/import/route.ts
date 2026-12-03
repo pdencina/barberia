@@ -1,3 +1,4 @@
+import { cifrarRut, descifrarRut } from "@/lib/rut-cifrado";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, getCurrentUserRoleAndTenant } from "@/lib/supabase/server";
 import { cupoClientes, mensajeLimiteClientes } from "@/lib/client-limit";
@@ -44,7 +45,7 @@ export async function POST(req: NextRequest) {
       name,
       email,
       phone: c.phone != null && String(c.phone).trim() ? String(c.phone).trim() : null,
-      rut: typeof c.rut === "string" && c.rut.trim() ? c.rut.trim() : null,
+      rut: typeof c.rut === "string" && c.rut.trim() ? cifrarRut(c.rut.trim()) : null,
       notes: typeof c.notes === "string" && c.notes.trim() ? c.notes.trim() : null,
       tenant_id: targetTenantId,
     });

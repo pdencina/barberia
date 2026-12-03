@@ -1,3 +1,4 @@
+import { cifrarRut, descifrarRut } from "@/lib/rut-cifrado";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, getCurrentUserRoleAndTenant } from "@/lib/supabase/server";
 import { monthLabelEs, monthStart } from "@/lib/accounting";
@@ -35,7 +36,7 @@ export async function GET(req: NextRequest) {
     issuedAt: slip.issued_at ? new Date(slip.issued_at) : undefined,
     employer: { rut: (tenant as any)?.rut_empresa, address: (tenant as any)?.address },
     worker: {
-      rut: (file as any)?.rut, position: (file as any)?.position, costCenter: (file as any)?.cost_center, hireDate: (file as any)?.hire_date,
+      rut: descifrarRut((file as any)?.rut), position: (file as any)?.position, costCenter: (file as any)?.cost_center, hireDate: (file as any)?.hire_date,
       afp: (file as any)?.afp_name ? `${(file as any).afp_name} (${(file as any).afp_rate}%)` : null,
       health: (file as any)?.health_system === "isapre" ? `Isapre (plan ${(file as any).isapre_plan_uf} UF)` : "Fonasa",
     },

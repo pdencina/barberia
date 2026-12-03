@@ -1,3 +1,4 @@
+import { cifrarRut, descifrarRut } from "@/lib/rut-cifrado";
 import { NextResponse } from "next/server";
 import { createAdminSupabase, getCurrentUserRoleAndTenant } from "@/lib/supabase/server";
 import { todayInChile } from "@/lib/utils";
@@ -59,7 +60,7 @@ export async function GET() {
       cell(c.name),
       cell(c.email),
       cell(c.phone),
-      ...(withRut ? [cell(c.rut)] : []),
+      ...(withRut ? [cell(descifrarRut(c.rut))] : []),
       cell(c.notes),
       Number(c.loyalty_points) || 0,
       cell(new Date(c.created_at).toLocaleDateString("es-CL")),

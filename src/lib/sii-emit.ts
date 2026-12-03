@@ -1,5 +1,6 @@
 // Emite la boleta electronica de UNA venta con la cuenta SII del negocio y la deja registrada.
 // La usan el boton manual (/api/boletas/emit) y el cobro del POS (emision automatica).
+import { cifrarRut, descifrarRut } from "@/lib/rut-cifrado";
 import { emitBoleta, SiiConfig } from "@/lib/sii";
 
 export interface EmitForTxResult {
@@ -65,7 +66,7 @@ export async function emitForTransaction(
     items: (tx.items || []).map((i: any) => ({ name: i.description, quantity: i.quantity, unitPrice: Number(i.unit_price), total: Number(i.total) })),
     total: Number(tx.total),
     paymentMethod: tx.payment_method,
-    clientRut: tx.client?.rut || null,
+    clientRut: descifrarRut(tx.client?.rut),
     clientName: tx.client?.name || null,
     transactionId: tx.id,
   });
@@ -73,7 +74,7 @@ export async function emitForTransaction(
 
   const row = {
     transaction_id: transactionId, folio: result.folio, tipo_dte: 39, monto_total: Number(tx.total),
-    pdf_url: result.pdfUrl || null, client_rut: tx.client?.rut || null, status: "emitida",
+    pdf_url: result.pdfUrl || null, client_rut: descifrarRut(tx.client?.rut), status: "emitida",
   };
   // tenant_id/environment vienen de la migracion 116; si faltaran, se guarda igual sin ellos.
   const { error: insErr } = await supabase.from("boletas_emitidas").insert({ ...row, tenant_id: tenantId, environment: config.environment, issuer_profile_id: issuerProfileId });
