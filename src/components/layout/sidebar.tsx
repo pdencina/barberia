@@ -26,6 +26,7 @@ import {
   MessageCircle, Clock, FileText, UserCircle, PiggyBank, ClipboardList,
   Building2, ShieldCheck, Ticket, Percent, KeyRound, Truck, Briefcase, Plane, LifeBuoy, HandCoins, Gauge,
   TrendingUp, Palette, Music,
+  Globe,
 } from "lucide-react";
 
 interface NavItem {
@@ -144,6 +145,7 @@ const sections: NavSection[] = [
       { name: "Interesados", href: "/dashboard/interesados", icon: Users, minRole: "admin", cap: "agenteWhatsapp", hideIfNoCap: true },
       { name: "Precios", href: "/dashboard/precios", icon: Tag, minRole: "super_admin" },
       { name: "Galería", href: "/dashboard/galeria", icon: Image, minRole: "admin" },
+      { name: "Publicidad", href: "/dashboard/origen-de-reservas", icon: Globe, minRole: "admin" },
       { name: "Música", href: "/dashboard/musica", icon: Music, minRole: "admin", onlyRoles: ["admin", "super_admin"] },
       { name: "Pagos", href: "/dashboard/pagos", icon: CreditCard, minRole: "admin", basicLocked: true, cap: "cobrosOnline" },
       { name: "Configuración", href: "/dashboard/configuracion", icon: Settings, minRole: "admin" },
