@@ -1,4 +1,5 @@
 "use client";
+import { iniciarMedicion, pasoReserva } from "@/lib/booking-events-client";
 
 import { calcularAbono } from "@/lib/deposit-calc";
 import { resumenAbono } from "@/lib/resumen-abono";
@@ -134,6 +135,9 @@ export default function BookingPage() {
       .then(({ data }) => setHasSession(!!data?.user)).catch(() => {});
   }, []);
   useEffect(() => { captureAdParams(); }, []);
+  // Medición de visitas de campaña (migración 206): vista, pasos, clics y tiempo. Solo si la visita trae utm_* o fbclid.
+  useEffect(() => { const id = (businessInfo as any)?.id; if (id) iniciarMedicion(id, readAdParams()); }, [(businessInfo as any)?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { pasoReserva(step); }, [step, (businessInfo as any)?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Decoración de fondo elegida por el super admin; si no se puede leer, queda el diseño clásico.
   const [disenoGuardado, setDisenoGuardado] = useState<DisenoPorPantalla | null>(null);
   const [esPc, setEsPc] = useState(false);
