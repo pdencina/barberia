@@ -6,7 +6,7 @@ import { codigoValido, normalizarCodigo, esAutoReferido, PREMIO } from "@/lib/re
 import { montoConDescuento } from "@/lib/referidos-beneficios";
 import { esLite } from "@/lib/plan-lite";
 import { sanitizeMarketing, sendCapiEvent } from "@/lib/meta-capi";
-import { evaluarPromo, montoPromo } from "@/lib/promo-codigos";
+import { evaluarPromo, montoPromo, codigoDePrepago, evaluarPrepago, montoPrepago, PREPAGO, PERIODO_PREPAGO } from "@/lib/promo-codigos";
 import { ASISTENTE_EN_VENTA, esAsistente, montoAsistente } from "@/lib/asistente-whatsapp";
 
 // POST: A business fills /suscribirse and hits "Continuar al pago". This:
@@ -54,7 +54,9 @@ async function handlePost(req: NextRequest) {
 
   // Plan Lite: pago ÚNICO de $1.000 (sin renovación). Se guarda como "annual" (pago único por Checkout Pro) pero el monto es el de un mes.
   const lite = esLite(plan);
-  const billingPeriod: BillingPeriod = lite || billing_period === "annual" ? "annual" : "monthly";
+  // Código prepago (diciembre): pago único de 3 meses; el plan se calcula como mensual y se cobra por Checkout Pro como el anual.
+  const prepago = !lite && !!codigoDePrepago(promo_code);
+  const billingPeriod: BillingPeriod = lite || prepago || billing_period === "annual" ? (prepago ? "monthly" : "annual") : "monthly";
   const professionals = lite ? 1 : Number.isFinite(Number(professionalsRaw)) ? Math.round(Number(professionalsRaw)) : 1;
 
   const accessToken = process.env.MP_PLATFORM_ACCESS_TOKEN;
@@ -110,11 +112,17 @@ async function handlePost(req: NextRequest) {
   // Asistente de WhatsApp (adicional): se cobra completo, sin descuentos. Lite no lo admite.
   const asistente = ASISTENTE_EN_VENTA && !lite && esAsistente(whatsapp_addon) ? whatsapp_addon : null;
   const extra = asistente ? montoAsistente(asistente, billingPeriod) : 0;
-  const monto = montoPlan + extra;
+  // Prepago: 2 meses del plan con 40 % menos (3.er mes gratis) + 3 meses del asistente, que no lleva descuento.
+  const monto = prepago ? montoPrepago(montoPlan) + extra * 3 : montoPlan + extra;
 
   // Código de promoción: si lo escribieron y no sirve, se avisa antes de cobrar (nunca se cobra el precio normal sin que lo sepan).
   let promo: string | null = null;
-  if (String(promo_code || "").trim()) {
+  let codigoPrepago: string | null = null;
+  if (prepago) {
+    const e = evaluarPrepago(promo_code, plan);
+    if (!e.ok) return NextResponse.json({ error: e.motivo }, { status: 400 });
+    codigoPrepago = e.codigo;
+  } else if (String(promo_code || "").trim()) {
     const e = evaluarPromo(promo_code, plan, billingPeriod);
     if (!e.ok) return NextResponse.json({ error: e.motivo }, { status: 400 });
     promo = e.codigo;
@@ -123,7 +131,7 @@ async function handlePost(req: NextRequest) {
   // Referido (etapa 1: solo se registra, no cambia el cobro). Un codigo invalido o un auto-referido se ignoran en silencio: nunca bloquean el alta.
   let referrerTenantId: string | null = null;
   let refCode: string | null = null;
-  if (!promo && codigoValido(ref)) { // la promoción con código no se suma con la de invitación
+  if (!promo && !codigoPrepago && codigoValido(ref)) { // la promoción con código no se suma con la de invitación
     try {
       const code = normalizarCodigo(ref);
       const { data: inv } = await supabase.from("tenants").select("id, rut_empresa").eq("referral_code", code).maybeSingle();
@@ -146,7 +154,7 @@ async function handlePost(req: NextRequest) {
       phone: phone || null,
       plan,
       professionals,
-      billing_period: billingPeriod,
+      billing_period: prepago ? PERIODO_PREPAGO : billingPeriod,
       amount: monto,
       status: "pending",
   };
@@ -210,10 +218,16 @@ async function handlePost(req: NextRequest) {
   const appUrl = getMpPublicUrl();
   const backUrl = `${appUrl}/suscripcion/resultado?req=${signupRequest.id}`;
 
-  if (billingPeriod === "annual") {
+  if (codigoPrepago) {
+    // Queda anotado en la lista de códigos del superadmin; ya cerrado: no hay suscripción que pausar ni precio que devolver.
+    const { error: ep } = await supabase.from("promo_redemptions").insert({ signup_id: signupRequest.id, code: codigoPrepago, plan, full_amount: (montoPlan + extra) * 3, discount_amount: monto, ended_at: new Date().toISOString() });
+    if (ep) console.error("[subscribe] prepago sin registrar en promo_redemptions:", ep.message);
+  }
+
+  if (billingPeriod === "annual" || codigoPrepago) {
     const pref = await createCheckoutPreference({
       accessToken,
-      title: asistente ? `re-booking — Plan ${planConfig.name} (anual) + asistente de WhatsApp` : lite ? `re-booking — Plan ${planConfig.name} (pago único)` : `re-booking — Plan ${planConfig.name} (anual)`,
+      title: codigoPrepago ? `re-booking — Plan ${planConfig.name} (3 meses prepagados, código ${codigoPrepago})${asistente ? " + asistente de WhatsApp" : ""}` : asistente ? `re-booking — Plan ${planConfig.name} (anual) + asistente de WhatsApp` : lite ? `re-booking — Plan ${planConfig.name} (pago único)` : `re-booking — Plan ${planConfig.name} (anual)`,
       amount: monto,
       payerEmail: admin_email,
       externalReference: signupRequest.id,

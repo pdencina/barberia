@@ -8,12 +8,36 @@ export const PROMO = {
   mesGratis: 3,
   hasta: "2026-12-05T23:59:59-03:00",
 } as const;
+// Código PREPAGO (diciembre): se paga todo de una vez, 2 meses con 40 % menos, y el 3.er mes va gratis (90 días de plan).
+// Basic, Starter y Pro (no Lite). Pago único por Checkout Pro: no queda suscripción que pausar.
+export const PREPAGO = {
+  codigos: ["nico-levels-diciembre"],
+  descuentoPct: 40,
+  mesesPagados: 2,
+  diasCubiertos: 90,
+  hasta: "2026-12-31T23:59:59-03:00",
+} as const;
+export const PERIODO_PREPAGO = "prepaid";
 const limpiar = (c: unknown) => String(c ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 /** El código tal como se publica (acepta mayúsculas, espacios o sin guion), o null. */
 export const codigoDePromo = (c: unknown): string | null => PROMO.codigos.find((x) => limpiar(x) === limpiar(c)) || null;
 export const promoVigente = (ahora = new Date()) => ahora.getTime() <= new Date(PROMO.hasta).getTime();
 export const promoAplicaA = (plan: string, periodo: string) => periodo === "monthly" && ["basic", "starter", "pro"].includes(plan);
 export const montoPromo = (completo: number) => Math.round((completo * (100 - PROMO.descuentoPct)) / 100);
+
+export const codigoDePrepago = (c: unknown): string | null => PREPAGO.codigos.find((x) => limpiar(x) === limpiar(c)) || null;
+export const prepagoVigente = (ahora = new Date()) => ahora.getTime() <= new Date(PREPAGO.hasta).getTime();
+/** Total del pago único: 2 meses con 40 % menos (el 3.º es gratis). */
+export const montoPrepago = (mensual: number) => Math.round((mensual * PREPAGO.mesesPagados * (100 - PREPAGO.descuentoPct)) / 100);
+export function evaluarPrepago(codigo: unknown, plan: string, ahora = new Date()): EvaluacionPromo {
+  const c = codigoDePrepago(codigo);
+  if (!c) return { ok: false, motivo: "Ese código no existe" };
+  if (!prepagoVigente(ahora)) return { ok: false, motivo: "La promoción terminó el 31 de diciembre" };
+  if (!["basic", "starter", "pro"].includes(plan)) return { ok: false, motivo: "El código vale para Basic, Starter y Pro" };
+  return { ok: true, codigo: c };
+}
+/** Se muestra el campo del código mientras haya alguna promoción vigente. */
+export const algunaPromoVigente = (ahora = new Date()) => promoVigente(ahora) || prepagoVigente(ahora);
 
 export type EvaluacionPromo = { ok: true; codigo: string } | { ok: false; motivo: string };
 export function evaluarPromo(codigo: unknown, plan: string, periodo: string, ahora = new Date()): EvaluacionPromo {

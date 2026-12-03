@@ -3,6 +3,7 @@ import { provisionTenant } from "@/lib/tenant-provisioning";
 import { calculateSubscriptionAmount, type BillingPeriod } from "@/lib/subscription-pricing";
 import { mpGet, MP_API } from "@/lib/mercadopago";
 import { LITE_PERIODO_DIAS, esLite } from "@/lib/plan-lite";
+import { PREPAGO, PERIODO_PREPAGO } from "@/lib/promo-codigos";
 import { sendCapiEvent, sanitizeMarketing } from "@/lib/meta-capi";
 import { aplicarBeneficiosReferidos, repoSupabase, mpReal } from "@/lib/referidos-beneficios";
 import { ASISTENTES, esAsistente, montoAsistenteDeNegocio } from "@/lib/asistente-whatsapp";
@@ -47,9 +48,10 @@ export async function provisionFromSignup(signupRequest: any, supabase: any, mpP
       maxProfessionals: signupRequest.professionals || planConfig?.max_professionals || 1,
       maxBranches: planConfig?.max_branches || 1,
       status: "active",
-      periodDays: esLite(signupRequest.plan) ? LITE_PERIODO_DIAS : billingPeriod === "annual" ? 365 : 30,
+      periodDays: esLite(signupRequest.plan) ? LITE_PERIODO_DIAS : signupRequest.billing_period === PERIODO_PREPAGO ? PREPAGO.diasCubiertos : billingPeriod === "annual" ? 365 : 30,
       // Se guarda lo que realmente se cobra por ciclo (con profesionales extra, IVA y dcto.)
-      priceClp: signupRequest.amount || planConfig?.price_clp || 0,
+      // Prepago: lo pagado cubre 3 meses; se guarda el precio mensual normal (el que corre después).
+      priceClp: signupRequest.billing_period === PERIODO_PREPAGO && planConfig ? calculateSubscriptionAmount(planConfig, signupRequest.professionals || 1, "monthly").monto : signupRequest.amount || planConfig?.price_clp || 0,
       billingPeriod,
       mpPreapprovalId,
     });
@@ -357,7 +359,7 @@ export async function handleOneTimePayment(paymentId: string, accessToken: strin
   const { data: signupRequest } = await supabase.from("signup_requests").select("*").eq("id", ref).single();
   if (!signupRequest || signupRequest.status !== "pending") return;
   // En el plan mensual el negocio lo crea la autorización de la suscripción (así queda enlazada a sus cobros), no este aviso de pago.
-  if (signupRequest.billing_period !== "annual") return;
+  if (signupRequest.billing_period !== "annual" && signupRequest.billing_period !== PERIODO_PREPAGO) return;
 
   // Defensa extra: lo pagado debe cubrir lo que calculamos al iniciar el registro.
   if (signupRequest.amount && paidAmount + 1 < Number(signupRequest.amount)) {
