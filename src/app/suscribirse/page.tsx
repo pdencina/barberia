@@ -64,7 +64,12 @@ export default function SuscribirsePage() {
   // Código de promoción (también llega en el link: ?codigo=...). El servidor lo valida de nuevo.
   const [codigo, setCodigo] = useState("");
   const [hayPromo, setHayPromo] = useState(false);
+  // Link privado de prueba (?prueba=...): se crea la cuenta en prueba 14 días sin pagar.
+  const [prueba, setPrueba] = useState("");
+  const [pruebaLista, setPruebaLista] = useState<string | null>(null);
   useEffect(() => {
+    const pr = new URLSearchParams(window.location.search).get("prueba");
+    if (pr) setPrueba(pr.slice(0, 60));
     setHayPromo(algunaPromoVigente());
     const c = new URLSearchParams(window.location.search).get("codigo");
     if (c) setCodigo(c.slice(0, 40));
@@ -186,8 +191,9 @@ export default function SuscribirsePage() {
           professionals,
           billing_period: billingPeriod,
           ...(ref ? { ref } : {}),
-          ...(codigo.trim() && !lite ? { promo_code: codigo.trim() } : {}),
-          ...(asistente && !lite ? { whatsapp_addon: asistente } : {}),
+          ...(prueba ? { prueba, billing_period: "monthly" } : {}),
+          ...(!prueba && codigo.trim() && !lite ? { promo_code: codigo.trim() } : {}),
+          ...(!prueba && asistente && !lite ? { whatsapp_addon: asistente } : {}),
           marketing,
         }),
       });
@@ -200,6 +206,7 @@ export default function SuscribirsePage() {
         return;
       }
 
+      if (data.prueba) { setPruebaLista(data.email || form.admin_email); window.scrollTo(0, 0); return; }
       // Redirect to Mercado Pago to authorize the recurring subscription
       window.location.href = data.initPoint;
     } catch (err) {
@@ -236,6 +243,19 @@ export default function SuscribirsePage() {
     </h2>
   );
 
+  if (pruebaLista) return (
+    <div className="flex min-h-screen items-center justify-center bg-[#0B1F1E] px-4 text-white" style={{ colorScheme: "dark" }}>
+      <div className="w-full max-w-md text-center">
+        <img src="/logo-horizontal.png" alt="re-booking" className="mx-auto h-8 w-auto brightness-0 invert" />
+        <p className="mt-10 text-xs font-semibold uppercase tracking-[0.3em] text-[#7CF0C8]">Tu prueba está lista</p>
+        <h1 className={`${titulos.className} mt-3 text-4xl font-extrabold leading-tight`}>14 días gratis<br />empiezan hoy.</h1>
+        <p className="mt-4 text-sm text-white/70">Te enviamos tu usuario y contraseña a <b className="text-white">{pruebaLista}</b>. Revisa también la carpeta de spam.</p>
+        <a href="/login" className={`${titulos.className} mt-8 flex h-14 items-center justify-center rounded-2xl bg-[#19B58A] text-base font-extrabold text-white hover:bg-[#12A27B]`}>Entrar a mi cuenta</a>
+        <p className="mt-4 text-xs text-white/50">Sin tarjeta. Cuando quieras, activas tu plan desde adentro con 2 meses al 40% y el 3.º gratis.</p>
+      </div>
+    </div>
+  );
+
   return (
     <>
     <MetaPixel viewContent="Planes re-booking" />
@@ -256,8 +276,8 @@ export default function SuscribirsePage() {
       <div className="mx-auto max-w-6xl px-4 pb-4">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <h1 className={`${titulos.className} text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl`}>Contrata re-booking.<br /><span className="text-[#0A6E6B]">Un solo sistema.</span></h1>
-            <p className="mt-3 max-w-lg text-sm text-[#5C6E6C] sm:text-base">Elige tu plan, completa tus datos y paga con Mercado Pago. Tus datos de acceso llegan a tu correo.</p>
+            <h1 className={`${titulos.className} text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl`}>{prueba ? <>Prueba re-booking<br /><span className="text-[#0A6E6B]">14 días gratis.</span></> : <>Contrata re-booking.<br /><span className="text-[#0A6E6B]">Un solo sistema.</span></>}</h1>
+            <p className="mt-3 max-w-lg text-sm text-[#5C6E6C] sm:text-base">{prueba ? "Elige el plan que quieres probar, cuántos profesionales son y completa tus datos. Sin tarjeta: tu acceso llega a tu correo." : "Elige tu plan, completa tus datos y paga con Mercado Pago. Tus datos de acceso llegan a tu correo."}</p>
           </div>
           <img src="/landing-nuevo/assets/oti-thumbsup.png" alt="" className="hidden h-40 w-auto sm:block" />
         </div>
@@ -270,7 +290,7 @@ export default function SuscribirsePage() {
         <section className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             {paso(1, "Elige tu plan")}
-            {!lite && (
+            {!lite && !prueba && (
               <div className="flex rounded-full border border-[#D5E5E3] bg-white p-1">
                 {([["monthly", "Mensual"], ["annual", "Anual −20%"]] as const).map(([v, n]) => (
                   <button key={v} type="button" aria-pressed={billingPeriod === v} onClick={() => setBillingPeriod(v)}
@@ -284,7 +304,7 @@ export default function SuscribirsePage() {
             <p className="rounded-2xl bg-white p-6 text-sm text-[#5C6E6C]">Cargando planes…</p>
           ) : (
             <div className="grid gap-3 pt-2 sm:grid-cols-2">
-              {plans.map((p) => {
+              {plans.filter((p) => !prueba || p.plan !== "lite").map((p) => {
                 const info = INFO[p.plan];
                 const activo = selectedPlan === p.plan;
                 const esLitePlan = p.plan === "lite";
@@ -331,7 +351,7 @@ export default function SuscribirsePage() {
             </div>
           )}
 
-          {ASISTENTE_EN_VENTA && plan && !lite && (
+          {ASISTENTE_EN_VENTA && plan && !lite && !prueba && (
             <div className="rounded-2xl border border-[#E0ECEA] bg-white">
               {/* Cerrado ocupa una línea y muestra lo elegido; la flecha lo despliega. */}
               <button type="button" aria-expanded={verAsistente} aria-controls="s-asistente" onClick={() => setVerAsistente((v) => !v)} className="flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0A6E6B]">
@@ -381,7 +401,7 @@ export default function SuscribirsePage() {
           </div>
 
           <div className="space-y-4 rounded-3xl bg-[#0E2F2D] p-5 text-white shadow-xl">
-            <h2 className={`${titulos.className} flex items-center gap-2.5 text-lg font-bold`}><span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FFC857] text-sm text-[#5A3A00]">3</span>Paga y listo</h2>
+            <h2 className={`${titulos.className} flex items-center gap-2.5 text-lg font-bold`}><span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FFC857] text-sm text-[#5A3A00]">3</span>{prueba ? "Crea tu prueba" : "Paga y listo"}</h2>
             {plan && pricing && (
               <div className="space-y-1.5 text-sm">
                 <p className="font-semibold">Plan {plan.name}{lite ? "" : ` · ${professionals} ${professionals === 1 ? "profesional" : "profesionales"}`}</p>
@@ -401,14 +421,14 @@ export default function SuscribirsePage() {
                   <p className="flex justify-between gap-3 text-white/75"><span>{ASISTENTES[asistente].nombre} de WhatsApp{billingPeriod === "annual" ? " (12 meses)" : ""}, IVA incl.</span><span className="tabular-nums">{fmt(extra)}</span></p>
                 )}
                 <p className="flex items-end justify-between border-t border-white/15 pt-2">
-                  <span className="text-white/80">{lite ? "Pago único" : pruebaOk ? "Hoy pagas" : totalPrepago !== null ? "Pago único (3 meses)" : billingPeriod === "annual" ? "Total anual" : conPromo !== null ? "Hoy pagas" : "Total mensual"}</span>
-                  <span className={`${titulos.className} text-3xl font-extrabold tabular-nums`}>{pruebaOk ? fmt(0) : fmt(conPromo ?? total)}</span>
+                  <span className="text-white/80">{prueba ? "Hoy pagas (14 días gratis)" : lite ? "Pago único" : pruebaOk ? "Hoy pagas" : totalPrepago !== null ? "Pago único (3 meses)" : billingPeriod === "annual" ? "Total anual" : conPromo !== null ? "Hoy pagas" : "Total mensual"}</span>
+                  <span className={`${titulos.className} text-3xl font-extrabold tabular-nums`}>{prueba || pruebaOk ? fmt(0) : fmt(conPromo ?? total)}</span>
                 </p>
                 <p className="text-right text-[11px] text-white/60">IVA incluido{!lite && billingPeriod === "annual" ? ` · equivale a ${fmt(total / 12)} al mes` : ""}</p>
               </div>
             )}
 
-            {hayPromo && !lite && (
+            {hayPromo && !lite && !prueba && (
               <div className="space-y-2">
                 <label htmlFor="s-codigo" className="block text-xs font-semibold text-white/80">¿Tienes un código de promoción?</label>
                 <input id="s-codigo" value={codigo} onChange={(e) => setCodigo(e.target.value.slice(0, 40))} placeholder="Escribe tu código" autoCapitalize="none"
@@ -447,11 +467,13 @@ export default function SuscribirsePage() {
 
             <button type="submit" disabled={submitting || loadingPlans}
               className={`${titulos.className} flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#19B58A] text-base font-extrabold text-white shadow-lg shadow-black/25 transition hover:bg-[#12A27B] disabled:opacity-50`}>
-              <Lock className="h-4 w-4" /> {submitting ? "Redirigiendo a Mercado Pago…" : "Continuar con Mercado Pago"}
+              <Lock className="h-4 w-4" /> {prueba ? (submitting ? "Creando tu cuenta…" : "Empezar mis 14 días gratis") : submitting ? "Redirigiendo a Mercado Pago…" : "Continuar con Mercado Pago"}
             </button>
 
             <p className="text-center text-[11px] leading-relaxed text-white/70">
-              {lite
+              {prueba
+                ? "Hoy no pagas nada ni inscribes tarjeta. Si te gusta, activas tu plan desde adentro: 2 meses con 40% de descuento y el 3.º gratis."
+                : lite
                 ? "Pagas $1.000 una sola vez con Mercado Pago. No se renueva ni se cobra nada más."
                 : billingPeriod === "annual"
                 ? "Pagas una sola vez por todo el año con Mercado Pago. Te avisaremos por email antes de que venza para que renueves cuando quieras."

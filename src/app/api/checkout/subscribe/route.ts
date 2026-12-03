@@ -5,8 +5,9 @@ import { MP_API, getMpPublicUrl, createCheckoutPreference } from "@/lib/mercadop
 import { codigoValido, normalizarCodigo, esAutoReferido, PREMIO } from "@/lib/referidos";
 import { montoConDescuento } from "@/lib/referidos-beneficios";
 import { esLite } from "@/lib/plan-lite";
+import { provisionTenant } from "@/lib/tenant-provisioning";
 import { sanitizeMarketing, sendCapiEvent } from "@/lib/meta-capi";
-import { evaluarPromo, montoPromo, codigoDePrepago, evaluarPrepago, codigoDePrueba, evaluarPrueba, PRUEBA, montoPrepago, PREPAGO, PERIODO_PREPAGO } from "@/lib/promo-codigos";
+import { evaluarPromo, montoPromo, codigoDePrepago, evaluarPrepago, codigoDePrueba, evaluarPrueba, PRUEBA, tokenPruebaPrivada, PRUEBA_PRIVADA, montoPrepago, PREPAGO, PERIODO_PREPAGO } from "@/lib/promo-codigos";
 import { ASISTENTE_EN_VENTA, esAsistente, montoAsistente } from "@/lib/asistente-whatsapp";
 
 // POST: A business fills /suscribirse and hits "Continuar al pago". This:
@@ -104,6 +105,25 @@ async function handlePost(req: NextRequest) {
   const professionalsError = validateProfessionals(planConfig, professionals);
   if (professionalsError) {
     return NextResponse.json({ error: professionalsError }, { status: 400 });
+  }
+
+  // Link privado de prueba: se crea el negocio en prueba (14 días, sin tarjeta) y le llega su acceso por correo.
+  if (body.prueba && lite) return NextResponse.json({ error: "La prueba gratis es para Basic, Starter o Pro" }, { status: 400 });
+  if (body.prueba) {
+    if (!tokenPruebaPrivada(body.prueba)) return NextResponse.json({ error: "Este link de prueba ya no está disponible. Escríbenos para recibir uno nuevo." }, { status: 400 });
+    try {
+      const { tenant } = await provisionTenant({
+        name, slug, rutEmpresa: rut_empresa || null, adminEmail: adminEmailNorm, adminName: admin_name, phone: phone || null,
+        plan, maxProfessionals: professionals, maxBranches: planConfig.max_branches || 1,
+        status: "trial", trialDays: PRUEBA_PRIVADA.dias,
+        priceClp: calculateSubscriptionAmount(planConfig, professionals, "monthly").monto,
+      });
+      await supabase.from("audit_log").insert({ action: "tenant_created", entity_type: "tenant", entity_id: tenant.id, description: `Prueba de ${PRUEBA_PRIVADA.dias} días por link privado: ${name} (${plan}, ${professionals} profesionales)` }).then(() => {}, () => {});
+      return NextResponse.json({ prueba: true, email: adminEmailNorm });
+    } catch (e: any) {
+      console.error("[subscribe] prueba privada:", e?.message || e);
+      return NextResponse.json({ error: "No pudimos crear tu prueba. Revisa los datos o escríbenos." }, { status: 500 });
+    }
   }
 
   // El monto SIEMPRE se calcula en el servidor — nunca se confia en un total que

@@ -40,6 +40,12 @@ export function evaluarPrepago(codigo: unknown, plan: string, ahora = new Date()
   if (!["basic", "starter", "pro"].includes(plan)) return { ok: false, motivo: "El código vale para Basic, Starter y Pro" };
   return { ok: true, codigo: c };
 }
+// Link PRIVADO de prueba (se manda a mano a quien pide probar): crea el negocio en prueba 14 días SIN tarjeta.
+// Dentro, al activar un plan, tiene la promoción prepago (2 meses con 40 % menos + 1 gratis).
+// Para cortar el link basta con cambiar o quitar el token de esta lista.
+export const PRUEBA_PRIVADA = { tokens: ["prueba-45912baa"], dias: 14 } as const;
+export const tokenPruebaPrivada = (t: unknown): boolean => PRUEBA_PRIVADA.tokens.some((x) => x === String(t ?? "").trim());
+
 export const codigoDePrueba = (c: unknown): string | null => PRUEBA.codigos.find((x) => limpiar(x) === limpiar(c)) || null;
 export const pruebaVigente = (ahora = new Date()) => ahora.getTime() <= new Date(PRUEBA.hasta).getTime();
 export function evaluarPrueba(codigo: unknown, plan: string, periodo: string, ahora = new Date()): EvaluacionPromo {

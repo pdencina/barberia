@@ -3,7 +3,7 @@ import { provisionTenant } from "@/lib/tenant-provisioning";
 import { calculateSubscriptionAmount, type BillingPeriod } from "@/lib/subscription-pricing";
 import { mpGet, MP_API } from "@/lib/mercadopago";
 import { LITE_PERIODO_DIAS, esLite } from "@/lib/plan-lite";
-import { PREPAGO, PERIODO_PREPAGO } from "@/lib/promo-codigos";
+import { PREPAGO, PERIODO_PREPAGO, montoPrepago } from "@/lib/promo-codigos";
 import { sendCapiEvent, sanitizeMarketing } from "@/lib/meta-capi";
 import { aplicarBeneficiosReferidos, repoSupabase, mpReal } from "@/lib/referidos-beneficios";
 import { ASISTENTES, esAsistente, montoAsistenteDeNegocio } from "@/lib/asistente-whatsapp";
@@ -273,12 +273,14 @@ export async function handleOneTimePayment(paymentId: string, accessToken: strin
   // --- Activación anual (prueba, Lite o cancelado) ----------------------
   if (ref.startsWith(PREFIJO_ACTIVAR)) {
     const r = leerRefActivacion(ref);
-    if (!r || r.periodo !== "annual") return; // los cobros mensuales llegan como authorized_payment
+    if (!r || r.periodo === "monthly") return; // los cobros mensuales llegan como authorized_payment
     const { data: planConfig } = await supabase.from("plan_limits").select("*").eq("plan", r.plan).single();
     if (!planConfig) throw new Error(`activación con plan desconocido ${r.plan}`);
     const { data: dueno } = await supabase.from("subscriptions").select("tenant_id").eq("id", r.subscriptionId).maybeSingle();
-    const extraAsistente = dueno ? await montoAsistenteDeNegocio(supabase, dueno.tenant_id, "annual") : 0;
-    if (paidAmount + 1 < calculateSubscriptionAmount(planConfig, r.profesionales, "annual").monto + extraAsistente) {
+    const prep = r.periodo === "prepaid";
+    const extraAsistente = dueno ? (prep ? 3 * await montoAsistenteDeNegocio(supabase, dueno.tenant_id, "monthly") : await montoAsistenteDeNegocio(supabase, dueno.tenant_id, "annual")) : 0;
+    const esperado = prep ? montoPrepago(calculateSubscriptionAmount(planConfig, r.profesionales, "monthly").monto) : calculateSubscriptionAmount(planConfig, r.profesionales, "annual").monto;
+    if (paidAmount + 1 < esperado + extraAsistente) {
       await avisarPagoSinAplicar("Pago de activación por menos de lo debido", `Suscripción ${r.subscriptionId}: pagaron $${paidAmount.toLocaleString("es-CL")} por el plan ${r.plan}. No se activó.`);
       return;
     }
