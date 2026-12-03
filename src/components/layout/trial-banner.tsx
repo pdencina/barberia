@@ -30,7 +30,7 @@ export function TrialBanner() {
         <span className="text-sm text-orange-700 font-medium">
           ⚠️ No pudimos procesar tu último pago. Actualiza tu medio de pago para evitar la suspensión.
         </span>
-        {esAdmin && <a href="/dashboard/configuracion/facturacion" className="px-3 py-1 bg-orange-600 text-white text-xs font-medium rounded-lg hover:bg-orange-700">
+        <a href="/dashboard/configuracion/facturacion" className="px-3 py-1 bg-orange-600 text-white text-xs font-medium rounded-lg hover:bg-orange-700">
           Ver facturación
         </a>
       </div>
@@ -74,7 +74,7 @@ export function TrialBanner() {
           </p>
           <p className="truncate text-[11px] text-brand-gray">{esAdmin ? "Activa ahora: 2 meses con 40% de descuento y el 3.º gratis" : "El administrador puede activar el plan"}</p>
         </div>
-        <a href="/dashboard/configuracion/facturacion" className="flex-shrink-0 rounded-full bg-brand-dark px-3.5 py-1.5 text-xs font-semibold text-white transition hover:opacity-90 dark:bg-white dark:text-black">
+        {esAdmin && <a href="/dashboard/configuracion/facturacion" className="flex-shrink-0 rounded-full bg-brand-dark px-3.5 py-1.5 text-xs font-semibold text-white transition hover:opacity-90 dark:bg-white dark:text-black">
           Activar plan
         </a>}
       </div>
