@@ -6,7 +6,7 @@ import { codigoValido, normalizarCodigo, esAutoReferido, PREMIO } from "@/lib/re
 import { montoConDescuento } from "@/lib/referidos-beneficios";
 import { esLite } from "@/lib/plan-lite";
 import { sanitizeMarketing, sendCapiEvent } from "@/lib/meta-capi";
-import { evaluarPromo, montoPromo, codigoDePrepago, evaluarPrepago, montoPrepago, PREPAGO, PERIODO_PREPAGO } from "@/lib/promo-codigos";
+import { evaluarPromo, montoPromo, codigoDePrepago, evaluarPrepago, codigoDePrueba, evaluarPrueba, PRUEBA, montoPrepago, PREPAGO, PERIODO_PREPAGO } from "@/lib/promo-codigos";
 import { ASISTENTE_EN_VENTA, esAsistente, montoAsistente } from "@/lib/asistente-whatsapp";
 
 // POST: A business fills /suscribirse and hits "Continuar al pago". This:
@@ -118,7 +118,12 @@ async function handlePost(req: NextRequest) {
   // Código de promoción: si lo escribieron y no sirve, se avisa antes de cobrar (nunca se cobra el precio normal sin que lo sepan).
   let promo: string | null = null;
   let codigoPrepago: string | null = null;
-  if (prepago) {
+  let codigoPrueba: string | null = null;
+  if (!lite && codigoDePrueba(promo_code)) {
+    const e = evaluarPrueba(promo_code, plan, billingPeriod);
+    if (!e.ok) return NextResponse.json({ error: e.motivo }, { status: 400 });
+    codigoPrueba = e.codigo;
+  } else if (prepago) {
     const e = evaluarPrepago(promo_code, plan);
     if (!e.ok) return NextResponse.json({ error: e.motivo }, { status: 400 });
     codigoPrepago = e.codigo;
@@ -131,7 +136,7 @@ async function handlePost(req: NextRequest) {
   // Referido (etapa 1: solo se registra, no cambia el cobro). Un codigo invalido o un auto-referido se ignoran en silencio: nunca bloquean el alta.
   let referrerTenantId: string | null = null;
   let refCode: string | null = null;
-  if (!promo && !codigoPrepago && codigoValido(ref)) { // la promoción con código no se suma con la de invitación
+  if (!promo && !codigoPrepago && !codigoPrueba && codigoValido(ref)) { // la promoción con código no se suma con la de invitación
     try {
       const code = normalizarCodigo(ref);
       const { data: inv } = await supabase.from("tenants").select("id, rut_empresa").eq("referral_code", code).maybeSingle();
@@ -218,6 +223,10 @@ async function handlePost(req: NextRequest) {
   const appUrl = getMpPublicUrl();
   const backUrl = `${appUrl}/suscripcion/resultado?req=${signupRequest.id}`;
 
+  if (codigoPrueba) {
+    const { error: ep } = await supabase.from("promo_redemptions").insert({ signup_id: signupRequest.id, code: codigoPrueba, plan, full_amount: monto, discount_amount: monto, ended_at: new Date().toISOString() });
+    if (ep) console.error("[subscribe] prueba sin registrar en promo_redemptions:", ep.message);
+  }
   if (codigoPrepago) {
     // Queda anotado en la lista de códigos del superadmin; ya cerrado: no hay suscripción que pausar ni precio que devolver.
     const { error: ep } = await supabase.from("promo_redemptions").insert({ signup_id: signupRequest.id, code: codigoPrepago, plan, full_amount: (montoPlan + extra) * 3, discount_amount: monto, ended_at: new Date().toISOString() });
@@ -260,6 +269,8 @@ async function handlePost(req: NextRequest) {
         frequency_type: "months",
         transaction_amount: montoPreapproval,
         currency_id: "CLP",
+        // Código de prueba: el primer cobro sale a los 14 días.
+        ...(codigoPrueba ? { free_trial: { frequency: PRUEBA.dias, frequency_type: "days" } } : {}),
       },
     }),
   });

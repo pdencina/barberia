@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { netoMensualFor } from "@/lib/subscription-pricing";
 import { ASISTENTES, ASISTENTE_EN_VENTA, esAsistente, mensualAsistente, type Asistente } from "@/lib/asistente-whatsapp";
-import { evaluarPromo, montoPromo, algunaPromoVigente, codigoDePrepago, evaluarPrepago, montoPrepago } from "@/lib/promo-codigos";
+import { evaluarPromo, montoPromo, algunaPromoVigente, codigoDePrepago, evaluarPrepago, montoPrepago, codigoDePrueba, evaluarPrueba } from "@/lib/promo-codigos";
 import MetaPixel from "@/components/meta-pixel";
 import { track, eventId, marketingPayload } from "@/lib/meta-pixel";
 import { pasoEmbudo } from "@/lib/embudo-client";
@@ -215,9 +215,11 @@ export default function SuscribirsePage() {
   const extra = extraMes * (billingPeriod === "annual" ? 12 : 1);
   const total = pricing ? pricing.total + extra : 0;
   const esPrepago = !!codigoDePrepago(codigo) && !lite;
-  const promo = codigo.trim() && plan && !lite ? (esPrepago ? evaluarPrepago(codigo, plan.plan) : evaluarPromo(codigo, plan.plan, billingPeriod)) : null;
+  const esPrueba = !!codigoDePrueba(codigo) && !lite;
+  const promo = codigo.trim() && plan && !lite ? (esPrueba ? evaluarPrueba(codigo, plan.plan, billingPeriod) : esPrepago ? evaluarPrepago(codigo, plan.plan) : evaluarPromo(codigo, plan.plan, billingPeriod)) : null;
   const totalPrepago = esPrepago && promo?.ok && pricing ? montoPrepago(pricing.totalMensual) + extraMes * 3 : null;
-  const planConPromo = !esPrepago && promo?.ok && pricing ? montoPromo(pricing.totalMensual) : null;
+  const pruebaOk = esPrueba && !!promo?.ok;
+  const planConPromo = !esPrepago && !esPrueba && promo?.ok && pricing ? montoPromo(pricing.totalMensual) : null;
   const conPromo = totalPrepago ?? (planConPromo !== null ? planConPromo + extraMes : null);
   const slugVisible = slugEditado ? form.slug : slugify(form.name);
   const campo = "h-12 w-full rounded-xl border border-[#D5E5E3] bg-white px-4 text-sm text-[#10201F] placeholder:text-[#8A9A98] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#0A6E6B]";
@@ -399,8 +401,8 @@ export default function SuscribirsePage() {
                   <p className="flex justify-between gap-3 text-white/75"><span>{ASISTENTES[asistente].nombre} de WhatsApp{billingPeriod === "annual" ? " (12 meses)" : ""}, IVA incl.</span><span className="tabular-nums">{fmt(extra)}</span></p>
                 )}
                 <p className="flex items-end justify-between border-t border-white/15 pt-2">
-                  <span className="text-white/80">{lite ? "Pago único" : totalPrepago !== null ? "Pago único (3 meses)" : billingPeriod === "annual" ? "Total anual" : conPromo !== null ? "Hoy pagas" : "Total mensual"}</span>
-                  <span className={`${titulos.className} text-3xl font-extrabold tabular-nums`}>{fmt(conPromo ?? total)}</span>
+                  <span className="text-white/80">{lite ? "Pago único" : pruebaOk ? "Hoy pagas" : totalPrepago !== null ? "Pago único (3 meses)" : billingPeriod === "annual" ? "Total anual" : conPromo !== null ? "Hoy pagas" : "Total mensual"}</span>
+                  <span className={`${titulos.className} text-3xl font-extrabold tabular-nums`}>{pruebaOk ? fmt(0) : fmt(conPromo ?? total)}</span>
                 </p>
                 <p className="text-right text-[11px] text-white/60">IVA incluido{!lite && billingPeriod === "annual" ? ` · equivale a ${fmt(total / 12)} al mes` : ""}</p>
               </div>
@@ -412,6 +414,14 @@ export default function SuscribirsePage() {
                 <input id="s-codigo" value={codigo} onChange={(e) => setCodigo(e.target.value.slice(0, 40))} placeholder="Escribe tu código" autoCapitalize="none"
                   className="h-11 w-full rounded-xl border border-white/20 bg-white px-3 text-sm font-semibold text-[#10201F] focus:outline-none focus:ring-2 focus:ring-[#FFC857]" />
                 {promo && !promo.ok && <p className="text-xs font-semibold text-[#FFC857]">{promo.motivo}</p>}
+                {pruebaOk && pricing && (
+                  <ul className="space-y-1 rounded-xl bg-white/10 p-3 text-xs">
+                    <li className="font-bold text-[#7CF0C8]">Código {promo?.ok ? promo.codigo : ""} aplicado: 14 días gratis</li>
+                    <li className="flex justify-between gap-3"><span>Hoy (inscribes tu tarjeta)</span><b className="tabular-nums">{fmt(0)}</b></li>
+                    <li className="flex justify-between gap-3"><span>Desde el día 15</span><b className="tabular-nums">{fmt(pricing.totalMensual + extraMes)} al mes</b></li>
+                    <li className="text-white/70">Si cancelas antes del día 14 no se cobra nada.</li>
+                  </ul>
+                )}
                 {totalPrepago !== null && pricing && (
                   <ul className="space-y-1 rounded-xl bg-white/10 p-3 text-xs">
                     <li className="font-bold text-[#7CF0C8]">Código {promo?.ok ? promo.codigo : ""} aplicado: pagas 3 meses de una vez</li>

@@ -18,6 +18,10 @@ export const PREPAGO = {
   hasta: "2026-12-31T23:59:59-03:00",
 } as const;
 export const PERIODO_PREPAGO = "prepaid";
+
+// Código de PRUEBA GRATIS: suscripción mensual normal (Basic, Starter y Pro) cuyo primer cobro sale a los 14 días
+// (free_trial de Mercado Pago). Se inscribe la tarjeta al empezar; si cancela antes del día 14, no se cobra nada.
+export const PRUEBA = { codigos: ["nicolevels-14dias"], dias: 14, hasta: "2026-12-31T23:59:59-03:00" } as const;
 const limpiar = (c: unknown) => String(c ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 /** El código tal como se publica (acepta mayúsculas, espacios o sin guion), o null. */
 export const codigoDePromo = (c: unknown): string | null => PROMO.codigos.find((x) => limpiar(x) === limpiar(c)) || null;
@@ -36,8 +40,17 @@ export function evaluarPrepago(codigo: unknown, plan: string, ahora = new Date()
   if (!["basic", "starter", "pro"].includes(plan)) return { ok: false, motivo: "El código vale para Basic, Starter y Pro" };
   return { ok: true, codigo: c };
 }
+export const codigoDePrueba = (c: unknown): string | null => PRUEBA.codigos.find((x) => limpiar(x) === limpiar(c)) || null;
+export const pruebaVigente = (ahora = new Date()) => ahora.getTime() <= new Date(PRUEBA.hasta).getTime();
+export function evaluarPrueba(codigo: unknown, plan: string, periodo: string, ahora = new Date()): EvaluacionPromo {
+  const c = codigoDePrueba(codigo);
+  if (!c) return { ok: false, motivo: "Ese código no existe" };
+  if (!pruebaVigente(ahora)) return { ok: false, motivo: "La promoción terminó el 31 de diciembre" };
+  if (!promoAplicaA(plan, periodo)) return { ok: false, motivo: "El código vale para Basic, Starter y Pro con pago mensual" };
+  return { ok: true, codigo: c };
+}
 /** Se muestra el campo del código mientras haya alguna promoción vigente. */
-export const algunaPromoVigente = (ahora = new Date()) => promoVigente(ahora) || prepagoVigente(ahora);
+export const algunaPromoVigente = (ahora = new Date()) => promoVigente(ahora) || prepagoVigente(ahora) || pruebaVigente(ahora);
 
 export type EvaluacionPromo = { ok: true; codigo: string } | { ok: false; motivo: string };
 export function evaluarPromo(codigo: unknown, plan: string, periodo: string, ahora = new Date()): EvaluacionPromo {
