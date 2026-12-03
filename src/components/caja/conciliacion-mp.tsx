@@ -14,7 +14,7 @@ const MEDIO: Record<string, string> = { credit_card: "CrÃ©dito", debit_card: "DÃ
 
 // Tarjeta roja en Caja: pagos que llegaron a Mercado Pago y no tienen venta en re-booking.
 // Solo aparece si hay algo que revisar (o si no se pudo leer alguna cuenta).
-export function ConciliacionMp({ date, onCambio }: { date: string; onCambio?: () => void }) {
+export function ConciliacionMp({ date, tenantId, onCambio }: { date: string; tenantId?: string | null; onCambio?: () => void }) {
   const [data, setData] = useState<Resp | null>(null);
   const [abierto, setAbierto] = useState<string | null>(null);
   const [barber, setBarber] = useState("");
@@ -24,11 +24,11 @@ export function ConciliacionMp({ date, onCambio }: { date: string; onCambio?: ()
 
   const cargar = useCallback(async () => {
     try {
-      const r = await fetch(`/api/caja/conciliacion?date=${date}`, { cache: "no-store" });
+      const r = await fetch(`/api/caja/conciliacion?date=${date}${tenantId ? `&tenantId=${tenantId}` : ""}`, { cache: "no-store" });
       if (!r.ok) { setData(null); return; }
       setData(await r.json());
     } catch { setData(null); }
-  }, [date]);
+  }, [date, tenantId]);
 
   useEffect(() => { setData(null); cargar(); }, [cargar]);
 
@@ -41,7 +41,7 @@ export function ConciliacionMp({ date, onCambio }: { date: string; onCambio?: ()
     try {
       const r = await fetch("/api/caja/conciliacion", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, date, mpPaymentId: p.id, barberId: barber || p.barberId, descripcion: desc || undefined }),
+        body: JSON.stringify({ action, date, tenantId: tenantId || undefined, mpPaymentId: p.id, barberId: barber || p.barberId, descripcion: desc || undefined }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { setError(j.error || "No se pudo guardar"); return; }
