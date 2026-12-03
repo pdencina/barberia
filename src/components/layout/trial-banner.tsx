@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { X } from "lucide-react";
 import { useTenant } from "@/lib/tenant-context";
 import { useIsNativeApp } from "@/lib/native-app";
 import { useAuth } from "@/lib/auth-context";
@@ -9,6 +11,11 @@ export function TrialBanner() {
   const inApp = useIsNativeApp();
   const { role } = useAuth();
   const esAdmin = role === "admin" || role === "super_admin";
+  // Se puede cerrar: queda oculto el resto del día y vuelve a aparecer mañana (sigue avisando hasta que active).
+  const hoy = new Date().toISOString().slice(0, 10);
+  const [cerrado, setCerrado] = useState(true);
+  useEffect(() => { try { setCerrado(localStorage.getItem("rb_trial_banner_cerrado") === hoy); } catch { setCerrado(false); } }, [hoy]);
+  const cerrar = () => { setCerrado(true); try { localStorage.setItem("rb_trial_banner_cerrado", hoy); } catch {} };
 
   if (!tenant) return null;
 
@@ -51,10 +58,12 @@ export function TrialBanner() {
   }
 
   if (tenant.status !== "trial") return null;
+  // Solo en los últimos 5 días (o ya vencida), y si no lo cerró hoy.
+  if ((!isTrialExpired && daysLeft > 5) || cerrado) return null;
 
   // Prueba gratis: un contador sobrio y siempre visible (antes era una franja roja/naranja solo al final).
   // Botón a «Plan y facturación» de ESTE negocio (no a /suscribirse, que crea un negocio nuevo).
-  const total = 14;
+  const total = 5; // el círculo cuenta los últimos 5 días
   const quedan = isTrialExpired ? 0 : Math.max(0, daysLeft);
   const avance = Math.min(1, Math.max(0, (total - quedan) / total));
   return (
@@ -77,6 +86,9 @@ export function TrialBanner() {
         {esAdmin && <a href="/dashboard/configuracion/facturacion" className="flex-shrink-0 rounded-full bg-brand-dark px-3.5 py-1.5 text-xs font-semibold text-white transition hover:opacity-90 dark:bg-white dark:text-black">
           Activar plan
         </a>}
+        <button type="button" onClick={cerrar} aria-label="Cerrar aviso" className="flex-shrink-0 rounded-full p-1 text-brand-gray transition hover:bg-gray-100 hover:text-brand-dark dark:hover:bg-white/10">
+          <X className="h-4 w-4" />
+        </button>
       </div>
     </div>
   );
