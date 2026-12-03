@@ -480,9 +480,9 @@ export default function SuscribirsePage() {
                 : "Autorizarás a Mercado Pago a cobrar tu suscripción automáticamente cada mes. Usa el mismo email de tu cuenta de Mercado Pago. Puedes cancelarla cuando quieras."}
             </p>
             <ul className="grid grid-cols-3 gap-2 border-t border-white/10 pt-3 text-center text-[10px] text-white/75">
-              <li className="flex flex-col items-center gap-1"><ShieldCheck className="h-4 w-4 text-[#7CF0C8]" />Pago seguro</li>
+              <li className="flex flex-col items-center gap-1"><ShieldCheck className="h-4 w-4 text-[#7CF0C8]" />{prueba ? "Sin tarjeta" : "Pago seguro"}</li>
               <li className="flex flex-col items-center gap-1"><Mail className="h-4 w-4 text-[#7CF0C8]" />Acceso por correo</li>
-              <li className="flex flex-col items-center gap-1"><RefreshCw className="h-4 w-4 text-[#7CF0C8]" />{lite ? "Sin renovación" : billingPeriod === "annual" ? "Sin cobro automático" : "Cancela cuando quieras"}</li>
+              <li className="flex flex-col items-center gap-1"><RefreshCw className="h-4 w-4 text-[#7CF0C8]" />{prueba ? "14 días gratis" : lite ? "Sin renovación" : billingPeriod === "annual" ? "Sin cobro automático" : "Cancela cuando quieras"}</li>
             </ul>
           </div>
         </section>
