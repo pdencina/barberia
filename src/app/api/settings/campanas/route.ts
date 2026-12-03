@@ -3,7 +3,7 @@ import { createAdminSupabase, getCallerForView } from "@/lib/supabase/server";
 import { slugifyAd, AD_MEDIUMS } from "@/lib/ad-tracking";
 
 // Campañas guardadas del negocio (solo admin, migración 205). Cada una tiene su link con utm_campaign propio.
-export interface AdCampaign { id: string; name: string; slug: string; medium: string; created_at: string }
+export interface AdCampaign { id: string; name: string; slug: string; medium: string; created_at: string; meta_id?: string }
 
 const MISSING = "Falta aplicar la migración 205 en la base de datos.";
 const isMissing = (m: string) => /ad_campaigns|does not exist|schema cache/i.test(m);
@@ -27,7 +27,8 @@ function clean(list: unknown): AdCampaign[] {
     const medium = mediums.has((raw as any)?.medium) ? (raw as any).medium : "paid";
     const id = String((raw as any)?.id || "").slice(0, 40) || Math.random().toString(36).slice(2, 10);
     const created_at = String((raw as any)?.created_at || "") || new Date().toISOString();
-    out.push({ id, name, slug, medium, created_at });
+    const metaId = String((raw as any)?.meta_id || "").replace(/\D/g, "").slice(0, 25);
+    out.push({ id, name, slug, medium, created_at, ...(metaId ? { meta_id: metaId } : {}) });
   }
   return out;
 }

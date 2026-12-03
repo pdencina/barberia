@@ -51,14 +51,16 @@ export async function GET(req: NextRequest) {
       supabase.from("clients").select("id, first_ad_attribution").eq("tenant_id", c.tenantId!).not("first_ad_attribution", "is", null).gte("created_at", `${since}T00:00:00`),
     );
     for (const cl of clients) {
-      const camp = cl.first_ad_attribution?.utm_campaign || "(sin campaña)";
-      newByCampaign.set(camp, (newByCampaign.get(camp) || 0) + 1);
+      // Mismo agrupamiento que las reservas (campaña + anuncio + medio): antes se repetía el total en cada fila.
+      const fa = cl.first_ad_attribution || {};
+      const k = `${fa.utm_campaign || "(sin campaña)"}|${fa.utm_content || ""}|${fa.utm_medium || ""}`;
+      newByCampaign.set(k, (newByCampaign.get(k) || 0) + 1);
       if (cl.first_ad_attribution?.utm_medium === "paid") newClientsTotal++;
     }
   } catch { /* sin la migracion 112 no hay clientes con origen */ }
 
   const campaigns = Array.from(groups.values())
-    .map((g) => ({ campaign: g.campaign, content: g.content, medium: g.medium, bookings: g.bookings, completed: g.completed, cancelled: g.cancelled, clients: g.clients.size, newClients: newByCampaign.get(g.campaign) || 0 }))
+    .map((g) => ({ campaign: g.campaign, content: g.content, medium: g.medium, bookings: g.bookings, completed: g.completed, cancelled: g.cancelled, clients: g.clients.size, newClients: newByCampaign.get(`${g.campaign}|${g.content}|${g.medium}`) || 0 }))
     .sort((a, b) => b.bookings - a.bookings);
 
   return NextResponse.json({
