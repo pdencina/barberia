@@ -9,6 +9,7 @@ import { useAuth } from "@/lib/auth-context";
 import { ReceptionistGreeting } from "@/components/ui/receptionist-greeting";
 import { useCajaLockEnabled } from "@/components/caja/caja-lock";
 import { Spinner } from "@/components/ui/spinner";
+import { ConciliacionMp } from "@/components/caja/conciliacion-mp";
 import { formatCurrency, todayInChile, dateStrOffset } from "@/lib/utils";
 
 interface CajaData {
@@ -534,6 +535,8 @@ export default function CajaPage() {
           Viendo el historial de {selectedDateLabel}. Abrir, cerrar o reabrir caja solo aplica al dia de hoy.
         </div>
       )}
+
+      <ConciliacionMp date={selectedDate} onCambio={fetchData} />
 
       {/* Status */}
       <div className={`rounded-lg p-4 border-2 ${

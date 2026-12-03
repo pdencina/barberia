@@ -171,11 +171,25 @@ export async function POST(req: NextRequest) {
     finalToken = process.env.MP_ACCESS_TOKEN || null;
   }
 
+  // Todo cobro que no llega al datafono queda anotado con su motivo, para saber siempre por que no se registro.
+  const anotarFallo = async (motivo: string) => {
+    try {
+      await supabase.from("audit_log").insert({
+        action: "cobro_datafono_error", entity_type: "mp_payment", entity_id: null,
+        description: `No se pudo enviar $${Number(amount).toLocaleString("es-CL")} al datafono (${barber.name}): ${motivo}`.slice(0, 500),
+        metadata: { barberId, amount: Number(amount), motivo, externalReference: externalReference || null },
+        user_name: barber.name, reversible: false,
+      });
+    } catch {}
+  };
+
   if (!finalToken) {
+    await anotarFallo("sin llave de Mercado Pago");
     return NextResponse.json({ error: "Token de MercadoPago no configurado. Ve a Configuracion → MercadoPago." }, { status: 400 });
   }
 
   if (!finalDeviceId) {
+    await anotarFallo("sin datafono configurado");
     return NextResponse.json({ error: "Dispositivo MP no configurado. Ve a Configuracion → MercadoPago." }, { status: 400 });
   }
 
@@ -266,6 +280,7 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      await anotarFallo(ordersData.errors?.[0]?.message || ordersData.message || `Mercado Pago respondio ${ordersRes.status}`);
       return NextResponse.json({
         error: ordersData.errors?.[0]?.message || "Error al crear orden de pago",
         details: ordersData,
@@ -299,6 +314,7 @@ export async function POST(req: NextRequest) {
       terminal: barber.work_mode === "rental" && barber.mp_access_token ? "personal" : "house",
     });
   } catch (error: any) {
+    await anotarFallo(error?.message || "error de conexion");
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
