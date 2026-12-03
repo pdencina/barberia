@@ -5,7 +5,7 @@ import { Copy, CheckCircle2, Megaphone, Users, Link2 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { useTenant } from "@/lib/tenant-context";
 import { useToast } from "@/components/ui/toast";
-import { PageHeader, Panel, StatCard, Segmented, inputClass, primaryButton, ghostButton, tableStyles } from "@/components/ui/premium";
+import { PageHeader, Panel, StatCard, Segmented, inputClass, primaryButton, tableStyles } from "@/components/ui/premium";
 import { META_URL_PARAMETERS } from "@/lib/ad-tracking";
 import GuiaMeta from "@/components/publicidad/guia-meta";
 
@@ -75,33 +75,22 @@ export default function PublicidadPage() {
       </div>
       {reportError && <p className="text-sm text-red-600">{reportError}</p>}
 
-      <Panel title="Conecta tus anuncios en 3 pasos" subtitle={conectado ? "Tu Píxel está conectado. Revisa que el paso 2 esté hecho en tus anuncios." : "Toma unos 5 minutos. Se hace una sola vez."}>
-        <ol className="space-y-5 text-sm text-brand-dark">
-          <li>
-            <p className="font-semibold">1. Pega el número de tu Píxel de Meta {conectado && <CheckCircle2 className="ml-1 inline h-4 w-4 text-emerald-600" />}</p>
-            <p className="mt-1 text-xs text-brand-gray">En Meta abre <span className="font-medium">Administrador de eventos</span>, entra a tu Píxel y copia el número (son 15 o 16 dígitos). Así Meta sabrá cuándo alguien reserva.</p>
-            <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-              <input value={pixel} onChange={(e) => setPixel(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder="Ej: 955315870712237" className={inputClass} />
-              <button type="button" onClick={savePixel} disabled={saving || pixel === (savedPixel || "")} className={`${primaryButton} sm:flex-shrink-0`}>Guardar</button>
-            </div>
-          </li>
-          <li>
-            <p className="font-semibold">2. En cada anuncio, pega este texto</p>
-            <p className="mt-1 text-xs text-brand-gray">En Meta, dentro del anuncio busca <span className="font-medium">Parámetros de URL</span> y pega esto. Así sabemos de qué campaña viene cada reserva. El anuncio debe llevar a tu link de reservas:</p>
-            <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
-              <input readOnly value={bookingLink} className={`${inputClass} text-xs`} />
-              <button type="button" onClick={() => copy(bookingLink, "Link copiado")} className={`${ghostButton} sm:flex-shrink-0`}><Copy className="h-4 w-4" /> Copiar link</button>
-            </div>
-            <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
-              <input readOnly value={META_URL_PARAMETERS} className={`${inputClass} font-mono text-xs`} />
-              <button type="button" onClick={() => copy(META_URL_PARAMETERS, "Texto copiado")} className={`${ghostButton} sm:flex-shrink-0`}><Copy className="h-4 w-4" /> Copiar texto</button>
-            </div>
-          </li>
-          <li>
-            <p className="font-semibold">3. Listo: aquí abajo verás los resultados</p>
-            <p className="mt-1 text-xs text-brand-gray">Cada reserva que llegue desde un anuncio aparecerá en la tabla. También la verás en el Administrador de anuncios de Meta como «Programar» (Schedule). Las personas que rechacen las cookies no se cuentan en Meta, pero sí aquí.</p>
-          </li>
-        </ol>
+      {/* Lo que se pega en Meta: los dos campos con el mismo nombre que tienen en el anuncio. */}
+      <Panel title="Qué pegar en tu anuncio de Meta" subtitle="Al crear el anuncio, baja hasta «Destino». Copia y pega estos dos datos.">
+        <div className="space-y-4 text-sm text-brand-dark">
+          <CampoCopiar n={1} nombre="URL del sitio web" valor={bookingLink} onCopy={() => copy(bookingLink, "Link copiado")} />
+          <CampoCopiar n={2} nombre="Parámetros de URL" ayuda="Está más abajo, en «Seguimiento»" valor={META_URL_PARAMETERS} mono onCopy={() => copy(META_URL_PARAMETERS, "Texto copiado")} />
+          <p className="rounded-xl bg-brand-blue/5 px-3 py-2 text-xs text-brand-gray">Listo. Cada reserva que llegue de ese anuncio aparece abajo, en <span className="font-medium text-brand-dark">Resultados por campaña</span>.</p>
+        </div>
+      </Panel>
+
+      {/* El Píxel se conecta una sola vez. */}
+      <Panel title={conectado ? "Píxel de Meta conectado" : "Conecta tu Píxel de Meta (una sola vez)"} subtitle={conectado ? "Meta ya sabe cuándo alguien reserva. No tienes que hacer nada más aquí." : "En Meta abre «Administrador de eventos», entra a tu Píxel y copia su número (15 o 16 dígitos)."}>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          {conectado && <CheckCircle2 className="hidden h-5 w-5 flex-shrink-0 text-emerald-600 sm:block" />}
+          <input value={pixel} onChange={(e) => setPixel(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder="Ej: 955315870712237" className={inputClass} />
+          <button type="button" onClick={savePixel} disabled={saving || pixel === (savedPixel || "")} className={`${primaryButton} sm:flex-shrink-0`}>Guardar</button>
+        </div>
       </Panel>
 
       <GuiaMeta />
@@ -131,6 +120,19 @@ export default function PublicidadPage() {
           </div>
         ) : null}
       </Panel>
+    </div>
+  );
+}
+
+function CampoCopiar({ n, nombre, ayuda, valor, mono, onCopy }: { n: number; nombre: string; ayuda?: string; valor: string; mono?: boolean; onCopy: () => void }) {
+  return (
+    <div>
+      <p className="font-semibold"><span className="mr-2 inline-flex h-5 w-5 items-center justify-center rounded-full bg-brand-blue text-[11px] text-white">{n}</span>En Meta, en «{nombre}», pega:</p>
+      {ayuda && <p className="ml-7 mt-0.5 text-xs text-brand-gray">{ayuda}</p>}
+      <button type="button" onClick={onCopy} className="mt-2 flex w-full items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-left transition-colors hover:border-brand-blue/50 dark:border-white/10 dark:bg-brand-white">
+        <span className={`min-w-0 flex-1 truncate ${mono ? "font-mono text-xs" : "text-sm"}`}>{valor}</span>
+        <span className="flex flex-shrink-0 items-center gap-1 text-xs font-semibold text-brand-blue"><Copy className="h-4 w-4" /> Copiar</span>
+      </button>
     </div>
   );
 }
