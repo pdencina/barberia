@@ -8,6 +8,7 @@ import { Monitor } from "lucide-react";
 import { ReferidosCard } from "@/components/settings/referidos-card";
 import { puedeActivar } from "@/lib/plan-activation";
 import { calculateSubscriptionAmount } from "@/lib/subscription-pricing";
+import { montoPrepago } from "@/lib/promo-codigos";
 
 interface Plan {
   plan: string;
@@ -110,7 +111,7 @@ function FacturacionContent() {
 
   const plan = plans.find((p) => p.plan === selectedPlan);
 
-  const [periodo, setPeriodo] = useState<"monthly" | "annual">("monthly");
+  const [periodo, setPeriodo] = useState<"monthly" | "annual" | "prepaid">("monthly");
   const handleActivate = async () => {
     setSaving(true);
     try {
@@ -188,6 +189,9 @@ function FacturacionContent() {
     }
   };
 
+  const enPrueba = subscription?.status === "trial";
+  useEffect(() => { if (enPrueba) setPeriodo("prepaid"); }, [enPrueba]);
+
   if (loading) {
     return <div className="p-6 text-sm text-brand-gray">Cargando...</div>;
   }
@@ -196,9 +200,11 @@ function FacturacionContent() {
   const isAnnualOneTime = subscription?.billing_period === "annual" && !subscription?.mp_preapproval_id;
   const needsPayment = tenant?.status === "past_due" || tenant?.status === "suspended";
   const activable = puedeActivar(subscription, tenant?.plan);
+  // Promoción por probar: solo en prueba (2 meses con 40 % menos + el 3.º gratis, un solo pago). Se ofrece primero.
+  const promoPrueba = activable && subscription?.status === "trial";
   const canReactivateMonthly = !activable && needsPayment && subscription?.billing_period === "monthly" && !!subscription?.mp_preapproval_id;
   const hasActiveSubscription = !activable && (!!subscription?.mp_preapproval_id || isAnnualOneTime) && !isCancelled;
-  const total = plan ? calculateSubscriptionAmount({ ...plan }, professionals, periodo).monto : 0;
+  const total = plan ? (periodo === "prepaid" ? montoPrepago(calculateSubscriptionAmount({ ...plan }, professionals, "monthly").monto) : calculateSubscriptionAmount({ ...plan }, professionals, periodo).monto) : 0;
 
   return (
     <div className="p-3 md:p-6 max-w-2xl space-y-3 md:space-y-6">
@@ -279,7 +285,7 @@ function FacturacionContent() {
               {subscription?.plan === "lite" ? "Elige tu nuevo plan. Parte desde el día del pago (el pago de Lite no se descuenta)." : isCancelled ? "Elige un plan para seguir usando re-booking. Parte desde el día del pago." : "Estás en período de prueba. Elige tu plan y págalo cuando quieras: parte desde el día del pago."}
             </p>
             <div className="flex rounded-xl border border-gray-200 p-1">
-              {([["monthly", "Mensual"], ["annual", "Anual (20% dcto.)"]] as const).map(([v, n]) => (
+              {(promoPrueba ? [["prepaid", "Promo 3 meses"], ["monthly", "Mensual"], ["annual", "Anual −20%"]] as const : [["monthly", "Mensual"], ["annual", "Anual (20% dcto.)"]] as const).map(([v, n]) => (
                 <button key={v} type="button" aria-pressed={periodo === v} onClick={() => setPeriodo(v)} className={`h-9 flex-1 rounded-lg text-xs font-bold ${periodo === v ? "bg-brand-blue text-white" : "text-brand-gray"}`}>{n}</button>
               ))}
             </div>
@@ -344,9 +350,15 @@ function FacturacionContent() {
           </div>
         )}
 
+        {activable && plan && periodo === "prepaid" && (
+          <div className="rounded-xl border border-brand-blue/20 bg-brand-blue/5 p-3 text-xs text-brand-dark">
+            <p className="font-semibold text-brand-blue">Promoción por probar re-booking</p>
+            <p className="mt-1 text-brand-gray">Pagas una sola vez los meses 1 y 2 con 40% de descuento, y el mes 3 es gratis. Después sigue el precio mensual normal.</p>
+          </div>
+        )}
         {activable && plan && (
           <div className="flex items-baseline justify-between rounded-xl bg-brand-light/70 p-3">
-            <span className="text-xs text-brand-gray">Total {periodo === "annual" ? "anual (un solo pago)" : "mensual"}, IVA incluido</span>
+            <span className="text-xs text-brand-gray">Total {periodo === "prepaid" ? "por 3 meses (un solo pago)" : periodo === "annual" ? "anual (un solo pago)" : "mensual"}, IVA incluido</span>
             <span className="text-xl font-extrabold text-brand-blue">{fmt(total)}</span>
           </div>
         )}

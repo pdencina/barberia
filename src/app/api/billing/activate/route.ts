@@ -5,6 +5,7 @@ import { MP_API, createCheckoutPreference, getMpPublicUrl } from "@/lib/mercadop
 import { puedeActivar, refActivacion, type Periodo } from "@/lib/plan-activation";
 import { contarAsientos } from "@/lib/seats";
 import { montoAsistenteDeNegocio } from "@/lib/asistente-whatsapp";
+import { montoPrepago } from "@/lib/promo-codigos";
 
 // POST { plan, professionals, billing_period }: un negocio en prueba, en Lite o que canceló paga y activa su plan.
 // Devuelve el link de Mercado Pago; el cambio se aplica solo cuando Mercado Pago confirma (webhook o /api/billing/sync).
@@ -35,14 +36,17 @@ export async function POST(req: NextRequest) {
   const usados = await contarAsientos(supabase, tenantId);
   if (profesionales < usados) return NextResponse.json({ error: `Tienes ${usados} profesionales activos (los administradores que atienden también cuentan). Elige al menos ${usados} o desactiva a quienes sobren.` }, { status: 400 });
 
-  const periodo: Periodo = body.billing_period === "annual" ? "annual" : "monthly";
-  const monto = calculateSubscriptionAmount(planConfig, profesionales, periodo).monto + await montoAsistenteDeNegocio(supabase, tenantId, periodo);
+  // Promoción por haber probado: solo negocios EN PRUEBA pueden pagar 2 meses con 40 % menos y recibir el 3.º gratis.
+  const periodo: Periodo = body.billing_period === "annual" ? "annual" : body.billing_period === "prepaid" && sub!.status === "trial" ? "prepaid" : "monthly";
+  const monto = periodo === "prepaid"
+    ? montoPrepago(calculateSubscriptionAmount(planConfig, profesionales, "monthly").monto) + (await montoAsistenteDeNegocio(supabase, tenantId, "monthly")) * 3
+    : calculateSubscriptionAmount(planConfig, profesionales, periodo).monto + await montoAsistenteDeNegocio(supabase, tenantId, periodo);
   const referencia = refActivacion({ periodo, subscriptionId: sub!.id, plan, profesionales });
   const appUrl = getMpPublicUrl();
   const volver = `${appUrl}/dashboard/configuracion/facturacion`;
 
-  if (periodo === "annual") {
-    const pref = await createCheckoutPreference({ accessToken, title: `re-booking — Plan ${planConfig.name} (anual)`, amount: monto, payerEmail: tenant.admin_email, externalReference: referencia, backUrl: volver });
+  if (periodo === "annual" || periodo === "prepaid") {
+    const pref = await createCheckoutPreference({ accessToken, title: periodo === "prepaid" ? `re-booking — Plan ${planConfig.name} (3 meses: 2 con 40% menos + 1 gratis)` : `re-booking — Plan ${planConfig.name} (anual)`, amount: monto, payerEmail: tenant.admin_email, externalReference: referencia, backUrl: volver });
     if (!pref.ok) return NextResponse.json({ error: "No se pudo crear el link de pago" }, { status: 500 });
     return NextResponse.json({ checkoutUrl: pref.initPoint });
   }
