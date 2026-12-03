@@ -1,5 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createAdminSupabase, isManagerLevel } from "@/lib/supabase/server";
+import { createAdminSupabase, getCurrentUserRoleAndTenant, getCallerForView } from "@/lib/supabase/server";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Admin y recepcion ven su propio negocio; el super admin, el negocio que esta mirando
+// (?tenantId= o "viendo como"). A nadie mas se le respeta un tenantId del navegador.
+async function quien(req: NextRequest, bodyTenant?: string | null) {
+  const c = await getCurrentUserRoleAndTenant();
+  if (!c.userId) return { ok: false, tenantId: null as string | null, userId: null as string | null };
+  if (c.role === "super_admin") {
+    const pedido = bodyTenant || req.nextUrl.searchParams.get("tenantId") || "";
+    const t = UUID.test(pedido) ? pedido : (await getCallerForView()).tenantId;
+    return { ok: !!t, tenantId: t, userId: c.userId };
+  }
+  const ok = c.role === "admin" || c.role === "receptionist";
+  return { ok, tenantId: c.tenantId, userId: c.userId };
+}
 import { todayInChile } from "@/lib/utils";
 import { conciliarDia } from "@/lib/mp-conciliacion";
 
@@ -8,7 +24,7 @@ const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
 // GET ?date=YYYY-MM-DD → pagos de Mercado Pago de ese día que no tienen venta en re-booking.
 export async function GET(req: NextRequest) {
-  const me = await isManagerLevel();
+  const me = await quien(req);
   if (!me.ok || !me.tenantId) return NextResponse.json({ error: "No autorizado" }, { status: 403 });
   const date = req.nextUrl.searchParams.get("date") || todayInChile();
   if (!FECHA.test(date)) return NextResponse.json({ error: "Fecha inválida" }, { status: 400 });
@@ -25,10 +41,10 @@ export async function GET(req: NextRequest) {
 // POST { action: "registrar" | "ignorar", date, mpPaymentId, barberId?, clientId?, paymentMethod?, nota? }
 // El monto y la hora los toma el SERVIDOR desde Mercado Pago (no se confía en el navegador).
 export async function POST(req: NextRequest) {
-  const me = await isManagerLevel();
+  const body = await req.json().catch(() => ({}));
+  const me = await quien(req, typeof body?.tenantId === "string" ? body.tenantId : null);
   if (!me.ok || !me.tenantId) return NextResponse.json({ error: "No autorizado" }, { status: 403 });
   const tenantId = me.tenantId;
-  const body = await req.json().catch(() => ({}));
   const { action, date, mpPaymentId } = body || {};
   if (!FECHA.test(String(date)) || !mpPaymentId || !["registrar", "ignorar"].includes(action)) {
     return NextResponse.json({ error: "Datos incompletos" }, { status: 400 });

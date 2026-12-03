@@ -536,7 +536,7 @@ export default function CajaPage() {
         </div>
       )}
 
-      <ConciliacionMp date={selectedDate} onCambio={fetchData} />
+      <ConciliacionMp date={selectedDate} tenantId={getActiveTenantId()} onCambio={fetchData} />
 
       {/* Status */}
       <div className={`rounded-lg p-4 border-2 ${
