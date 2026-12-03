@@ -104,13 +104,15 @@ async function campanaReciente(sb: any, tenantId: string, hoy: string): Promise<
     ids = Array.from(new Set(ids));
   }
   if (ids.length === 0) return null;
-  const citas: { client_id: string; source: string | null }[] = [];
+  const citas: { client_id: string; source: string | null; ad_attribution: any }[] = [];
   for (const lote of trozos(ids, 150)) {
-    const { data } = await sb.from("appointments").select("client_id, source").eq("tenant_id", tenantId).in("client_id", lote).gt("created_at", c.created_at).neq("status", "cancelled");
+    const { data } = await sb.from("appointments").select("client_id, source, ad_attribution").eq("tenant_id", tenantId).in("client_id", lote).gt("created_at", c.created_at).neq("status", "cancelled");
     citas.push(...((data as any[]) || []));
   }
   const volvieron = new Set(citas.map((x) => x.client_id));
   const porLink = new Set(citas.filter((x) => x.source === "link").map((x) => x.client_id));
+  // Con marca de campaña en el link (envíos desde el 3 dic. 2026): reservaron entrando por el link del mensaje.
+  const desdeMensaje = new Set(citas.filter((x) => x.ad_attribution?.utm_source === "retencion").map((x) => x.client_id));
   // Cupón de la campaña usado en una venta después del envío.
   const usaronCupon = new Set<string>();
   if (c.coupon_code) {
@@ -124,7 +126,7 @@ async function campanaReciente(sb: any, tenantId: string, hoy: string): Promise<
   const dias = Math.floor((Date.parse(chileDayBoundsUtc(hoy).startUtc) - Date.parse(c.created_at)) / 86400000);
   return {
     nombre: c.name || "Campaña de Retención", enviadaHace: Math.max(0, dias), cupon: c.coupon_code || null, destinatarios: ids.length,
-    volvieron: volvieron.size, porLink: porLink.size, usaronCupon: usaronCupon.size,
+    volvieron: volvieron.size, porLink: porLink.size, desdeMensaje: desdeMensaje.size, usaronCupon: usaronCupon.size,
     cuponEnOtraVia: Array.from(usaronCupon).filter((id) => volvieron.has(id) && !porLink.has(id)).length,
   };
 }

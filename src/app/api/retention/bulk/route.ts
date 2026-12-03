@@ -79,7 +79,10 @@ export async function POST(req: NextRequest) {
     rangeMaxDays: Number.isFinite(Number(maxDays)) && Number(maxDays) > 0 ? Number(maxDays) : null,
     includeNever: includeNever === true, excludedCount, manualCount: manual.recipients.length,
   };
-  const bookingUrl = await tenantBookingUrl(supabase, tenantId);
+  // El link lleva la marca de la campaña (utm_*): la reserva la guarda en appointments.ad_attribution y la tarjeta
+  // del Dashboard cuenta con certeza quién reservó desde este correo o WhatsApp.
+  const linkBase = await tenantBookingUrl(supabase, tenantId);
+  const bookingUrl = `${linkBase}${linkBase.includes("?") ? "&" : "?"}utm_source=retencion&utm_medium=${type === "email" ? "email" : "whatsapp"}&utm_campaign=${encodeURIComponent((campaignBase.name || "campana").slice(0, 60))}`;
   const businessLogoUrl = await tenantLogoUrl(supabase, tenantId);
 
   // Detalle del cupon (del propio negocio) para el correo: sin esto el correo decia

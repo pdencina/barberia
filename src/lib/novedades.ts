@@ -66,7 +66,7 @@ export function novedadesCancelacionesCuenta(filas: CancelPorCuenta[], umbral = 
 }
 
 // ---- 4. Campaña de Retención: quiénes volvieron ----
-export interface Campana { nombre: string; enviadaHace: number; cupon: string | null; destinatarios: number; volvieron: number; porLink: number; usaronCupon: number; cuponEnOtraVia: number }
+export interface Campana { nombre: string; enviadaHace: number; cupon: string | null; destinatarios: number; volvieron: number; porLink: number; desdeMensaje?: number; usaronCupon: number; cuponEnOtraVia: number }
 export function novedadCampana(c: Campana | null): Novedad[] {
   if (!c || c.destinatarios === 0 || c.enviadaHace < 3) return [];
   const otra = Math.max(c.volvieron - c.porLink, 0);
@@ -74,7 +74,7 @@ export function novedadCampana(c: Campana | null): Novedad[] {
     if (c.enviadaHace < 7) return [];
     return [{ id: `campana:${c.nombre}`, tipo: "mal", titulo: "La última campaña no trajo a nadie de vuelta", texto: `«${c.nombre}» llegó a ${c.destinatarios} clientes hace ${c.enviadaHace} días y nadie ha vuelto a agendar. Prueba otro mensaje o un cupón más atractivo.`, enlace: { href: "/dashboard/retencion", label: "Ver Retención" } }];
   }
-  const partes = [`${plural(c.porLink, "agendó", "agendaron")} desde el link de reservas`];
+  const partes = [`${plural(c.porLink, "agendó", "agendaron")} desde el link de reservas${c.desdeMensaje ? ` (${c.desdeMensaje} entrando por el link del mensaje)` : ""}`];
   if (otra > 0) partes.push(`${otra} por otra vía${c.cuponEnOtraVia > 0 ? `, y ${plural(c.cuponEnOtraVia, "de ellos mostró", "de ellos mostraron")} el cupón${c.cupon ? ` «${c.cupon}»` : ""}` : ""}`);
   const tasa = Math.round((c.volvieron / c.destinatarios) * 100);
   return [{
