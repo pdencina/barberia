@@ -279,7 +279,6 @@ export default function SuscribirsePage() {
             <h1 className={`${titulos.className} text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl`}>{prueba ? <>Prueba re-booking<br /><span className="text-[#0A6E6B]">14 días gratis.</span></> : <>Contrata re-booking.<br /><span className="text-[#0A6E6B]">Un solo sistema.</span></>}</h1>
             <p className="mt-3 max-w-lg text-sm text-[#5C6E6C] sm:text-base">{prueba ? "Elige el plan que quieres probar, cuántos profesionales son y completa tus datos. Sin tarjeta: tu acceso llega a tu correo." : "Elige tu plan, completa tus datos y paga con Mercado Pago. Tus datos de acceso llegan a tu correo."}</p>
           </div>
-          <img src="/landing-nuevo/assets/oti-thumbsup.png" alt="" className="hidden h-40 w-auto sm:block" />
         </div>
         {refValido && <p className="mt-4 rounded-xl border border-[#0A6E6B]/30 bg-white px-4 py-3 text-sm">Llegaste por la invitación de otro negocio de re-booking: tienes 50% de descuento en tus primeros 2 meses (plan mensual).</p>}
       </div>

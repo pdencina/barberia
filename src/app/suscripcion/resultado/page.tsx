@@ -63,7 +63,6 @@ function SuscripcionResultadoContent() {
     <MetaPixel />
     <div className="min-h-screen flex items-center justify-center p-4" style={{ background: "linear-gradient(160deg,#0A6E6B 0%,#0F9A84 62%,#19B58A 100%)" }}>
       <div className="w-full max-w-sm rounded-3xl bg-white shadow-2xl p-6 md:p-8 text-center">
-        <img src="/landing-nuevo/assets/oti-thumbsup.png" alt="" className="mx-auto mb-2 h-32 w-auto" />
         <img src="/logo-horizontal.png" alt="re-booking" className="mx-auto mb-4 h-7 w-auto" />
 
         {paid && (
