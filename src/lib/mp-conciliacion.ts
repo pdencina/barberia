@@ -90,6 +90,9 @@ export async function conciliarDia(tenantId: string, fecha: string): Promise<Res
         const id = String(p.id);
         if (idsVistos.has(id)) continue;
         if (TIPOS_EXCLUIDOS.has(p.operation_type)) continue;
+        const esDatafono = String(p.point_of_interaction?.type || "").toUpperCase() === "POINT" || !!p.pos_id
+          || ["credit_card", "debit_card", "prepaid_card"].includes(p.payment_type_id) && !!p.card?.last_four_digits && p.operation_type === "pos_payment";
+        if (!esDatafono) continue;
         const monto = Math.round(Number(p.transaction_amount) || 0);
         if (monto <= 0) continue;
         idsVistos.add(id);
@@ -110,9 +113,23 @@ export async function conciliarDia(tenantId: string, fecha: string): Promise<Res
   // 3. Ventas registradas (con margen de un día por la ventana de tiempo) y abonos de citas.
   const ini = new Date(new Date(desde).getTime() - VENTANA_MS).toISOString();
   const fin = new Date(new Date(hasta).getTime() + VENTANA_MS).toISOString();
-  const { data: txs } = await sb.from("transactions")
-    .select("id, total, tip_amount, barber_id, payment_method, created_at, transaction_payments(method, amount)")
-    .eq("tenant_id", tenantId).eq("type", "income").gte("created_at", ini).lte("created_at", fin);
+  // OJO: si esta consulta falla, TODO saldria "sin registrar". Por eso las partes de pago se piden aparte
+  // (columna payment_method) y un error se informa en vez de callarse.
+  const { data: txsRaw, error: txErr } = await sb.from("transactions")
+    .select("id, total, tip_amount, barber_id, payment_method, created_at")
+    .eq("tenant_id", tenantId).eq("type", "income").gte("created_at", ini).lte("created_at", fin).limit(5000);
+  if (txErr) throw new Error(`No se pudieron leer las ventas: ${txErr.message}`);
+  const txIds = (txsRaw || []).map((t: any) => t.id);
+  const partesPorTx = new Map<string, { method: string; amount: number }[]>();
+  for (let i = 0; i < txIds.length; i += 200) {
+    const { data: tp } = await sb.from("transaction_payments").select("transaction_id, payment_method, amount").in("transaction_id", txIds.slice(i, i + 200));
+    for (const r of (tp || []) as any[]) {
+      const arr = partesPorTx.get(r.transaction_id) || [];
+      arr.push({ method: r.payment_method, amount: r.amount });
+      partesPorTx.set(r.transaction_id, arr);
+    }
+  }
+  const txs = (txsRaw || []).map((t: any) => ({ ...t, transaction_payments: partesPorTx.get(t.id) || [] }));
 
   type Cand = { key: string; montos: number[]; t: number; barberId: string | null };
   const cands: Cand[] = [];
