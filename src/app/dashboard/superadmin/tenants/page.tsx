@@ -8,6 +8,7 @@ import { formatCurrency } from "@/lib/utils";
 import { EmptyState, EmptyIcons } from "@/components/ui/empty-state";
 
 interface Tenant {
+  actividad?: { reservas30: number; futuras: number; clientes30: number; ultimaReserva: string | null };
   id: string;
   name: string;
   slug: string;
