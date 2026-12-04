@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, getCurrentUserRoleAndTenant } from "@/lib/supabase/server";
 import { BUSINESS_CATEGORY_VALUES } from "@/lib/business-categories";
 import { htmlBienvenidaEmpresa } from "@/lib/mail-bienvenida-empresa";
+import { fetchAllRows } from "@/lib/accounting";
 
 // SEGURIDAD (Nico, 25-sep): esta ruta lista/crea TODAS las empresas de la plataforma
 // (no solo la del que llama) y antes no verificaba el rol en el servidor — cualquiera
@@ -30,7 +31,32 @@ export async function GET() {
     `)
     .order("created_at", { ascending: false });
 
-  return NextResponse.json(tenants || []);
+  // Actividad de cada negocio: reservas de los ultimos 30 dias (sin canceladas), reservas futuras,
+  // clientes distintos atendidos en 30 dias y la ultima reserva creada (para saber si esta activo).
+  const lista = (tenants || []) as any[];
+  try {
+    const hoy = new Date();
+    const desde = new Date(hoy.getTime() - 30 * 864e5).toISOString().slice(0, 10);
+    const hoyStr = new Date(hoy.getTime() - 4 * 3600e3).toISOString().slice(0, 10);
+    const citas = await fetchAllRows<any>(() => supabase.from("appointments")
+      .select("id, tenant_id, client_id, date, status").gte("date", desde).neq("status", "cancelled"));
+    const porT = new Map<string, { r30: number; futuras: number; clientes: Set<string> }>();
+    for (const a of citas) {
+      if (!a.tenant_id) continue;
+      const x = porT.get(a.tenant_id) || { r30: 0, futuras: 0, clientes: new Set<string>() };
+      if (a.date > hoyStr) x.futuras++;
+      else { x.r30++; if (a.client_id) x.clientes.add(a.client_id); }
+      porT.set(a.tenant_id, x);
+    }
+    const ultimas = await Promise.all(lista.map((t) => supabase.from("appointments").select("created_at")
+      .eq("tenant_id", t.id).order("created_at", { ascending: false }).limit(1).then((q: any) => q.data?.[0]?.created_at || null)));
+    lista.forEach((t, i) => {
+      const x = porT.get(t.id);
+      t.actividad = { reservas30: x?.r30 || 0, futuras: x?.futuras || 0, clientes30: x?.clientes.size || 0, ultimaReserva: ultimas[i] };
+    });
+  } catch {}
+
+  return NextResponse.json(lista);
 }
 
 // POST: Create new tenant (business)

@@ -412,6 +412,22 @@ export default function SuperAdminTenantsPage() {
                     <p className="text-xs text-brand-gray mt-0.5">
                       {t.admin_email} · /{t.slug} · {t.max_professionals} profesionales max · {businessCategoryLabel(t.business_category)}
                     </p>
+                    {t.actividad && (() => {
+                      const a = t.actividad;
+                      const dias = a.ultimaReserva ? Math.floor((Date.now() - new Date(a.ultimaReserva).getTime()) / 864e5) : null;
+                      const activo = a.reservas30 > 0 || a.futuras > 0;
+                      return (
+                        <p className="text-xs mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className={`px-2 py-0.5 rounded-full font-medium ${activo ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>
+                            {activo ? "En uso" : "Sin uso"}
+                          </span>
+                          <span className="text-gray-700"><b>{a.reservas30}</b> reservas (30 días)</span>
+                          <span className="text-gray-700">· <b>{a.clientes30}</b> clientes</span>
+                          <span className="text-gray-700">· <b>{a.futuras}</b> por venir</span>
+                          <span className="text-gray-400">· última reserva: {dias === null ? "nunca" : dias === 0 ? "hoy" : dias === 1 ? "ayer" : `hace ${dias} días`}</span>
+                        </p>
+                      );
+                    })()}
                   </div>
                 </div>
                 <div className="text-right flex flex-col items-end gap-1">
