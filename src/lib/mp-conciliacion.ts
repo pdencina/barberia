@@ -67,7 +67,8 @@ export async function conciliarDia(tenantId: string, fecha: string): Promise<Res
   const cuentas: { cuenta: string; token: string; barberId: string | null }[] = [];
   const vistos = new Set<string>();
   const agregar = (cuenta: string, token: string | null | undefined, barberId: string | null) => {
-    if (!token || vistos.has(token)) return;
+    // Solo llaves reales de Mercado Pago (hay perfiles con valores de relleno que MP rechaza).
+    if (!token || !/^(APP_USR|TEST)-/.test(token) || vistos.has(token)) return;
     vistos.add(token);
     cuentas.push({ cuenta, token, barberId });
   };
@@ -75,8 +76,22 @@ export async function conciliarDia(tenantId: string, fecha: string): Promise<Res
   agregar("Negocio", ts?.mp_access_token, null);
   const { data: terms } = await sb.from("mp_terminals").select("name, access_token").eq("tenant_id", tenantId).eq("active", true);
   for (const t of terms || []) agregar(`Datáfono ${(t as any).name || ""}`.trim(), (t as any).access_token, null);
-  const { data: pros } = await sb.from("profiles").select("id, name, mp_access_token").eq("tenant_id", tenantId).not("mp_access_token", "is", null);
+  const { data: pros } = await sb.from("profiles").select("id, name, work_mode, mp_access_token").eq("tenant_id", tenantId).not("mp_access_token", "is", null);
   for (const p of pros || []) agregar(p.name || "Profesional", (p as any).mp_access_token, p.id);
+
+  // Cuenta principal del local: si el negocio no tiene llave propia ni datafonos configurados, el cobro usa
+  // la cuenta de respaldo del servidor (MP_ACCESS_TOKEN, ver /api/mercadopago). Se incluye solo si algun
+  // profesional SIN llave propia de este negocio cobro por datafono en los ultimos 60 dias.
+  if (!ts?.mp_access_token && (terms || []).length === 0 && process.env.MP_ACCESS_TOKEN) {
+    const conLlave = new Set((pros || []).filter((p: any) => p.work_mode === "rental" && /^(APP_USR|TEST)-/.test(p.mp_access_token || "")).map((p: any) => p.id));
+    const { data: equipo } = await sb.from("profiles").select("id").eq("tenant_id", tenantId);
+    const sinLlave = (equipo || []).map((p: any) => p.id).filter((id: string) => !conLlave.has(id));
+    if (sinLlave.length > 0) {
+      const { data: usos } = await sb.from("mp_payment_intents").select("id").in("barber_id", sinLlave)
+        .gte("created_at", new Date(Date.now() - 60 * 864e5).toISOString()).limit(1);
+      if ((usos || []).length > 0) agregar("Cuenta principal del local", process.env.MP_ACCESS_TOKEN, null);
+    }
+  }
 
   // 2. Pagos aprobados en Mercado Pago ese día.
   const resumen: ResultadoConciliacion["cuentas"] = [];
