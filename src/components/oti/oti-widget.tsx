@@ -368,6 +368,8 @@ export function OtiWidget() {
         return;
       }
       // 3) No se
+      // Se anota lo que Oti no entendió (solo el texto, sin nombre) para mejorar a Oti con lo que de verdad piden los negocios.
+      try { void fetch("/api/oti/sin-respuesta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: pregunta, pagina: window.location.pathname }) }).catch(() => {}); } catch {}
       // Sin coincidencia clara: ofrece opciones parecidas, un ejemplo para cerrar días y el reporte a soporte.
       const parecidas = buscarAyuda(pregunta, CATALOGO, 3, 2);
       const opciones: Extract<Mensaje, { tipo: "opciones" }>["opciones"] = parecidas.map((x) => ({ texto: x.entrada.titulo, ayuda: x.entrada }));
