@@ -26,7 +26,7 @@ import { pideCambiar, cambiarPorChat, pideCancelar, cancelarPorChat, ofrecerCanc
 import { paredSantiago } from "./recordatorios-whatsapp";
 import { TEXTO_COMPROBANTE } from "./pausa";
 import { intencionDeDerivacion, esManipulacion, TEXTO_DERIVADO } from "./derivacion";
-import { origenesDelAviso } from "./interesados";
+import { origenesDelAviso, aceptaPromociones, TEXTO_ACEPTA_PROMOCIONES } from "./interesados";
 import { responderAviso, tipoDeAviso } from "./aviso-cliente";
 import { esPedidoGeneral, preguntaPreferencia, consultaDePreferencia } from "./pedir-hora";
 import { respuestaManicure, textoManicure, esTextoManicure, esRespuestaManicure, listaDeManicure, TITULO_MANICURE_SEGUIR } from "./manicure";
@@ -94,6 +94,8 @@ export interface DependenciasWebhook {
   /** true = el dueño le escribió a mano a este contacto hace poco: el agente no responde "No entendí"; lo que no sepa se lo pasa al dueño. */
   /** ¿Una persona del equipo le escribió a mano a este cliente en las últimas `horas` (por defecto 12)? */
   conversacionHumana?: (n: NegocioWebhook, contactHash: string, horas?: number) => Promise<boolean>;
+  /** Permiso para promociones: "acepta" (escribió que quiere recibirlas) o "baja". Sin esto no se guarda. */
+  promociones?: (tenantId: string, telefono: string, estado: "acepta" | "baja") => Promise<void>;
   /** El dueño pausó al agente en este chat: no se responde. */
   pausado?: (tenantId: string, contactHash: string) => Promise<boolean>;
   /** ¿Lo último que se le envió fue la confirmación de su hora? null = no se sabe (sin registro de conversaciones). */
@@ -272,7 +274,11 @@ export function crearManejadoresWebhook(config: {
             }
             if (tipo === "no_quiero_mensajes") {
               await deps.repo.guardarBaja(n.tenantId,p.remitenteHash);
+              try { await deps.promociones?.(n.tenantId,para,"baja"); } catch { /* extra */ }
               await responder("Tu solicitud de baja quedó registrada.",true);
+            } else if (deps.promociones && typeof text === "string" && aceptaPromociones(text)) {
+              try { await deps.promociones(n.tenantId,para,"acepta"); } catch { /* extra */ }
+              await responder(TEXTO_ACEPTA_PROMOCIONES);
             } else {
               let res: ResultadoAccionCita | null = null;
               // NUNCA extraer appointmentId ni referencia del texto, botón o payload de interacción.

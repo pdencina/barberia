@@ -27,7 +27,7 @@ import { avisoCancelacion, crearRepositorioAccionesCita, EMPATIA, AVISO_PLAZO, H
 import { anticipacionCita } from "@/lib/agente/recordatorios-whatsapp";
 import { textoDeFecha } from "@/lib/agente/disponibilidad";
 import { registrarChat, purgarChats, registraChats } from "@/lib/agente/chats";
-import { registrarInteresado } from "@/lib/agente/interesados";
+import { registrarInteresado, marcarPromociones } from "@/lib/agente/interesados";
 import { MARCA_MANUAL } from "@/lib/agente/chats-acceso";
 import { operacionesAprender } from "@/lib/agente/aprender-whatsapp-datos";
 import { sistemaComprension, leerDecision } from "@/lib/agente/comprension";
@@ -269,6 +269,7 @@ const handlers = () => crearManejadoresWebhook({
         },
       },
       derivarAlTelefono: true,
+      promociones: (tenantId, telefono, estado) => marcarPromociones(db, tenantId, telefono, estado),
       registrarChat: async (r) => { await registrarChat(db, r); if (r.direccion === "entrante" && await registraChats(db, r.tenantId)) await registrarInteresado(db, { tenantId: r.tenantId, telefono: r.telefono, texto: r.texto, origen: r.origen }); if (Math.random() < 0.01) await purgarChats(db); },
       // El dueño le escribió a mano en las últimas 12 h (panel de conversaciones): el agente no tira el menú.
       ultimoEnvioEsConfirmacion: async (tenantId, contactHash) => {
