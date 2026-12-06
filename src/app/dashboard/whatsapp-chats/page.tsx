@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MessageCircle, ArrowLeft, Bot, UserRound, RefreshCw, Send, Sparkles, Image as ImagenIcono, Pause, Play, Maximize2, Minimize2, GraduationCap } from "lucide-react";
+import { MessageCircle, ArrowLeft, Bot, UserRound, RefreshCw, Send, Sparkles, Image as ImagenIcono, Pause, Play, Maximize2, Minimize2, GraduationCap, Paperclip } from "lucide-react";
 import { esMarcaPausa, estaPausado, medioDeTexto } from "@/lib/agente/pausa";
 import { Panel } from "@/components/ui/premium";
 import { AprenderPanel } from "@/components/whatsapp/aprender-panel";
@@ -34,6 +34,7 @@ export default function WhatsappChatsPage() {
   const [error, setError] = useState("");
   const [elegida, setElegida] = useState<Conv | null>(null);
   const [mensajes, setMensajes] = useState<Msg[]>([]);
+  const archivoRef = useRef<HTMLInputElement>(null);
   const [ficha, setFicha] = useState<Ficha | null>(null);
   const [guardando, setGuardando] = useState(false);
   const hilo = useRef<HTMLDivElement>(null);
@@ -79,6 +80,30 @@ export default function WhatsappChatsPage() {
     const j = await r.json().catch(() => ({})); setEnviando(false);
     if (!r.ok) { setAviso(j.error ?? "No se pudo enviar"); return; }
     setNuevo(""); cargarHilo(elegida);
+  }
+  /** Achica la foto (máx. 1600 px, JPG) para que pese poco y WhatsApp la acepte. */
+  async function achicar(f: File): Promise<File> {
+    if (f.size <= 1_500_000 && (f.type === "image/jpeg" || f.type === "image/png")) return f;
+    const bmp = await createImageBitmap(f);
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+    cv.getContext("2d")!.drawImage(bmp, 0, 0, cv.width, cv.height);
+    const blob: Blob | null = await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.85));
+    if (!blob) throw new Error("No pude leer la imagen");
+    return new File([blob], "imagen.jpg", { type: "image/jpeg" });
+  }
+  async function enviarImagen(f: File | undefined) {
+    if (!elegida || !f) return;
+    setEnviando(true); setAviso("");
+    try {
+      const img = await achicar(f);
+      const fd = new FormData(); fd.append("contacto", elegida.contacto); fd.append("archivo", img); if (nuevo.trim()) fd.append("texto", nuevo.trim());
+      const r = await fetch("/api/agente/chats/enviar-imagen", { method: "POST", body: fd });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { setAviso(j.error ?? "No se pudo enviar la imagen"); return; }
+      setNuevo(""); cargarHilo(elegida);
+    } catch (e: any) { setAviso(e?.message ?? "No se pudo enviar la imagen"); }
+    finally { setEnviando(false); if (archivoRef.current) archivoRef.current.value = ""; }
   }
   async function pausar(pausar: boolean) {
     if (!elegida) return;
@@ -271,6 +296,8 @@ export default function WhatsappChatsPage() {
                   <textarea value={nuevo} onChange={(e) => setNuevo(e.target.value)} maxLength={1000} rows={grande ? 14 : 3} placeholder="Escribir un mensaje manual…" className="min-h-[4.5rem] min-w-0 flex-1 resize-y rounded-xl border border-gray-200 px-3 py-2 text-sm" />
                   <div className="flex flex-col gap-2">
                   <button type="submit" disabled={enviando || !nuevo.trim()} className="inline-flex items-center gap-1 rounded-xl bg-brand-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"><Send className="h-4 w-4" />{enviando ? "…" : "Enviar"}</button>
+                  <input ref={archivoRef} type="file" accept="image/*" className="hidden" onChange={(e) => enviarImagen(e.target.files?.[0])} />
+                  <button type="button" onClick={() => archivoRef.current?.click()} disabled={enviando} className="inline-flex items-center justify-center gap-1 rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold text-brand-dark hover:border-brand-blue/50 disabled:opacity-50"><Paperclip className="h-3.5 w-3.5" />Enviar imagen</button>
                   <button type="button" onClick={corregir} disabled={corrigiendo || !nuevo.trim()} className="inline-flex items-center justify-center gap-1 rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold text-brand-dark hover:border-brand-blue/50 disabled:opacity-50"><Sparkles className="h-3.5 w-3.5" />{corrigiendo ? "Corrigiendo…" : "Revisar ortografía"}</button>
                   <button type="button" onClick={() => setGrande((g) => !g)} className="inline-flex items-center justify-center gap-1 rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold text-brand-dark hover:border-brand-blue/50">{grande ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}{grande ? "Achicar caja" : "Agrandar caja"}</button>
                   </div>
