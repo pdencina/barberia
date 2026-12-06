@@ -1,4 +1,5 @@
 "use client";
+import { HEARD_FROM } from "@/lib/heard-from";
 import { iniciarMedicion, pasoReserva } from "@/lib/booking-events-client";
 
 import { calcularAbono } from "@/lib/deposit-calc";
@@ -50,6 +51,7 @@ const ONLINE_PAYMENT_ON_CONFIRM = false;
 // Origen de la reserva (anuncios / link de la biografia): el link trae utm_* y fbclid. Se guardan en el navegador al
 // entrar y se mandan al reservar; el servidor solo los guarda si el negocio activo el seguimiento (migracion 112).
 const AD_STORAGE_KEY = "rb_ad_attr";
+const AD_DAYS = 30;
 const AD_PARAMS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "utm_id", "fbclid"];
 function captureAdParams() {
   try {
@@ -62,13 +64,29 @@ function captureAdParams() {
     if (!found.utm_source && partes.length === 2 && (partes[1] === "whatsapp" || partes[1].endsWith("-whatsapp"))) { found.utm_source = "whatsapp"; found.utm_medium = "agente"; }
     if (!Object.keys(found).length) return; // sin parametros nuevos: se conserva lo ya guardado en esta visita
     found.landing = window.location.pathname.slice(0, 120);
-    window.sessionStorage.setItem(AD_STORAGE_KEY, JSON.stringify(found));
+    found.landing_at = new Date().toISOString();
+    const json = JSON.stringify(found);
+    try { window.sessionStorage.setItem(AD_STORAGE_KEY, json); } catch {}
+    // El origen se recuerda 30 días: la persona puede cerrar la pestaña y reservar otro día. Cookie propia (respaldo) + almacenamiento local.
+    try { window.localStorage.setItem(AD_STORAGE_KEY, json); } catch {}
+    try { document.cookie = `${AD_STORAGE_KEY}=${encodeURIComponent(json)}; Max-Age=${AD_DAYS * 86400}; Path=/; SameSite=Lax${window.location.protocol === "https:" ? "; Secure" : ""}`; } catch {}
   } catch { /* navegador sin almacenamiento: simplemente no se guarda el origen */ }
 }
 function readAdParams(): Record<string, string> | null {
+  const valido = (raw: string | null): Record<string, string> | null => {
+    if (!raw) return null;
+    try {
+      const o = JSON.parse(raw);
+      const t = Date.parse(o?.landing_at || "");
+      if (Number.isFinite(t) && Date.now() - t > AD_DAYS * 86400000) return null; // pasaron más de 30 días
+      return o && typeof o === "object" ? o : null;
+    } catch { return null; }
+  };
+  try { const a = valido(window.sessionStorage.getItem(AD_STORAGE_KEY)); if (a) return a; } catch {}
+  try { const a = valido(window.localStorage.getItem(AD_STORAGE_KEY)); if (a) return a; } catch {}
   try {
-    const raw = window.sessionStorage.getItem(AD_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
+    const m = document.cookie.match(new RegExp("(?:^|; )" + AD_STORAGE_KEY + "=([^;]*)"));
+    return m ? valido(decodeURIComponent(m[1])) : null;
   } catch { return null; }
 }
 
@@ -97,6 +115,7 @@ export default function BookingPage() {
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedSlot, setSelectedSlot] = useState("");
   const [clientName, setClientName] = useState("");
+  const [heardFrom, setHeardFrom] = useState(""); // "¿Cómo nos conociste?" (opcional)
   const [clientEmail, setClientEmail] = useState("");
   const [clientCode, setClientCode] = useState("");
   const [codeMsg, setCodeMsg] = useState<"" | "ok" | "no">("");
@@ -519,6 +538,7 @@ export default function BookingPage() {
         autoAssigned,
         marketingConsent,
         adAttribution: readAdParams(),
+        heardFrom: heardFrom || undefined,
         couponCode: codigoPromo.trim() || null,
       }),
     });
@@ -1148,6 +1168,15 @@ export default function BookingPage() {
                 {depositRequired && codigoPromo.trim() && <p className="mt-1.5 text-xs text-brand-gray">El descuento se aplica a tu cita; el abono se descuenta de lo que pagas en el local.</p>}
                 {promoEstado && <p className={`mt-1.5 text-xs font-medium ${promoEstado.ok ? "text-emerald-600" : "text-red-500"}`}>{promoEstado.texto}</p>}
               </div>
+
+            <div className="mt-4">
+              <label className="text-sm text-brand-gray mb-1 block">¿Cómo nos conociste? (opcional)</label>
+              <select value={heardFrom} onChange={(e) => setHeardFrom(e.target.value)}
+                className="w-full rounded-xl border border-gray-200 bg-brand-light/50 px-4 py-3 text-brand-dark focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/20 focus:outline-none">
+                <option value="">Elige una opción</option>
+                {HEARD_FROM.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </div>
 
             <label className="mt-4 flex items-start gap-2 text-sm text-brand-gray">
               <input type="checkbox" checked={marketingConsent} onChange={(e) => setMarketingConsent(e.target.checked)} className="mt-0.5 h-4 w-4" />

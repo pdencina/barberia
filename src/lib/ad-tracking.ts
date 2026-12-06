@@ -8,7 +8,7 @@ type Admin = ReturnType<typeof createAdminSupabase>;
 // Parametros que se guardan (cualquier otro se ignora). fbclid lo agrega Meta solo a los links de anuncios.
 export const AD_PARAMS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "utm_id", "fbclid"] as const;
 export type AdParam = (typeof AD_PARAMS)[number];
-export type AdAttribution = Partial<Record<AdParam, string>> & { landing?: string; captured_at?: string };
+export type AdAttribution = Partial<Record<AdParam, string>> & { landing?: string; landing_at?: string; captured_at?: string };
 
 // Convencion unica: utm_source=meta; utm_medium=paid | organic_bio | organic_story | ...
 export const AD_MEDIUMS: { value: string; label: string }[] = [
@@ -41,6 +41,7 @@ export function sanitizeAttribution(input: unknown): AdAttribution | null {
   }
   if (!Object.keys(out).length) return null;
   if (typeof src.landing === "string") out.landing = src.landing.slice(0, 120);
+  if (typeof src.landing_at === "string" && !Number.isNaN(Date.parse(src.landing_at))) out.landing_at = new Date(src.landing_at).toISOString();
   out.captured_at = new Date().toISOString();
   return out;
 }

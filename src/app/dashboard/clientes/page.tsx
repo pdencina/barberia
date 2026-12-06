@@ -1,5 +1,6 @@
 "use client";
 
+import { HEARD_FROM } from "@/lib/heard-from";
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { MoreVertical } from "lucide-react";
@@ -36,7 +37,7 @@ export default function ClientesPage() {
   const [showModal, setShowModal] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const importInputRef = useRef<HTMLInputElement>(null);
-  const [formData, setFormData] = useState({ name: "", email: "", phone: "", notes: "", source: "", sourceDetail: "" });
+  const [formData, setFormData] = useState({ name: "", email: "", phone: "", notes: "", source: "", sourceDetail: "", heardFrom: "" });
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [deleting, setDeleting] = useState(false);
   const [deleteProgress, setDeleteProgress] = useState("");
@@ -164,7 +165,7 @@ export default function ClientesPage() {
       }
       showToast(data.yaExistia ? `Ese cliente ya existe: ${data.name}. No se creó otra ficha` : "Cliente creado exitosamente", "success");
       setShowModal(false);
-      setFormData({ name: "", email: "", phone: "", notes: "", source: "", sourceDetail: "" });
+      setFormData({ name: "", email: "", phone: "", notes: "", source: "", sourceDetail: "", heardFrom: "" });
       fetchClients(search);
     } catch (err) {
       console.error("Error creating client:", err);
@@ -522,6 +523,13 @@ export default function ClientesPage() {
                   onChange={(code) => setFormData({ ...formData, source: code, sourceDetail: (code === "promotion" || code === "influencer") ? formData.sourceDetail : "" })}
                   className="w-full border rounded-lg px-3 py-2"
                 />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">¿Cómo nos conoció? (pregúntale)</label>
+                <select value={formData.heardFrom} onChange={(e) => setFormData({ ...formData, heardFrom: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                  <option value="">Sin registrar</option>
+                  {HEARD_FROM.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
               </div>
               {formData.source === "promotion" && (
                 <div>

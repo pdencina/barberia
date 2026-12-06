@@ -1,4 +1,5 @@
 import { buscarClienteExistente } from "@/lib/cliente-existente";
+import { cleanHeardFrom } from "@/lib/heard-from";
 import { contieneSinTildes, patronIlikeSinTildes } from "@/lib/busqueda";
 import { cleanClientName } from "@/lib/client-name";
 import { BUILTIN_SOURCES, loadCustomSources } from "@/lib/client-sources";
@@ -159,6 +160,7 @@ export async function POST(req: NextRequest) {
   // Si no se eligio ninguno queda SIN REGISTRAR (null): no se inventa "Paso por fuera" para clientes que ya venian de antes,
   // porque eso inflaria esa metrica.
   const acquisitionSource = VALID_SOURCES.includes(source) ? source : null;
+  const heardFrom = cleanHeardFrom(body.heardFrom);
   const acquisitionDetail = (source === "promotion" || source === "influencer") ? (sourceDetail || null) : null;
 
   // Si la persona ya tiene ficha (mismo celular o correo y mismo primer nombre) se usa esa: no se crea otra.
@@ -177,16 +179,15 @@ export async function POST(req: NextRequest) {
     if (cupo.libres === 0) return NextResponse.json({ error: mensajeLimiteClientes(cupo.max), code: "plan_limit" }, { status: 403 });
   }
 
-  const { data, error } = await supabase
-    .from("clients")
-    .insert({
-      name, email: email || null, phone: phone || null, notes,
-      tenant_id: resolvedTenantId || null,
-      acquisition_source: acquisitionSource,
-      acquisition_detail: acquisitionDetail,
-    })
-    .select()
-    .single();
+  const fila: Record<string, any> = {
+    name, email: email || null, phone: phone || null, notes,
+    tenant_id: resolvedTenantId || null,
+    acquisition_source: acquisitionSource,
+    acquisition_detail: acquisitionDetail,
+  };
+  let { data, error } = await supabase.from("clients").insert({ ...fila, ...(heardFrom ? { heard_from: heardFrom } : {}) }).select().single();
+  // Si aún no se aplicó la migración 208, se guarda igual sin esa respuesta.
+  if (error && heardFrom && /heard_from/i.test(error.message)) ({ data, error } = await supabase.from("clients").insert(fila).select().single());
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json(data, { status: 201 });
