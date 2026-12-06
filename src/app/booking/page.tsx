@@ -100,7 +100,7 @@ export default function BookingPage() {
   const [clientEmail, setClientEmail] = useState("");
   const [clientCode, setClientCode] = useState("");
   const [codeMsg, setCodeMsg] = useState<"" | "ok" | "no">("");
-  const [marketingConsent, setMarketingConsent] = useState(false); // casilla sin marcar por defecto
+  const [marketingConsent, setMarketingConsent] = useState(true); // casilla marcada por defecto (decisión de Nico, 6 dic 2026); la persona la desmarca si no quiere
   const [clientPhone, setClientPhone] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
@@ -1151,7 +1151,7 @@ export default function BookingPage() {
 
             <label className="mt-4 flex items-start gap-2 text-sm text-brand-gray">
               <input type="checkbox" checked={marketingConsent} onChange={(e) => setMarketingConsent(e.target.checked)} className="mt-0.5 h-4 w-4" />
-              <span>Quiero recibir promociones y novedades de {businessName || "este negocio"} (opcional).</span>
+              <span>Quiero recibir promociones y novedades de {businessName || "este negocio"} por WhatsApp (puedes desmarcarlo).</span>
             </label>
             <p className="mt-2 text-xs text-brand-gray">
               Usaremos tus datos para gestionar tu cita y avisarte sobre ella. {businessName || "El negocio"} es responsable de tus datos
