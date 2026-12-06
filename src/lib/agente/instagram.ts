@@ -38,7 +38,7 @@ export function responderInstagram(texto: string, datos: DatosFaq | null): strin
 export async function enviarTextoInstagram(args: { cuentaId: string; para: string; texto: string }, deps: { token: string; version: string; fetch: typeof fetch }): Promise<boolean> {
   try {
     if (!deps.token.trim() || !/^v\d+\.\d+$/.test(deps.version) || !/^\d{5,30}$/.test(args.cuentaId) || !/^\d{5,30}$/.test(args.para) || !args.texto.trim()) return false;
-    const res = await deps.fetch(`https://graph.instagram.com/${deps.version}/${args.cuentaId}/messages`, {
+    const res = await deps.fetch(`https://graph.facebook.com/${deps.version}/${args.cuentaId}/messages`, {
       method: "POST", redirect: "error", headers: { Authorization: `Bearer ${deps.token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ recipient: { id: args.para }, message: { text: args.texto.slice(0, 1000) } }),
     });
