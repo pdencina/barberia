@@ -135,7 +135,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: TENANT_SUSPENDED_MESSAGE, code: "tenant_suspended" }, { status: 403 });
   }
 
-  // Consentimiento para promociones (Ley 21.719, migracion 101): casilla SIN marcar por defecto. Un cliente nuevo queda con
+  // Consentimiento para promociones (Ley 21.719, migracion 101): casilla MARCADA por defecto en la pagina (la persona la desmarca). Un cliente nuevo queda con
   // lo que eligio; uno que ya existia solo cambia si ahora acepta. Si la migracion aun no esta, se ignora.
   const consentNew: Record<string, any> = { marketing_consent: marketingConsent === true, marketing_consent_at: new Date().toISOString() };
   const insertClient = async (row: Record<string, any>) => {
