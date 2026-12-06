@@ -20,6 +20,7 @@ import { notify } from "@/lib/notify";
 import { limpiarHoldsVencidos } from "@/lib/deposit-hold";
 import { cleanClientName } from "@/lib/client-name";
 import { sanitizeAttribution } from "@/lib/ad-tracking";
+import { cleanHeardFrom } from "@/lib/heard-from";
 
 const isValidEmail = (e: unknown) => typeof e === "string" && /^\S+@\S+\.\S+$/.test(e.trim());
 
@@ -146,6 +147,7 @@ export async function POST(req: NextRequest) {
 
   // Origen del anuncio (migracion 112): solo se guarda si el negocio activo el seguimiento. Si falta la migracion, no pasa nada.
   const adAttr = sanitizeAttribution(body.adAttribution);
+  const heardFrom = cleanHeardFrom(body.heardFrom);
   // Ya no hay interruptor: si el link trae etiquetas de anuncio, se guardan siempre (son solo utm y fbclid, sin datos personales).
   // Si falta la migracion 112 el guardado falla en silencio y la reserva sigue igual.
   const trackAds = !!adAttr;
@@ -166,12 +168,16 @@ export async function POST(req: NextRequest) {
     if (marketingConsent === true) {
       await supabase.from("clients").update(consentNew).eq("id", clientId); // si falta la migracion 101, no pasa nada
     }
+    // Su origen ORIGINAL no se pisa: solo se completa si estaba vacío (clientes que ya existían y aún no tenían origen).
+    if (trackAds) await supabase.from("clients").update({ first_ad_attribution: adAttr }).eq("id", clientId).is("first_ad_attribution", null);
+    if (heardFrom) await supabase.from("clients").update({ heard_from: heardFrom }).eq("id", clientId).is("heard_from", null); // si falta la migración 208, no pasa nada
   } else {
     // Punto 10 (Pablo): cliente nuevo que se creo solo reservando por link -> origen "link".
     // Solo se marca al CREAR el cliente; uno que ya existia conserva su origen original.
     const { data: newClient } = await insertClient({ name: clientName, email: correoPropio || null, phone: clientPhone || null, tenant_id: tenantId, acquisition_source: "link" });
     clientId = newClient!.id;
     clientIsNew = true;
+    if (heardFrom) await supabase.from("clients").update({ heard_from: heardFrom }).eq("id", clientId); // si falta la migración 208, no pasa nada
   }
   if (trackAds && clientIsNew) {
     await supabase.from("clients").update({ first_ad_attribution: adAttr }).eq("id", clientId); // origen del cliente nuevo, una sola vez
