@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Download, Users } from "lucide-react";
 import { PageHeader, Panel } from "@/components/ui/premium";
+import EnvioMasivoPanel from "./envio-masivo-panel";
 
 type Estado = "nuevo" | "contactado" | "descartado";
 interface Fila { id: string; telefono: string; origen: string | null; primer_mensaje: string | null; tema: string; mensajes: number; primera_vez: string; ultima_vez: string; estado: Estado; acepta_promociones: boolean; no_contactar: boolean; notas: string | null; cliente: string | null }
@@ -37,6 +38,7 @@ export default function InteresadosPage() {
     <div className="space-y-4">
       <PageHeader title="Interesados" subtitle="Todas las personas que escribieron por WhatsApp, aunque no hayan reservado. Esta lista no se borra sola." />
       {error && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+      <EnvioMasivoPanel />
       <Panel title={`${filas?.length ?? 0} personas`} subtitle="Para escribirles promociones, deben haberte dado permiso (marca «Acepta promociones»). Quien pidió no ser contactado queda excluido.">
         <div className="flex flex-wrap items-center gap-2">
           <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar número, nombre o mensaje…" className={`${selec} min-w-[14rem] flex-1`} />

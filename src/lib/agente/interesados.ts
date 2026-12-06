@@ -48,3 +48,24 @@ export function origenesDelAviso(payload: unknown): Map<string, string> {
   } catch { /* sin origen */ }
   return m;
 }
+
+// ---- Permiso para promociones (opt-in) ----
+/** "quiero recibir promociones", "me interesan las novedades", "promos": el cliente acepta recibir mensajes comerciales. */
+export function aceptaPromociones(texto: string): boolean {
+  const n = texto.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!n || n.split(" ").length > 12) return false;
+  if (/\b(no|nada de|sin)\b.{0,20}\b(promo|oferta|novedad|descuento)/.test(n)) return false;
+  return /\b(quiero|quisiera|me gustaria|me interesa\w*|mandame|enviame|avisame|si)\b.{0,30}\b(promo\w*|ofertas?|novedades|descuentos?)\b/.test(n) || /^(promos?|promociones|novedades|ofertas)$/.test(n);
+}
+export const TEXTO_ACEPTA_PROMOCIONES = "¡Listo! Te avisaremos de promociones y novedades de Estudio Levels. Si ya no quieres recibirlas, escribe *baja* y lo registramos.";
+
+/** Marca el permiso (o la baja) del contacto. Mejor esfuerzo: nunca rompe la atención. */
+export async function marcarPromociones(db: any, tenantId: string, telefono: string | null, estado: "acepta" | "baja"): Promise<void> {
+  try {
+    const tel = (telefono ?? "").replace(/\D/g, "");
+    if (tel.length < 8) return;
+    const cambios = estado === "acepta" ? { acepta_promociones: true, no_contactar: false, acepta_desde: new Date().toISOString() } : { acepta_promociones: false, no_contactar: true };
+    const r = await db.from("agent_leads").update(cambios).eq("tenant_id", tenantId).eq("telefono", tel);
+    if (r.error && estado === "acepta") await db.from("agent_leads").update({ acepta_promociones: true, no_contactar: false }).eq("tenant_id", tenantId).eq("telefono", tel); // sin la migración 208
+  } catch { /* extra */ }
+}
