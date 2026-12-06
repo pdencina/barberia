@@ -1,0 +1,51 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createAdminSupabase } from "@/lib/supabase/server";
+import { verificarFirmaWebhook } from "@/lib/agente/webhook-firma";
+import { resolverDesafioWebhook } from "@/lib/agente/whatsapp-meta";
+import { extraerMensajesInstagram, hashContactoInstagram, responderInstagram, enviarTextoInstagram, TEXTO_SIN_RESPUESTA_INSTAGRAM } from "@/lib/agente/instagram";
+import { crearRepositorioDatosNegocio } from "@/lib/agente/datos-negocio";
+import { registrarChat } from "@/lib/agente/chats";
+import { notify } from "@/lib/notify";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 30;
+
+// Meta verifica el webhook con GET (mismo token de verificación que WhatsApp).
+export async function GET(req: NextRequest) {
+  const desafio = resolverDesafioWebhook(req.nextUrl.searchParams, process.env.INSTAGRAM_VERIFY_TOKEN || process.env.WHATSAPP_VERIFY_TOKEN);
+  return desafio ? new NextResponse(desafio, { status: 200 }) : new NextResponse("forbidden", { status: 403 });
+}
+
+export async function POST(req: NextRequest) {
+  const crudo = await req.text();
+  const secreto = process.env.INSTAGRAM_APP_SECRET || process.env.WHATSAPP_APP_SECRET;
+  if (process.env.AGENTE_INSTAGRAM !== "1" || !verificarFirmaWebhook(req.headers.get("x-hub-signature-256"), crudo, secreto)) {
+    return new NextResponse(process.env.AGENTE_INSTAGRAM !== "1" ? "ok" : "forbidden", { status: process.env.AGENTE_INSTAGRAM !== "1" ? 200 : 403 });
+  }
+  let payload: unknown;
+  try { payload = JSON.parse(crudo); } catch { return new NextResponse("ok", { status: 200 }); }
+  const sal = process.env.AGENTE_CONTACT_HASH_SALT, token = process.env.INSTAGRAM_ACCESS_TOKEN ?? "";
+  if (!sal || !token) return new NextResponse("ok", { status: 200 });
+  const db = createAdminSupabase();
+  for (const m of extraerMensajesInstagram(payload)) {
+    try {
+      const n = await db.from("agent_whatsapp_settings").select("tenant_id,instagram_enabled").eq("instagram_account_id", m.cuentaId).maybeSingle();
+      if (n.error || !n.data || n.data.instagram_enabled !== true) continue;
+      const tenantId = String(n.data.tenant_id), hash = hashContactoInstagram(sal, tenantId, m.remitenteId);
+      const claim = await db.rpc("agent_claim_whatsapp_event", { p_event_key: `ig:${m.mid}`, p_tenant_id: tenantId, p_contact_hash: hash, p_message_hash: hash, p_received_at: new Date().toISOString() });
+      if (claim.error || claim.data?.repetido) continue;
+      const baja = await db.from("agent_contact_optouts").select("id").eq("tenant_id", tenantId).eq("contact_hash", hash).maybeSingle();
+      if (baja.data) continue;
+      await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "entrante", tipo: "texto", texto: `[instagram] ${m.texto}` });
+      const datos = await crearRepositorioDatosNegocio(db).datosDelNegocio(tenantId);
+      const respuesta = responderInstagram(m.texto, datos);
+      const texto = respuesta ?? TEXTO_SIN_RESPUESTA_INSTAGRAM;
+      const ok = await enviarTextoInstagram({ cuentaId: m.cuentaId, para: m.remitenteId, texto }, { token, version: process.env.INSTAGRAM_API_VERSION || "v21.0", fetch: (u, o) => fetch(u, { ...o, signal: AbortSignal.timeout(5000) }) });
+      if (ok) await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "saliente", tipo: "texto", texto });
+      if (respuesta === null) {
+        await notify({ tenantId, kind: "whatsapp_attention", roles: ["admin"], title: "💬 Un cliente necesita atención por Instagram", body: `Preguntó: «${m.texto.replace(/\s+/g, " ").slice(0, 140)}». Respóndele desde Instagram.`, url: "/dashboard/whatsapp-chats" });
+      }
+    } catch { /* un mensaje con problema no frena a los demás */ }
+  }
+  return new NextResponse("ok", { status: 200 });
+}
