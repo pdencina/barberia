@@ -5,6 +5,7 @@ import { resolverDesafioWebhook } from "@/lib/agente/whatsapp-meta";
 import { extraerMensajesInstagram, hashContactoInstagram, responderInstagram, enviarTextoInstagram, TEXTO_SIN_RESPUESTA_INSTAGRAM } from "@/lib/agente/instagram";
 import { crearRepositorioDatosNegocio } from "@/lib/agente/datos-negocio";
 import { registrarChat } from "@/lib/agente/chats";
+import { createHash } from "node:crypto";
 import { notify } from "@/lib/notify";
 import { crearIaNegocio } from "@/lib/agente/ia-negocio";
 import { esConsultable } from "@/lib/agente/whatsapp-webhook";
@@ -36,8 +37,11 @@ export async function POST(req: NextRequest) {
       const n = await db.from("agent_whatsapp_settings").select("tenant_id,instagram_enabled").eq("instagram_account_id", m.cuentaId).maybeSingle();
       if (n.error || !n.data || n.data.instagram_enabled !== true) continue;
       const tenantId = String(n.data.tenant_id), hash = hashContactoInstagram(sal, tenantId, m.remitenteId);
-      const claim = await db.rpc("agent_claim_whatsapp_event", { p_event_key: `ig:${m.mid}`, p_tenant_id: tenantId, p_contact_hash: hash, p_message_hash: hash, p_received_at: new Date().toISOString() });
-      if (claim.error || claim.data?.repetido) continue;
+      // La función de la base exige clave "agente-entrada-v1:" + 64 hex y huella del mensaje de 64 hex.
+      const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+      const claim = await db.rpc("agent_claim_whatsapp_event", { p_event_key: `agente-entrada-v1:${sha(`instagram:${tenantId}:${m.mid}`)}`, p_tenant_id: tenantId, p_contact_hash: hash, p_message_hash: sha(m.texto), p_received_at: new Date().toISOString() });
+      if (claim.error) { console.error("[instagram] no se pudo registrar el evento", claim.error.message); continue; }
+      if (claim.data?.repetido) continue;
       const baja = await db.from("agent_contact_optouts").select("id").eq("tenant_id", tenantId).eq("contact_hash", hash).maybeSingle();
       if (baja.data) continue;
       await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "entrante", tipo: "texto", texto: m.texto });

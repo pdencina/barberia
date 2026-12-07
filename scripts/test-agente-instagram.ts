@@ -19,3 +19,8 @@ ok(hashContactoInstagram("s", "t", "123") !== hashContactoInstagram("s", "t", "1
   ok(await enviarTextoInstagram({ cuentaId: "x", para: "11111", texto: "hola" }, { token: "t", version: "v21.0", fetch: f }) === false, "cuenta inválida");
   console.log(fallos ? `${fallos} fallas` : "OK instagram"); process.exit(fallos ? 1 : 0);
 })();
+// Formato que exige la función agent_claim_whatsapp_event de la base.
+import { createHash } from "node:crypto";
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+const clave = `agente-entrada-v1:${sha("instagram:tenant:mid123")}`;
+if (!/^agente-entrada-v1:[a-f0-9]{64}$/.test(clave) || !/^[a-f0-9]{64}$/.test(sha("hola")) || !/^[a-f0-9]{64}$/.test(hashContactoInstagram("s", "t", "123"))) { console.error("FALLA formato de clave"); process.exit(1); }

@@ -46,6 +46,7 @@ export async function enviarTextoInstagram(args: { cuentaId: string; para: strin
       method: "POST", redirect: "error", headers: { Authorization: `Bearer ${deps.token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ recipient: { id: args.para }, message: { text: args.texto.slice(0, 1000) } }),
     });
-    return res.status >= 200 && res.status < 300;
+    if (res.status < 200 || res.status >= 300) { let motivo = ""; try { const j: any = await (res as any).json(); motivo = String(j?.error?.message ?? "").slice(0, 200); } catch { /* sin cuerpo */ } console.error(`[instagram] envío rechazado ${res.status} ${motivo}`); return false; }
+    return true;
   } catch { return false; }
 }
