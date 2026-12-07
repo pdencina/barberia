@@ -6,6 +6,8 @@ import { extraerMensajesInstagram, hashContactoInstagram, responderInstagram, en
 import { crearRepositorioDatosNegocio } from "@/lib/agente/datos-negocio";
 import { registrarChat } from "@/lib/agente/chats";
 import { notify } from "@/lib/notify";
+import { crearIaNegocio } from "@/lib/agente/ia-negocio";
+import { esConsultable } from "@/lib/agente/whatsapp-webhook";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -36,9 +38,13 @@ export async function POST(req: NextRequest) {
       if (claim.error || claim.data?.repetido) continue;
       const baja = await db.from("agent_contact_optouts").select("id").eq("tenant_id", tenantId).eq("contact_hash", hash).maybeSingle();
       if (baja.data) continue;
-      await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "entrante", tipo: "texto", texto: `[instagram] ${m.texto}` });
+      await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "entrante", tipo: "texto", texto: m.texto });
       const datos = await crearRepositorioDatosNegocio(db).datosDelNegocio(tenantId);
-      const respuesta = responderInstagram(m.texto, datos);
+      let respuesta = responderInstagram(m.texto, datos);
+      // Sin respuesta fija: la misma IA de WhatsApp (contexto del negocio, memoria de la conversación, topes de uso).
+      if (respuesta === null && esConsultable(m.texto)) {
+        try { respuesta = await Promise.race([crearIaNegocio(db)(tenantId, m.texto, datos, hash), new Promise<null>((r) => setTimeout(() => r(null), 9000))]); } catch { respuesta = null; }
+      }
       const texto = respuesta ?? TEXTO_SIN_RESPUESTA_INSTAGRAM;
       const ok = await enviarTextoInstagram({ cuentaId: m.cuentaId, para: m.remitenteId, texto }, { token, version: process.env.INSTAGRAM_API_VERSION || "v21.0", fetch: (u, o) => fetch(u, { ...o, signal: AbortSignal.timeout(5000) }) });
       if (ok) await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "saliente", tipo: "texto", texto });
