@@ -34,7 +34,14 @@ export async function POST(req: NextRequest) {
   if (process.env.AGENTE_IA_USO_LOG === "1") console.info(`[instagram] eventos=${mensajes.length}`);
   for (const m of mensajes) {
     try {
-      const n = await db.from("agent_whatsapp_settings").select("tenant_id,instagram_enabled").eq("instagram_account_id", m.cuentaId).maybeSingle();
+      let n: any = await db.from("agent_whatsapp_settings").select("tenant_id,instagram_enabled").eq("instagram_account_id", m.cuentaId).maybeSingle();
+      if (!n.error && !n.data) {
+        // Meta puede entregar otro identificador de la misma cuenta. Si hay un único negocio con Instagram activado, es ese
+        // (el mensaje ya pasó la firma de Meta). Con varios negocios, solo se atiende el identificador registrado.
+        console.error(`[instagram] cuenta no registrada: ${m.cuentaId}`);
+        const todos = await db.from("agent_whatsapp_settings").select("tenant_id,instagram_enabled").eq("instagram_enabled", true).limit(2);
+        n = !todos.error && todos.data?.length === 1 ? { data: todos.data[0], error: null } : n;
+      }
       if (n.error || !n.data || n.data.instagram_enabled !== true) continue;
       const tenantId = String(n.data.tenant_id), hash = hashContactoInstagram(sal, tenantId, m.remitenteId);
       // La función de la base exige clave "agente-entrada-v1:" + 64 hex y huella del mensaje de 64 hex.
