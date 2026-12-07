@@ -35,6 +35,26 @@ export function AprenderPanel({ nombre, onVer }: { nombre: (contacto: string) =>
     } catch (e) { setError(e instanceof Error ? e.message : "No se pudo completar"); }
     setOcupado("");
   }
+  // «Solucionar con asistente OTI»: manda la falla a GitHub para que se corrija el código y se abra un pull request.
+  const [oti, setOti] = useState<Record<string, { estado: "enviando" | "enviado" | "error"; texto: string }>>({});
+  async function enviarOti(problema: string, solucion: string, clave: string) {
+    setOti((o) => ({ ...o, [clave]: { estado: "enviando", texto: "" } }));
+    try {
+      const r = await fetch("/api/agente/chats/solucionar-oti", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ problema, solucion }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error ?? "No se pudo enviar");
+      setOti((o) => ({ ...o, [clave]: { estado: "enviado", texto: j.numero ? `Enviado al asistente OTI (tarea ${j.numero}). Te llegará un aviso cuando esté listo para revisar.` : "Enviado al asistente OTI." } }));
+    } catch (e) { setOti((o) => ({ ...o, [clave]: { estado: "error", texto: e instanceof Error ? e.message : "No se pudo enviar" } })); }
+  }
+  const botonOti = (problema: string, solucion: string, clave: string) => {
+    const e = oti[clave];
+    return (
+      <span className="ml-2 inline-flex flex-wrap items-center gap-1.5 align-middle">
+        {e?.estado !== "enviado" && <button onClick={() => enviarOti(problema, solucion, clave)} disabled={e?.estado === "enviando"} className="rounded-lg border border-brand-blue/40 px-2 py-0.5 text-xs font-semibold text-brand-blue hover:bg-brand-blue/5 disabled:opacity-50">{e?.estado === "enviando" ? "Enviando…" : "Solucionar con asistente OTI"}</button>}
+        {e?.texto && <span role="status" className={`text-xs ${e.estado === "error" ? "text-red-600" : "text-emerald-700"}`}>{e.texto}</span>}
+      </span>
+    );
+  };
   async function solucionar() {
     if (!analisis) return;
     setOcupado("solucionar"); setError("");
@@ -110,7 +130,7 @@ export function AprenderPanel({ nombre, onVer }: { nombre: (contacto: string) =>
         <div className="mt-3 space-y-3 text-sm text-brand-dark">
           <p>{analisis.resumen}</p>
           <p className="text-xs text-brand-gray">Revisadas {analisis.revisadas} de {analisis.total} conversaciones de hoy.{analisis.ocultas ? ` No muestro ${analisis.ocultas} ya resueltas (las respondiste, las cerraste o su hora ya cambió en la agenda).` : ""}</p>
-          {analisis.fallas.length > 0 && <div><p className="font-semibold text-red-700">Para corregir</p><ul className="list-disc space-y-1 pl-5">{analisis.fallas.map((f, i) => <li key={i}>{f.problema}{f.solucion && <span className="text-brand-gray"> → {f.solucion}</span>}{ver(f.contacto)}{listo(f.contacto)}</li>)}</ul></div>}
+          {analisis.fallas.length > 0 && <div><p className="font-semibold text-red-700">Para corregir</p><ul className="list-disc space-y-1 pl-5">{analisis.fallas.map((f, i) => <li key={i}>{f.problema}{f.solucion && <span className="text-brand-gray"> → {f.solucion}</span>}{ver(f.contacto)}{listo(f.contacto)}{botonOti(f.problema, f.solucion, `f${i}`)}</li>)}</ul></div>}
           {analisis.pendientes.length > 0 && <div><p className="font-semibold text-amber-700">Siguen esperando</p><ul className="list-disc space-y-1 pl-5">{analisis.pendientes.map((f, i) => <li key={i}>{f.falta}{ver(f.contacto)}{listo(f.contacto)}</li>)}</ul></div>}
           {analisis.pendientes.some((p) => p.contacto) && !borradores && <button onClick={solucionar} disabled={!!ocupado} className="inline-flex items-center gap-1.5 rounded-xl bg-brand-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"><MessageSquare className="h-4 w-4" />{ocupado === "solucionar" ? "Preparando los mensajes…" : "Solucionar (escribirle a las personas)"}</button>}
           {borradores && (
