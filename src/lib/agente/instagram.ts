@@ -1,7 +1,10 @@
 // Agente en Instagram (mensajes directos). Lógica pura: extraer mensajes y enviar texto. Sin entorno global ni red propia.
 import { createHmac } from "node:crypto";
 import { responderFaq, datoSeguro, type DatosFaq } from "./faq-fija";
-import { esSoloSaludo, esVolver } from "./menu";
+import { esSoloSaludo, esVolver, opcionMenu, textoMenu, textoCurso, infoGeneral, RESPUESTA_OTRAS } from "./menu";
+import { opcionPropia, botonesValidos } from "./menu-propio";
+import { conLlamadaAReservar } from "./cta";
+import { textoManicure } from "./manicure";
 
 export interface MensajeInstagram { mid: string; cuentaId: string; remitenteId: string; texto: string }
 
@@ -52,9 +55,22 @@ export async function enviarTextoInstagram(args: { cuentaId: string; para: strin
   } catch { return false; }
 }
 
-/** Saludo del agente. Sin menú numerado (en Instagram aún no recuerda la opción elegida): se pide con palabras que sí entiende. */
-export function saludoInstagram(datos: DatosFaq | null): string {
-  const nombre = datos?.negocio.nombre && datoSeguro(datos.negocio.nombre) ? datos.negocio.nombre.trim() : null;
-  return `¡Hola! 👋 ${nombre ? `Soy el asistente de ${nombre}. ` : ""}¿En qué te puedo ayudar?\n\nEscríbeme lo que necesitas, por ejemplo:\n• *horarios*\n• *precios* o *servicios*\n• *ubicación*\n• *quiero reservar*\n• *curso de barbería*\n\nSi prefieres, cuéntame tu consulta y una persona del equipo te responderá.`;
-}
 export const esSaludoInstagram = (texto: string) => esSoloSaludo(texto) || esVolver(texto);
+
+export interface RespuestaMenu { texto?: string; derivar?: boolean; consulta?: string }
+/** Mismo menú y mismas opciones (1 a 5) que WhatsApp, siempre como texto (Instagram no tiene botones ni listas). null = no es del menú. */
+export function respuestaMenuInstagram(texto: string, datos: DatosFaq | null): RespuestaMenu | null {
+  if (esSaludoInstagram(texto)) return { texto: textoMenu(datos, "saludo") };
+  const op = opcionMenu(texto);
+  if (op === null) return null;
+  const propia = opcionPropia(op, botonesValidos(datos?.botones));
+  const otras: RespuestaMenu = { texto: RESPUESTA_OTRAS, derivar: true };
+  if (propia?.tipo === "otras") return otras;
+  if (propia?.tipo === "boton") return propia.boton.respuesta ? { texto: propia.boton.respuesta } : { consulta: propia.boton.titulo };
+  if (propia?.tipo === "reservar") return { consulta: "quiero reservar" };
+  if (op === 1) return { consulta: "quiero reservar" };
+  if (op === 2) return { texto: textoCurso() };
+  if (op === 3) { const info = infoGeneral(datos); return info ? { texto: conLlamadaAReservar(info, datos?.negocio.linkReserva) } : otras; }
+  if (op === 4) return otras;
+  return { texto: textoManicure() };
+}

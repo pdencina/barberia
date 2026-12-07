@@ -2,13 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { verificarFirmaWebhook } from "@/lib/agente/webhook-firma";
 import { resolverDesafioWebhook } from "@/lib/agente/whatsapp-meta";
-import { extraerMensajesInstagram, hashContactoInstagram, responderInstagram, enviarTextoInstagram, saludoInstagram, esSaludoInstagram, TEXTO_SIN_RESPUESTA_INSTAGRAM } from "@/lib/agente/instagram";
+import { extraerMensajesInstagram, hashContactoInstagram, responderInstagram, enviarTextoInstagram, respuestaMenuInstagram, TEXTO_SIN_RESPUESTA_INSTAGRAM } from "@/lib/agente/instagram";
 import { crearRepositorioDatosNegocio } from "@/lib/agente/datos-negocio";
 import { registrarChat } from "@/lib/agente/chats";
 import { createHash } from "node:crypto";
 import { notify } from "@/lib/notify";
 import { crearIaNegocio } from "@/lib/agente/ia-negocio";
 import { esConsultable } from "@/lib/agente/whatsapp-webhook";
+import { esTextoCurso } from "@/lib/agente/menu";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -53,7 +54,17 @@ export async function POST(req: NextRequest) {
       if (baja.data) continue;
       await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "entrante", tipo: "texto", texto: m.texto });
       const datos = await crearRepositorioDatosNegocio(db).datosDelNegocio(tenantId);
-      let respuesta = esSaludoInstagram(m.texto) ? saludoInstagram(datos) : responderInstagram(m.texto, datos);
+      const menu = respuestaMenuInstagram(m.texto, datos);
+      let respuesta: string | null = menu?.texto ?? responderInstagram(menu?.consulta ?? m.texto, datos);
+      let derivar = menu?.derivar === true;
+      // Después de ver el menú del curso, "malla", "valor", "fechas"... se responden con la IA solo del curso (igual que WhatsApp).
+      if (respuesta === null && menu === null) {
+        const ult = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", hash).eq("direccion", "saliente").gte("created_at", new Date(Date.now() - 30 * 60000).toISOString()).order("created_at", { ascending: false }).limit(1);
+        const enCurso = !ult.error && !!ult.data?.length && esTextoCurso(String(ult.data[0].texto));
+        if (enCurso) {
+          try { respuesta = await Promise.race([crearIaNegocio(db)(tenantId, m.texto, datos, hash, { soloCurso: true }), new Promise<null>((r) => setTimeout(() => r(null), 9000))]); } catch { respuesta = null; }
+        }
+      }
       // Sin respuesta fija: la misma IA de WhatsApp (contexto del negocio, memoria de la conversación, topes de uso).
       if (respuesta === null && esConsultable(m.texto)) {
         try { respuesta = await Promise.race([crearIaNegocio(db)(tenantId, m.texto, datos, hash), new Promise<null>((r) => setTimeout(() => r(null), 9000))]); } catch { respuesta = null; }
@@ -61,7 +72,7 @@ export async function POST(req: NextRequest) {
       const texto = respuesta ?? TEXTO_SIN_RESPUESTA_INSTAGRAM;
       const ok = await enviarTextoInstagram({ cuentaId: m.cuentaId, para: m.remitenteId, texto }, { token, version: process.env.INSTAGRAM_API_VERSION || "v21.0", fetch: (u, o) => fetch(u, { ...o, signal: AbortSignal.timeout(5000) }) });
       if (ok) await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "saliente", tipo: "texto", texto });
-      if (respuesta === null) {
+      if (respuesta === null || derivar) {
         await notify({ tenantId, kind: "whatsapp_attention", roles: ["admin"], title: "💬 Un cliente necesita atención por Instagram", body: `Preguntó: «${m.texto.replace(/\s+/g, " ").slice(0, 140)}». Respóndele desde Instagram.`, url: "/dashboard/whatsapp-chats" });
       }
     } catch (e) { console.error("[instagram] error", e instanceof Error ? e.message : "desconocido"); }
