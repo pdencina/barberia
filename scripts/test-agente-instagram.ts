@@ -32,3 +32,11 @@ import { createHash } from "node:crypto";
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const clave = `agente-entrada-v1:${sha("instagram:tenant:mid123")}`;
 if (!/^agente-entrada-v1:[a-f0-9]{64}$/.test(clave) || !/^[a-f0-9]{64}$/.test(sha("hola")) || !/^[a-f0-9]{64}$/.test(hashContactoInstagram("s", "t", "123"))) { console.error("FALLA formato de clave"); process.exit(1); }
+
+// Tras avisar que una persona atenderá, el agente no repite el aviso.
+import { yaDerivado, TEXTO_SIN_RESPUESTA_INSTAGRAM as AVISO } from "../src/lib/agente/instagram";
+import { strict as assertCallar } from "node:assert";
+assertCallar.equal(yaDerivado(AVISO), true);
+assertCallar.equal(yaDerivado("Hola, tenemos horas el martes"), false);
+assertCallar.equal(yaDerivado(null), false);
+console.log("ok: ya derivado");

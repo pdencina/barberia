@@ -86,3 +86,14 @@ export async function usuarioInstagram(idContacto: string, deps: { token: string
     return u || null;
   } catch { return null; }
 }
+
+/** Textos con los que el agente avisa que una persona atenderá. Tras enviarlos, el agente debe callar. */
+export function esAvisoDeDerivacion(texto: string): boolean {
+  const t = String(texto ?? "");
+  return t === TEXTO_SIN_RESPUESTA_INSTAGRAM || t === RESPUESTA_OTRAS;
+}
+
+/** ¿Lo último que dijo el agente fue avisar que una persona atenderá? Entonces no repite el aviso: solo responde si tiene una respuesta real. */
+export function yaDerivado(ultimoSalienteTexto: string | null | undefined): boolean {
+  return !!ultimoSalienteTexto && esAvisoDeDerivacion(ultimoSalienteTexto);
+}
