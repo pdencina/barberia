@@ -1,5 +1,6 @@
 "use client";
 
+import { CanalIcono } from "@/components/canal-icono";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MessageCircle, ArrowLeft, Bot, UserRound, RefreshCw, Send, Sparkles, Image as ImagenIcono, Pause, Play, Maximize2, Minimize2, GraduationCap, Paperclip } from "lucide-react";
 import { esMarcaPausa, estaPausado, medioDeTexto } from "@/lib/agente/pausa";
@@ -14,11 +15,14 @@ const ETIQUETAS: { clave: Etiqueta; titulo: string; corto: string; color: string
   { clave: "consulta", titulo: "Dudas y consultas hoy", corto: "Consulta", color: "bg-sky-100 text-sky-800" },
   { clave: "confirmacion", titulo: "De confirmación hoy", corto: "Confirmación", color: "bg-emerald-100 text-emerald-700" },
 ];
-interface Conv { pausado?: boolean; porConfirmar?: string | null; etiquetas?: Etiqueta[]; contacto: string; telefono: string | null; cliente: string | null; total: number; entrantes: number; ultimo: { texto: string; direccion: "entrante" | "saliente"; created_at: string } }
+interface Conv { canal?: "whatsapp" | "instagram"; usuario?: string | null; pausado?: boolean; porConfirmar?: string | null; etiquetas?: Etiqueta[]; contacto: string; telefono: string | null; cliente: string | null; total: number; entrantes: number; ultimo: { texto: string; direccion: "entrante" | "saliente"; created_at: string } }
 interface Ficha { cliente: string | null; proximas: { inicio: string; profesional: string; estado: string }[]; ultima?: { inicio: string; profesional: string; estado: string } | null; interesado: { tema: string; primeraVez: string; origen: string | null; mensajes: number } | null }
 interface Msg { id: string; direccion: "entrante" | "saliente"; tipo: string; texto: string; created_at: string }
 
 const telefonoBonito = (t: string | null) => { if (!t) return "Sin número"; const d = t.replace(/\D/g, ""); return d.startsWith("56") && d.length === 11 ? `+56 ${d[2]} ${d.slice(3, 7)} ${d.slice(7)}` : `+${d}`; };
+// Nombre que se muestra: el cliente registrado, o el usuario de Instagram, o el teléfono.
+const nombreConv = (c: Conv) => c.cliente ?? (c.canal === "instagram" ? (c.usuario ?? "Usuario de Instagram") : telefonoBonito(c.telefono));
+const contactoConv = (c: Conv) => (c.canal === "instagram" ? (c.usuario ?? "Instagram") : telefonoBonito(c.telefono));
 const hora = (iso: string) => new Date(iso).toLocaleString("es-CL", { timeZone: "America/Santiago", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 const cuando = (inicio: string) => { const [d, h] = inicio.split("T"); const [y, m, dd] = d.split("-").map(Number); return `${new Date(Date.UTC(y, m - 1, dd, 12)).toLocaleDateString("es-CL", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" })} a las ${h}`; };
 const TEMAS_FICHA: Record<string, string> = { curso: "el curso", barberia: "la barbería", otro: "información general" };
@@ -28,6 +32,7 @@ export default function WhatsappChatsPage() {
   const [convs, setConvs] = useState<Conv[] | null>(null);
   const [resumen, setResumen] = useState<Resumen | null>(null);
   const [filtro, setFiltro] = useState<Etiqueta | null>(null);
+  const [canalFiltro, setCanalFiltro] = useState<"todos" | "whatsapp" | "instagram">("todos");
   const [registrando, setRegistrando] = useState(false);
   const [comprension, setComprension] = useState<boolean | null>(null);
   const [dias, setDias] = useState(14);
@@ -169,8 +174,8 @@ export default function WhatsappChatsPage() {
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0f1f2e] via-[#12323a] to-[#1d4d4a] px-5 py-5 text-white shadow-sm sm:px-7">
         <div className="flex flex-wrap items-start gap-4">
           <div className="min-w-0 flex-1">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-white/80"><MessageCircle className="h-3.5 w-3.5" />WhatsApp</span>
-            <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Conversaciones</h1>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-white/80"><CanalIcono canal="whatsapp" className="h-3.5 w-3.5" /><CanalIcono canal="instagram" className="h-3.5 w-3.5" />WhatsApp e Instagram</span>
+            <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Mensajes</h1>
             <p className="mt-1 text-sm text-white/70">Lo que escriben los clientes y lo que responde el agente. Se borran solas a los {dias} días.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -203,21 +208,28 @@ export default function WhatsappChatsPage() {
       {error && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
 
       <AprenderPanel
-        nombre={(contacto) => { const c = convs?.find((x) => x.contacto === contacto); return c ? (c.cliente ?? telefonoBonito(c.telefono)) : null; }}
+        nombre={(contacto) => { const c = convs?.find((x) => x.contacto === contacto); return c ? nombreConv(c) : null; }}
         onVer={(contacto) => { const c = convs?.find((x) => x.contacto === contacto); if (c) { setFiltro(null); setElegida(c); setTimeout(() => hilo.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 300); } }}
       />
 
       <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
         <div className={`${elegida ? "hidden lg:block" : ""}`}>
           <Panel title="Conversaciones" subtitle={convs ? (filtro ? `${ETIQUETAS.find((e) => e.clave === filtro)?.titulo} · toca de nuevo el recuadro para ver todas` : `${convs.length} en los últimos ${dias} días`) : "Cargando…"}>
+            {convs && convs.some((c) => c.canal === "instagram") && (
+              <div className="mb-2 flex gap-1.5" role="group" aria-label="Filtrar por canal">
+                {([["todos", "Todos"], ["whatsapp", "WhatsApp"], ["instagram", "Instagram"]] as const).map(([k, t]) => (
+                  <button key={k} onClick={() => setCanalFiltro(k)} aria-pressed={canalFiltro === k} className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${canalFiltro === k ? "border-brand-blue bg-brand-blue/10 text-brand-blue" : "border-gray-200 text-brand-gray"}`}>{k !== "todos" && <CanalIcono canal={k} className="h-3.5 w-3.5" />}{t}</button>
+                ))}
+              </div>
+            )}
             {convs && convs.length === 0 && <p className="py-6 text-center text-sm text-brand-gray">Todavía no hay conversaciones guardadas.</p>}
             <div className="-mx-2 max-h-[60vh] space-y-1 overflow-y-auto px-2">
               {filtro && convs && !convs.some((c) => c.etiquetas?.includes(filtro)) && <p className="py-6 text-center text-sm text-brand-gray">No hay ninguna.</p>}
-              {(convs ?? []).filter((c) => !filtro || c.etiquetas?.includes(filtro)).map((c) => (
+              {(convs ?? []).filter((c) => (!filtro || c.etiquetas?.includes(filtro)) && (canalFiltro === "todos" || (c.canal ?? "whatsapp") === canalFiltro)).map((c) => (
                 <div key={c.contacto}>
                 <button onClick={() => setElegida(c)} className={`w-full rounded-xl border px-3 py-2 text-left transition-colors ${elegida?.contacto === c.contacto ? "border-brand-blue bg-brand-blue/5" : "border-gray-100 hover:border-brand-blue/40 dark:border-white/10"}`}>
-                  <div className="flex items-baseline justify-between gap-2"><span className="truncate text-sm font-semibold text-brand-dark">{c.cliente ?? telefonoBonito(c.telefono)}</span><span className="flex-shrink-0 text-[11px] text-brand-gray">{hace(c.ultimo.created_at)}</span></div>
-                  {c.cliente && <p className="text-[11px] text-brand-gray">{telefonoBonito(c.telefono)}</p>}
+                  <div className="flex items-baseline justify-between gap-2"><span className="flex min-w-0 items-center gap-1.5"><CanalIcono canal={c.canal ?? "whatsapp"} className="h-4 w-4 flex-shrink-0" /><span className="truncate text-sm font-semibold text-brand-dark">{nombreConv(c)}</span></span><span className="flex-shrink-0 text-[11px] text-brand-gray">{hace(c.ultimo.created_at)}</span></div>
+                  {c.cliente && <p className="text-[11px] text-brand-gray">{contactoConv(c)}</p>}
                   <p className="mt-0.5 truncate text-xs text-brand-gray">{c.ultimo.direccion === "saliente" ? "🤖 " : ""}{c.ultimo.texto}</p>
                   {c.etiquetas && c.etiquetas.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{ETIQUETAS.filter((e) => c.etiquetas?.includes(e.clave)).map((e) => <span key={e.clave} className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${e.color}`}>{e.corto}</span>)}</div>}
                 </button>
@@ -235,14 +247,14 @@ export default function WhatsappChatsPage() {
         </div>
 
         <div className={`${elegida ? "" : "hidden lg:block"}`}>
-          <Panel title={elegida ? (elegida.cliente ?? telefonoBonito(elegida.telefono)) : "Conversación"} subtitle={elegida ? telefonoBonito(elegida.telefono) : "Elige una conversación para verla"}>
+          <Panel title={elegida ? nombreConv(elegida) : "Conversación"} subtitle={elegida ? (elegida.canal === "instagram" ? `Instagram · ${contactoConv(elegida)}` : `WhatsApp · ${telefonoBonito(elegida.telefono)}`) : "Elige una conversación para verla"}>
             {!elegida && <div className="flex flex-col items-center gap-2 py-12 text-brand-gray"><MessageCircle className="h-8 w-8" /><p className="text-sm">Elige una conversación de la lista</p></div>}
             {elegida && (
               <div>
                 <button onClick={() => setElegida(null)} className="mb-2 inline-flex items-center gap-1 text-xs text-brand-gray lg:hidden"><ArrowLeft className="h-3.5 w-3.5" />Volver</button>
                 {ficha && (
                   <div className="mb-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-brand-dark dark:border-white/10 dark:bg-transparent">
-                    <p className="font-semibold">{ficha.cliente ? `Cliente: ${ficha.cliente}` : "Aún no es cliente registrado"}<span className="ml-2 text-xs font-normal text-brand-gray">{telefonoBonito(elegida.telefono)}</span></p>
+                    <p className="font-semibold">{ficha.cliente ? `Cliente: ${ficha.cliente}` : "Aún no es cliente registrado"}<span className="ml-2 text-xs font-normal text-brand-gray">{contactoConv(elegida)}</span></p>
                     {ficha.proximas.length > 0
                       ? <ul className="mt-1 space-y-0.5">{ficha.proximas.map((p, i) => <li key={i}>📅 <b>{cuando(p.inicio)}</b> con <b>{p.profesional}</b> <span className="text-xs text-brand-gray">({p.estado})</span></li>)}</ul>
                       : <p className="mt-1 text-brand-gray">📅 Sin próxima hora{ficha.ultima && <> · última visita: <b className="text-brand-dark">{cuando(ficha.ultima.inicio)}</b> con <b className="text-brand-dark">{ficha.ultima.profesional}</b> <span className="text-xs">({ficha.ultima.estado})</span></>}</p>}

@@ -74,3 +74,15 @@ export function respuestaMenuInstagram(texto: string, datos: DatosFaq | null): R
   if (op === 4) return otras;
   return { texto: textoManicure() };
 }
+
+/** Nombre de usuario de Instagram de quien escribe (una consulta; null si Meta no lo entrega). */
+export async function usuarioInstagram(idContacto: string, deps: { token: string; version: string; fetch: typeof fetch }): Promise<string | null> {
+  try {
+    if (!/^\d{5,30}$/.test(idContacto) || !deps.token.trim() || !/^v\d+\.\d+$/.test(deps.version)) return null;
+    const res = await deps.fetch(`https://graph.facebook.com/${deps.version}/${idContacto}?fields=username,name`, { headers: { Authorization: `Bearer ${deps.token}` }, redirect: "error" });
+    if (res.status < 200 || res.status >= 300) return null;
+    const j: any = await res.json();
+    const u = typeof j?.username === "string" && /^[A-Za-z0-9._]{1,40}$/.test(j.username) ? `@${j.username}` : (typeof j?.name === "string" ? j.name.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 60) : "");
+    return u || null;
+  } catch { return null; }
+}

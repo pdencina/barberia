@@ -183,10 +183,10 @@ export const PANTALLAS: EntradaOti[] = [
   },
   {
     id: "conversaciones-whatsapp",
-    titulo: "Conversaciones de WhatsApp",
+    titulo: "Mensajes (WhatsApp e Instagram)",
     para: "Administrador",
     claves: ["conversaciones de whatsapp", "chats del agente", "que escriben los clientes", "respuestas del agente"],
-    resumen: "«Conversaciones de WhatsApp» muestra lo que escriben los clientes y lo que responde el agente automatico.",
+    resumen: "«Mensajes» muestra lo que escriben los clientes por WhatsApp e Instagram y lo que responde el agente automatico.",
     ruta: "/dashboard/whatsapp-chats",
   },
   {

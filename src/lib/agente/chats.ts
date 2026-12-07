@@ -3,7 +3,7 @@
 export const DIAS_CONSERVAR_CHATS = 14;
 export type DireccionChat = "entrante" | "saliente";
 export type TipoChat = "texto" | "boton" | "imagen" | "documento" | "audio" | "plantilla" | "lista" | "archivo" | "otro";
-export interface RegistroChat { tenantId: string; contactHash: string; telefono: string | null; direccion: DireccionChat; tipo: TipoChat; texto: string; /** Solo si el mensaje llegó desde un anuncio de Meta. */ origen?: string }
+export interface RegistroChat { tenantId: string; contactHash: string; telefono: string | null; direccion: DireccionChat; tipo: TipoChat; texto: string; /** Solo si el mensaje llegó desde un anuncio de Meta. */ origen?: string; canal?: "whatsapp" | "instagram"; usuario?: string | null; contactoId?: string | null }
 
 const limpiar = (t: string) => t.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").slice(0, 2000);
 
@@ -43,7 +43,14 @@ export const olvidarFlagChats = (tenantId: string) => { cacheFlag.delete(tenantI
 export async function registrarChat(db: any, r: RegistroChat): Promise<void> {
   try {
     if (!r.texto || !(await registraChats(db, r.tenantId))) return;
-    await db.from("agent_chats").insert({ tenant_id: r.tenantId, contact_hash: r.contactHash, telefono: r.telefono ? r.telefono.replace(/\D/g, "").slice(0, 15) : null, direccion: r.direccion, tipo: r.tipo, texto: limpiar(r.texto) });
+    const fila = { tenant_id: r.tenantId, contact_hash: r.contactHash, telefono: r.telefono ? r.telefono.replace(/\D/g, "").slice(0, 15) : null, direccion: r.direccion, tipo: r.tipo, texto: limpiar(r.texto) };
+    if (r.canal === "instagram") {
+      const ext = { ...fila, canal: "instagram", usuario: r.usuario ?? null, contacto_id: r.contactoId ?? null };
+      const ins = await db.from("agent_chats").insert(ext);
+      if (ins.error) await db.from("agent_chats").insert(fila); // falta la migración 210: se guarda igual, sin canal
+      return;
+    }
+    await db.from("agent_chats").insert(fila);
   } catch { /* sin tabla o falla: la atención sigue igual */ }
 }
 
