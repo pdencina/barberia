@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { verificarFirmaWebhook } from "@/lib/agente/webhook-firma";
 import { resolverDesafioWebhook } from "@/lib/agente/whatsapp-meta";
-import { extraerMensajesInstagram, hashContactoInstagram, responderInstagram, enviarTextoInstagram, usuarioInstagram, respuestaMenuInstagram, TEXTO_SIN_RESPUESTA_INSTAGRAM } from "@/lib/agente/instagram";
+import { extraerMensajesInstagram, hashContactoInstagram, responderInstagram, enviarTextoInstagram, usuarioInstagram, respuestaMenuInstagram, TEXTO_SIN_RESPUESTA_INSTAGRAM, debeCallarse } from "@/lib/agente/instagram";
 import { crearRepositorioDatosNegocio } from "@/lib/agente/datos-negocio";
 import { registrarChat } from "@/lib/agente/chats";
 import { createHash } from "node:crypto";
@@ -59,6 +59,9 @@ export async function POST(req: NextRequest) {
       usuario = !previo.error && previo.data?.length ? String(previo.data[0].usuario) : await usuarioInstagram(m.remitenteId, apiIg);
       const canal = { canal: "instagram" as const, usuario, contactoId: m.remitenteId };
       await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "entrante", tipo: "texto", texto: m.texto, ...canal });
+      // Si ya se avisó que una persona atenderá, el agente deja de escribir (no repite el mismo aviso).
+      const ultimo = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", hash).eq("direccion", "saliente").gte("created_at", new Date(Date.now() - 12 * 3600000).toISOString()).order("created_at", { ascending: false }).limit(1);
+      if (!ultimo.error && debeCallarse(ultimo.data?.[0]?.texto, m.texto)) continue;
       const datos = await crearRepositorioDatosNegocio(db).datosDelNegocio(tenantId);
       const menu = respuestaMenuInstagram(m.texto, datos);
       let respuesta: string | null = menu?.texto ?? responderInstagram(menu?.consulta ?? m.texto, datos);

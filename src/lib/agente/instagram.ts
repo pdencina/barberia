@@ -86,3 +86,15 @@ export async function usuarioInstagram(idContacto: string, deps: { token: string
     return u || null;
   } catch { return null; }
 }
+
+/** Textos con los que el agente avisa que una persona atenderá. Tras enviarlos, el agente debe callar. */
+export function esAvisoDeDerivacion(texto: string): boolean {
+  const t = String(texto ?? "");
+  return t === TEXTO_SIN_RESPUESTA_INSTAGRAM || t === RESPUESTA_OTRAS;
+}
+
+/** Con la conversación ya derivada a una persona, solo "menú"/"volver" la devuelve al agente; lo demás ("oka", "gracias") no se responde. */
+export function debeCallarse(ultimoSalienteTexto: string | null | undefined, mensaje: string): boolean {
+  if (!ultimoSalienteTexto || !esAvisoDeDerivacion(ultimoSalienteTexto)) return false;
+  return !esVolver(mensaje);
+}
