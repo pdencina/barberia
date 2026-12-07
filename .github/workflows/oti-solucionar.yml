@@ -1,0 +1,32 @@
+# Asistente OTI: cuando una issue recibe la etiqueta "oti-solucionar" (botón
+# "Solucionar con asistente OTI" en Mensajes), toma la tarea, corrige el código
+# y abre un pull request hacia main. NUNCA hace merge: lo aprueba una persona.
+name: OTI solucionar
+
+on:
+  issues:
+    types: [labeled]
+
+jobs:
+  oti:
+    if: github.event.label.name == 'oti-solucionar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          label_trigger: oti-solucionar
+          prompt: |
+            Resuelve la tarea de la issue #${{ github.event.issue.number }} siguiendo
+            estrictamente las instrucciones de su cuerpo. Lee CLAUDE.md y AGENTS.md primero.
+            Abre un pull request hacia main. No hagas merge ni toques .env ni la base de datos.
+          claude_args: |
+            --max-turns 40
