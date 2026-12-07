@@ -1,6 +1,7 @@
 // Agente en Instagram (mensajes directos). Lógica pura: extraer mensajes y enviar texto. Sin entorno global ni red propia.
 import { createHmac } from "node:crypto";
-import { responderFaq, type DatosFaq } from "./faq-fija";
+import { responderFaq, datoSeguro, type DatosFaq } from "./faq-fija";
+import { esSoloSaludo, esVolver } from "./menu";
 
 export interface MensajeInstagram { mid: string; cuentaId: string; remitenteId: string; texto: string }
 
@@ -50,3 +51,10 @@ export async function enviarTextoInstagram(args: { cuentaId: string; para: strin
     return true;
   } catch { return false; }
 }
+
+/** Saludo del agente. Sin menú numerado (en Instagram aún no recuerda la opción elegida): se pide con palabras que sí entiende. */
+export function saludoInstagram(datos: DatosFaq | null): string {
+  const nombre = datos?.negocio.nombre && datoSeguro(datos.negocio.nombre) ? datos.negocio.nombre.trim() : null;
+  return `¡Hola! 👋 ${nombre ? `Soy el asistente de ${nombre}. ` : ""}¿En qué te puedo ayudar?\n\nEscríbeme lo que necesitas, por ejemplo:\n• *horarios*\n• *precios* o *servicios*\n• *ubicación*\n• *quiero reservar*\n• *curso de barbería*\n\nSi prefieres, cuéntame tu consulta y una persona del equipo te responderá.`;
+}
+export const esSaludoInstagram = (texto: string) => esSoloSaludo(texto) || esVolver(texto);
