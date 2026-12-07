@@ -12,7 +12,7 @@ import { enlacesPedidos } from "./archivos";
 import { opcionMenu, esSaludo, esSoloSaludo, esVolver, esConsultaLarga, textoMenu, infoGeneral, CONSULTA_POR_OPCION, RESPUESTA_OTRAS } from "./menu";
 import { manejarReservaChat, VIGENCIA_MIN, type EstadoChat, type CampoIndicador, type ResultadoCreacion, type ListaReserva } from "./reserva-chat";
 import { responderPrecioServicio } from "./precio-servicio";
-import { responderMiCita, type BuscarCitas } from "./mi-cita";
+import { responderMiCita, preguntaPorSuCita, type BuscarCitas } from "./mi-cita";
 import { servicioPedido, introServicio } from "./servicio-profesional";
 import { responderServicioProfesional, type ServiciosPorProfesional } from "./servicio-profesional";
 import { dudaDeHorario, confirmarHorario, responderHorarioProfesional, type HorariosProfesionales } from "./horario-profesional";
@@ -449,7 +449,8 @@ export function crearManejadoresWebhook(config: {
                     }
                     // Entender antes de responder: si falta información, se pregunta; si necesita a una persona, va con un resumen.
                     // No interviene en saludos, opciones del menú, avisos ya reconocidos ni en medio de una reserva.
-                    if (!reiniciado && respuestaFaq === null && deps.comprender && tipo === "desconocido" && entradaTexto && !esBoton && esConsultable(text) && !esCierreConversacion(text) && !esAfirmativoSuelto(text) && !tipoDeAviso(text) && !respuestaDeAtraso(text,datosNegocio)) {
+                    // Tampoco cuando pregunta por una reserva que ya existe: primero se revisa la agenda (paso 0c), no se deriva sin datos.
+                    if (!reiniciado && respuestaFaq === null && deps.comprender && tipo === "desconocido" && entradaTexto && !esBoton && !(deps.buscarCitas && preguntaPorSuCita(text)) && esConsultable(text) && !esCierreConversacion(text) && !esAfirmativoSuelto(text) && !tipoDeAviso(text) && !respuestaDeAtraso(text,datosNegocio)) {
                       try {
                         const enCurso = chat ? await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()) : null;
                         const cambiando = chat?.precargado ? await chat.precargado(n.tenantId,p.remitenteHash,deps.ahora()) : null;

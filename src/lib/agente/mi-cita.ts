@@ -28,7 +28,15 @@ const PIDE = "Claro, te ayudo a revisarlo. Envíame el *correo* con el que reser
 // "¿Nicolás tiene hora?" pregunta por horas libres, no por una reserva propia.
 const BUSCA_HORA = /\b(?:tiene|tienen|hay|queda|quedan)\b.{0,25}\b(?:hora|horas|cupo|cupos|disponib\w*)\b/;
 const SUYA = /\b(?:mi|tengo|agende|reserve|agendada|reservada|confirmada|codigo|correo)\b/;
-export const preguntaPorSuCita = (texto: string) => { const t = normalizar(texto); return !(BUSCA_HORA.test(t) && !SUYA.test(t)) && PREGUNTAS.some((r) => r.test(t)); };
+// "Tengo una reserva a nombre de Agustín", "consulto por la hora a nombre de ...": habla de una reserva que ya existe.
+// Si pide cancelarla o cambiarla, no se toma aquí (eso sigue su propio flujo).
+const A_NOMBRE = new RegExp(`\\b${CITA}\\b.{0,30}\\b(?:a|al|en) nombre de\\b|\\b(?:a|al) nombre de\\b.{0,60}\\b(?:hora|cita|reserva)\\b|\\b(?:tengo|tenia|tenemos|hay) ${CITA}\\b.{0,15}\\bnombre\\b`);
+const CAMBIA = /\b(?:cancel\w*|anular|anula|cambiar|cambio|mover|reagendar|reprogramar|postergar|adelantar|atrasar)\b/;
+export const preguntaPorSuCita = (texto: string) => {
+  const t = normalizar(texto);
+  if (BUSCA_HORA.test(t) && !SUYA.test(t)) return false;
+  return PREGUNTAS.some((r) => r.test(t)) || (A_NOMBRE.test(t) && !CAMBIA.test(t));
+};
 
 /** El correo o código que vino en el mensaje. Un código suelto es el mensaje completo ("UJ6N4") o va después de la palabra "código". */
 export function identificador(texto: string): Identificador | null {

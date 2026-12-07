@@ -100,3 +100,7 @@ Cambios de datos hechos con OK de Nico: 2.138 clientes de Levels marcados como "
 - 2026-11-26 · Claude · `claude/totem-sin-cita`: caso «sin cita» en el tótem = código mal escrito (6 por G). Pantalla nueva para corregir o avisar al equipo.
 - Citas completadas sin cobro se pueden pagar en el tótem; las ya cobradas (POS o tótem) se rechazan, también en efectivo. Sin SQL.
 - tsc y scripts test-kiosk-* en pruebas OK; falta ver la pantalla en el tótem.
+
+- 2026-12-07 · Claude · `oti/issue-673-reserva-a-nombre` (issue #673): «tengo una reserva a nombre de X» se derivaba al equipo sin datos porque el paso de comprensión corría antes de revisar la agenda.
+- Ahora la consulta por una reserva existente (incluye «a nombre de», sin cancelar/cambiar) salta la comprensión y va a `mi-cita` (busca por su número; si no, pide correo o código). Sin SQL.
+- tsc limpio y 77 scripts test-agente-* OK (nueva: test-agente-reserva-a-nombre.ts); falta probar con WhatsApp real.
