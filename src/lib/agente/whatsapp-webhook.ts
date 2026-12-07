@@ -16,7 +16,7 @@ import { responderMiCita, type BuscarCitas } from "./mi-cita";
 import { servicioPedido, introServicio } from "./servicio-profesional";
 import { responderServicioProfesional, type ServiciosPorProfesional } from "./servicio-profesional";
 import { dudaDeHorario, confirmarHorario, responderHorarioProfesional, type HorariosProfesionales } from "./horario-profesional";
-import { responderDisponibilidad, ahoraChile, sumar, textoDeFecha, type DependenciasDisponibilidad } from "./disponibilidad";
+import { responderDisponibilidad, textoSinAgenda, ahoraChile, sumar, textoDeFecha, type DependenciasDisponibilidad } from "./disponibilidad";
 import { manejarAdmin, pideHorario, conAvisos, type OperacionesAdmin } from "./admin";
 import { manejarConsultaAdmin, botonesDeConsulta, esBotonDeConsulta, TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO, TEXTO_IMAGEN_CLIENTE, type OperacionesConsulta } from "./consultas";
 import type { Decision } from "./comprension";
@@ -653,7 +653,11 @@ export function crearManejadoresWebhook(config: {
                               }
                             }
                           }
-                        } catch { /* agenda no disponible o demora: se sigue con la FAQ */ }
+                        } catch {
+                          // Agenda no disponible o demora: si era una pregunta de horas, se dice que no se pudo revisar y se deriva (antes la IA contestaba solo con el enlace).
+                          const sinAgenda = respuestaFaq === null ? textoSinAgenda(consulta,datosNegocio) : null;
+                          if (sinAgenda) { respuestaFaq = sinAgenda; derivarChat = true; }
+                        }
                       }
                       if (respuestaFaq === null) {
                         const faq = responderFaq(consulta,datosNegocio);

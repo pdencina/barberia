@@ -14,10 +14,12 @@ function distancia(a: string, b: string): number {
   for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
   return d[a.length][b.length];
 }
-/** ¿La palabra escrita `w` es la palabra `tok` de un nombre? Igual, inicio (4+ letras), misma pronunciación o una letra de diferencia (5+ letras). */
+/** ¿La palabra escrita `w` es la palabra `tok` de un nombre? Igual, inicio (4+ letras, en ambos sentidos: "mati"/"Matías", "nicolas"/"Nico"), misma pronunciación o una letra de diferencia (5+ letras). */
 export function palabraCalza(w: string, tok: string): boolean {
   if (w === tok) return true;
   if (w.length >= 4 && tok.startsWith(w)) return true;
+  // Apodo cargado en la agenda y nombre completo escrito por el cliente: el profesional "Nico Pérez" y "¿para cuándo tiene hora Nicolás?".
+  if (tok.length >= 4 && w.length - tok.length <= 4 && w.startsWith(tok)) return true;
   const a = fonetica(w), b = fonetica(tok);
   if (a.length >= 3 && a === b) return true;
   return a.length >= 5 && b.length >= 5 && distancia(a, b) <= 1;

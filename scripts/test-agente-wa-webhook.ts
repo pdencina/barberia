@@ -82,7 +82,13 @@ async function pruebasDisponibilidad(){
   { // si la agenda falla, se sigue con la FAQ y luego una persona
     const {f}=armar(async()=>{throw new Error("ERROR_PRIVADO");});
     await enviar(f,"matias tiene hora a las 3?");
-    check("disponibilidad: error de agenda deriva a una persona sin filtrar el error",f.sent[0]==="Te contactará una persona."&&f.notices.length===1&&!JSON.stringify(f.sent).includes("ERROR_PRIVADO"));
+    check("disponibilidad: error de agenda dice que no pudo revisarla, deja el enlace y deriva sin filtrar el error",f.sent[0].startsWith("En este momento no pude revisar la agenda de *Matías Soto*")&&f.sent[0].includes("https://synthetic.invalid/local-A/matias-soto")&&f.notices.length===1&&!JSON.stringify(f.sent).includes("ERROR_PRIVADO"));
+  }
+  { // issue #672: con la agenda caída, la IA no debe contestar solo con el enlace de reserva como si fuera la disponibilidad
+    let ia=false;
+    const {f}=armar(async()=>{throw new Error("ERROR_PRIVADO");});(f.deps as any).ia=async()=>{ia=true;return "Puedes reservar directamente en su agenda: https://synthetic.invalid/local-A/matias-soto.";};
+    await enviar(f,"¿Para cuándo tiene hora Matías?");
+    check("disponibilidad #672: agenda caída → aviso honesto + derivación, sin pasar por la IA",!ia&&f.sent.length===1&&f.sent[0].includes("no pude revisar la agenda")&&f.sent[0].includes("te confirme la disponibilidad")&&f.notices.length===1);
   }
   { // sin la dependencia el comportamiento es el de antes
     const {f}=armar(undefined);
@@ -226,7 +232,7 @@ async function pruebasDisponibilidad(){
   { // agenda que no responde a tiempo: se corta y se sigue con la FAQ
     const {f}=armar(()=>new Promise(()=>{}));
     const t0=Date.now();await enviar(f,"matias tiene hora a las 3?");
-    check("disponibilidad: si la agenda no responde en 6 s deriva a una persona",f.sent[0]==="Te contactará una persona."&&Date.now()-t0<9000);
+    check("disponibilidad: si la agenda no responde en 6 s lo dice y deriva a una persona",f.sent[0].startsWith("En este momento no pude revisar la agenda de *Matías Soto*")&&f.notices.length===1&&Date.now()-t0<9000);
   }
 }
 async function pruebasFaq(){

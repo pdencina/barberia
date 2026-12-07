@@ -438,3 +438,23 @@ export async function responderDisponibilidad(texto: unknown, datos: DatosFaq | 
   const conServicio = deps.servicio && r.oferta ? { ...r, oferta: { ...r.oferta, servicioId: deps.servicio.id } } : r;
   return nota ? { ...conServicio, texto: `${nota}\n\n${conServicio.texto}` } : conServicio;
 }
+
+/**
+ * La agenda no respondió (error o demora) a una pregunta clara de horas ("¿Para cuándo tiene hora Nicolás?").
+ * En vez de dejar que la IA conteste solo con el enlace como si fuera la respuesta, se dice con honestidad que no se pudo revisar,
+ * se deja el enlace (del profesional nombrado, o el general) y se avisa que una persona confirmará. null = no era una consulta de horas.
+ */
+export function textoSinAgenda(texto: unknown, datos: DatosFaq | null): string | null {
+  const t = mensajeAdmitido(texto);
+  if (!t) return null;
+  const perfiles = perfilesDe(datos);
+  if (perfiles.length === 0) return null;
+  const q = interpretar(t, ahoraChile(Date.now()).fecha, perfiles);
+  if (!q) return null;
+  const general = datos?.negocio.linkReserva && datoSeguro(datos.negocio.linkReserva) ? datos.negocio.linkReserva.trim() : null;
+  const P = q.profesionales.length === 1 ? q.profesionales[0] : null;
+  const enlace = P ? P.link : general;
+  if (!enlace) return null;
+  const quien = P ? ` de ${nombreNegrita(P.nombre)}` : "";
+  return bloque(`En este momento no pude revisar la agenda${quien} para confirmarte las horas libres.`, `Puedes verlas aquí:\n${enlace}`, "Le aviso al equipo para que te confirme la disponibilidad por aquí.");
+}

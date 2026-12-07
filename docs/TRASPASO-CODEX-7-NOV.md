@@ -100,3 +100,7 @@ Cambios de datos hechos con OK de Nico: 2.138 clientes de Levels marcados como "
 - 2026-11-26 · Claude · `claude/totem-sin-cita`: caso «sin cita» en el tótem = código mal escrito (6 por G). Pantalla nueva para corregir o avisar al equipo.
 - Citas completadas sin cobro se pueden pagar en el tótem; las ya cobradas (POS o tótem) se rechazan, también en efectivo. Sin SQL.
 - tsc y scripts test-kiosk-* en pruebas OK; falta ver la pantalla en el tótem.
+
+- 2026-12-07 · Claude · `claude/oti-672-para-cuando` (issue #672): "¿Para cuándo tiene hora Nicolás?" daba solo el enlace. "Nicolás" ahora calza con "Nico Pérez" y responde con sus horas reales.
+- Si la agenda falla o demora: aviso honesto + enlace + derivación al equipo, sin pasar por la IA. Sin SQL.
+- tsc y todos los scripts test-agente-* OK (prueba nueva test-agente-para-cuando); falta probar en WhatsApp real.
