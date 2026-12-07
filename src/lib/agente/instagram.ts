@@ -93,8 +93,7 @@ export function esAvisoDeDerivacion(texto: string): boolean {
   return t === TEXTO_SIN_RESPUESTA_INSTAGRAM || t === RESPUESTA_OTRAS;
 }
 
-/** Con la conversación ya derivada a una persona, solo "menú"/"volver" la devuelve al agente; lo demás ("oka", "gracias") no se responde. */
-export function debeCallarse(ultimoSalienteTexto: string | null | undefined, mensaje: string): boolean {
-  if (!ultimoSalienteTexto || !esAvisoDeDerivacion(ultimoSalienteTexto)) return false;
-  return !esVolver(mensaje);
+/** ¿Lo último que dijo el agente fue avisar que una persona atenderá? Entonces no repite el aviso: solo responde si tiene una respuesta real. */
+export function yaDerivado(ultimoSalienteTexto: string | null | undefined): boolean {
+  return !!ultimoSalienteTexto && esAvisoDeDerivacion(ultimoSalienteTexto);
 }

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { verificarFirmaWebhook } from "@/lib/agente/webhook-firma";
 import { resolverDesafioWebhook } from "@/lib/agente/whatsapp-meta";
-import { extraerMensajesInstagram, hashContactoInstagram, responderInstagram, enviarTextoInstagram, usuarioInstagram, respuestaMenuInstagram, TEXTO_SIN_RESPUESTA_INSTAGRAM, debeCallarse } from "@/lib/agente/instagram";
+import { extraerMensajesInstagram, hashContactoInstagram, responderInstagram, enviarTextoInstagram, usuarioInstagram, respuestaMenuInstagram, TEXTO_SIN_RESPUESTA_INSTAGRAM, yaDerivado } from "@/lib/agente/instagram";
 import { crearRepositorioDatosNegocio } from "@/lib/agente/datos-negocio";
 import { registrarChat } from "@/lib/agente/chats";
 import { createHash } from "node:crypto";
@@ -59,9 +59,9 @@ export async function POST(req: NextRequest) {
       usuario = !previo.error && previo.data?.length ? String(previo.data[0].usuario) : await usuarioInstagram(m.remitenteId, apiIg);
       const canal = { canal: "instagram" as const, usuario, contactoId: m.remitenteId };
       await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "entrante", tipo: "texto", texto: m.texto, ...canal });
-      // Si ya se avisó que una persona atenderá, el agente deja de escribir (no repite el mismo aviso).
+      // Si ya se avisó que una persona atenderá, el agente no repite el aviso: solo responde si tiene una respuesta real.
       const ultimo = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", hash).eq("direccion", "saliente").gte("created_at", new Date(Date.now() - 12 * 3600000).toISOString()).order("created_at", { ascending: false }).limit(1);
-      if (!ultimo.error && debeCallarse(ultimo.data?.[0]?.texto, m.texto)) continue;
+      const derivadoAntes = !ultimo.error && yaDerivado(ultimo.data?.[0]?.texto);
       const datos = await crearRepositorioDatosNegocio(db).datosDelNegocio(tenantId);
       const menu = respuestaMenuInstagram(m.texto, datos);
       let respuesta: string | null = menu?.texto ?? responderInstagram(menu?.consulta ?? m.texto, datos);
@@ -78,6 +78,8 @@ export async function POST(req: NextRequest) {
       if (respuesta === null && esConsultable(m.texto)) {
         try { respuesta = await Promise.race([crearIaNegocio(db)(tenantId, m.texto, datos, hash), new Promise<null>((r) => setTimeout(() => r(null), 9000))]); } catch { respuesta = null; }
       }
+      // Ya derivado y sin respuesta útil (o pidiendo otra vez "otras consultas"): se queda callado, sin avisar de nuevo.
+      if (derivadoAntes && (respuesta === null || derivar)) continue;
       const texto = respuesta ?? TEXTO_SIN_RESPUESTA_INSTAGRAM;
       const ok = await enviarTextoInstagram({ cuentaId: m.cuentaId, para: m.remitenteId, texto }, { token, version: process.env.INSTAGRAM_API_VERSION || "v21.0", fetch: (u, o) => fetch(u, { ...o, signal: AbortSignal.timeout(5000) }) });
       if (ok) await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "saliente", tipo: "texto", texto, ...canal });
