@@ -7,7 +7,7 @@ export type OpcionMenu = 1 | 2 | 3 | 4 | 5;
 // Mensajes largos que ninguna regla ni la IA entendió son una consulta real: los ve una persona, no se les muestra el menú.
 export const PALABRAS_CONSULTA_LARGA = 6;
 
-const SALUDO = /^(h?o+l+a+s?|holi+|wena+s?|weno+s?|hi|buenas|buenos dias|buen dia|buenas tardes|buenas noches|hey|hello|que tal|saludos|buenas buenas)( .*)?$/;
+const SALUDO = /^(h?o+l+[aio]*s?|holi+|wena+s?|weno+s?|hi|buenas|buenos dias|buen dia|buenas tardes|buenas noches|hey|hello|que tal|saludos|buenas buenas)( .*)?$/;
 
 export function esSaludo(texto: string): boolean {
   const n = normalizar(texto).replace(/[!¡.,]+/g, " ").replace(/\s+/g, " ").trim();
@@ -21,12 +21,12 @@ export function opcionMenu(texto: string): OpcionMenu | null {
 }
 
 // Saludo y nada más: reinicia la conversación. "hola quiero reservar" NO cuenta: trae una petición.
-const PALABRAS_SALUDO = new Set(["po", "poh", "pos", "amigo", "amigos", "hermano", "bro", "broder", "compadre", "compa", "socio", "cabros", "gente", "ahi", "oye", "cachai", "hola", "holi", "holaa", "ola", "buenas", "buenos", "buen", "dia", "dias", "tardes", "noches", "hey", "hello", "saludos", "que", "tal", "como", "estas", "estan", "todos", "todo", "bien", "a"]);
+const PALABRAS_SALUDO = new Set(["rey", "reina", "crack", "jefe", "jefa", "maestro", "viejo", "pana", "loco", "brother", "mi", "estimado", "estimada", "hermana", "amiga", "amigas", "bro", "po", "poh", "pos", "amigo", "amigos", "hermano", "bro", "broder", "compadre", "compa", "socio", "cabros", "gente", "ahi", "oye", "cachai", "hola", "holi", "holaa", "ola", "buenas", "buenos", "buen", "dia", "dias", "tardes", "noches", "hey", "hello", "saludos", "que", "tal", "como", "estas", "estan", "todos", "todo", "bien", "a"]);
 export function esSoloSaludo(texto: string): boolean {
   const n = normalizar(texto).replace(/[!¡¿?.,]+/g, " ").replace(/\s+/g, " ").trim();
   if (!n) return false;
   const palabras = n.split(" ");
-  return palabras.length <= 5 && /^(h?o+l+[ai]+s?|wena+s?|weno+s?|hi|buenas|buenos|buen|hey|hello|saludos)/.test(palabras[0]) && palabras.every((w) => PALABRAS_SALUDO.has(w) || /^h?o+l+a+s?$/.test(w) || /^wena+s?$/.test(w));
+  return palabras.length <= 5 && /^(h?o+l+[aio]*s?|wena+s?|weno+s?|hi|buenas|buenos|buen|hey|hello|saludos)/.test(palabras[0]) && palabras.every((w) => PALABRAS_SALUDO.has(w) || /^h?o+l+[aio]*s?$/.test(w) || /^wena+s?$/.test(w));
 }
 
 const VOLVER_EXACTO = new Set(["volver", "inicio", "salir", "atras", "reiniciar", "empezar de nuevo", "empezar otra vez", "de nuevo", "otra vez", "olvidalo", "no quiero", "ya no quiero", "cancelar", "menu"]);

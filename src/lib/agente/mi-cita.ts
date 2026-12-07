@@ -1,4 +1,5 @@
 // "¿Quedó agendada mi hora?" / "no me llegó el correo": se pide el correo o el código de reserva y se revisa en la agenda real.
+import { correoMalEscrito, textoCorreoInvalido } from "./correo";
 import { textoDeFecha } from "./disponibilidad";
 import { normalizar } from "./faq-fija";
 import { horaAmPm } from "../hora-ampm";
@@ -42,6 +43,8 @@ export function identificador(texto: string): Identificador | null {
 export async function responderMiCita(texto: string, hoy: string, buscar: BuscarCitas, telefono?: string): Promise<{ texto: string; sinResultado?: boolean } | null> {
   const pregunta = preguntaPorSuCita(texto);
   const id = identificador(texto);
+  // Correo con un error de tipeo ("...@gmailcom"): se pide corregirlo; no se busca ni se le avisa al equipo por eso.
+  if (!id) { const mal = correoMalEscrito(texto); if (mal) return { texto: textoCorreoInvalido(mal) }; }
   const sueltos = !!id && ("correo" in id ? texto.trim().toLowerCase() === id.correo : true);
   if (!pregunta && !sueltos) return null;
   if (!id) {

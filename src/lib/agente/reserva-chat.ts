@@ -2,6 +2,7 @@
 // agendada. Determinista, sin IA. La memoria (inyectada) guarda SOLO qué horas se ofrecieron; nunca texto, nombre, correo ni teléfono.
 // El nombre, el correo y el servicio se leen del mensaje en memoria y se envían directo a la reserva; si falta algo se vuelve a pedir
 // TODO en un solo mensaje, sin guardar datos a medias. La cita se crea con las mismas reglas de la reserva web (inyectada).
+import { correoMalEscrito, textoCorreoInvalido } from "./correo";
 import { normalizar, mensajeAdmitido, datoSeguro, type DatosFaq } from "./faq-fija";
 import { ahoraChile, textoDeFecha, interpretarFecha, separarHora, type Oferta } from "./disponibilidad";
 import { palabraCalza } from "./nombres";
@@ -298,6 +299,7 @@ export async function manejarReservaChat(texto: unknown, telefono: string, datos
   const sel = estado.datos;
   // Una pregunta nueva ("¿tienen hora a las 5:30?") sin correo no son sus datos: sigue el camino normal.
   if (!CORREO.test(texto) && PARECE_CONSULTA.test(t)) return null;
+  if (!CORREO.test(texto)) { const mal = correoMalEscrito(texto); if (mal) return { texto: textoCorreoInvalido(mal) }; }
   if (!CARACTERES.test(texto)) return faltan(sel, deps, "Para confirmar necesito tus datos en texto simple.");
   const todosServicios = serviciosElegibles(datos, sel.nombre), servicios = todosServicios.slice(0, MAX_SERVICIOS_MOSTRADOS);
   if (servicios.length === 0) { await deps.borrarEstado(); return { texto: "Para dejar tu hora necesito que una persona te ayude con los detalles.", derivar: true }; }
