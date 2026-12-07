@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { verificarFirmaWebhook } from "@/lib/agente/webhook-firma";
 import { resolverDesafioWebhook } from "@/lib/agente/whatsapp-meta";
-import { extraerMensajesInstagram, hashContactoInstagram, responderInstagram, enviarTextoInstagram, respuestaMenuInstagram, TEXTO_SIN_RESPUESTA_INSTAGRAM } from "@/lib/agente/instagram";
+import { extraerMensajesInstagram, hashContactoInstagram, responderInstagram, enviarTextoInstagram, usuarioInstagram, respuestaMenuInstagram, TEXTO_SIN_RESPUESTA_INSTAGRAM } from "@/lib/agente/instagram";
 import { crearRepositorioDatosNegocio } from "@/lib/agente/datos-negocio";
 import { registrarChat } from "@/lib/agente/chats";
 import { createHash } from "node:crypto";
@@ -52,7 +52,13 @@ export async function POST(req: NextRequest) {
       if (claim.data?.repetido) continue;
       const baja = await db.from("agent_contact_optouts").select("id").eq("tenant_id", tenantId).eq("contact_hash", hash).maybeSingle();
       if (baja.data) continue;
-      await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "entrante", tipo: "texto", texto: m.texto });
+      const apiIg = { token, version: process.env.INSTAGRAM_API_VERSION || "v21.0", fetch: (u: any, o: any) => fetch(u, { ...o, signal: AbortSignal.timeout(4000) }) as any };
+      // El usuario se consulta una sola vez por conversación y se guarda con los mensajes.
+      let usuario: string | null = null;
+      const previo = await db.from("agent_chats").select("usuario").eq("tenant_id", tenantId).eq("contact_hash", hash).not("usuario", "is", null).limit(1);
+      usuario = !previo.error && previo.data?.length ? String(previo.data[0].usuario) : await usuarioInstagram(m.remitenteId, apiIg);
+      const canal = { canal: "instagram" as const, usuario, contactoId: m.remitenteId };
+      await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "entrante", tipo: "texto", texto: m.texto, ...canal });
       const datos = await crearRepositorioDatosNegocio(db).datosDelNegocio(tenantId);
       const menu = respuestaMenuInstagram(m.texto, datos);
       let respuesta: string | null = menu?.texto ?? responderInstagram(menu?.consulta ?? m.texto, datos);
@@ -71,7 +77,7 @@ export async function POST(req: NextRequest) {
       }
       const texto = respuesta ?? TEXTO_SIN_RESPUESTA_INSTAGRAM;
       const ok = await enviarTextoInstagram({ cuentaId: m.cuentaId, para: m.remitenteId, texto }, { token, version: process.env.INSTAGRAM_API_VERSION || "v21.0", fetch: (u, o) => fetch(u, { ...o, signal: AbortSignal.timeout(5000) }) });
-      if (ok) await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "saliente", tipo: "texto", texto });
+      if (ok) await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "saliente", tipo: "texto", texto, ...canal });
       if (respuesta === null || derivar) {
         await notify({ tenantId, kind: "whatsapp_attention", roles: ["admin"], title: "💬 Un cliente necesita atención por Instagram", body: `Preguntó: «${m.texto.replace(/\s+/g, " ").slice(0, 140)}». Respóndele desde Instagram.`, url: "/dashboard/whatsapp-chats" });
       }

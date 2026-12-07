@@ -29,22 +29,25 @@ export async function GET(req: NextRequest) {
   const contacto = req.nextUrl.searchParams.get("contacto");
   if (contacto) {
     if (!/^[a-f0-9]{16,128}$/.test(contacto)) return NextResponse.json({ error: "Conversación no válida" }, { status: 400 });
-    const r = await db.from("agent_chats").select("id,direccion,tipo,texto,created_at,telefono").eq("tenant_id", c.tenantId).eq("contact_hash", contacto).order("created_at", { ascending: false }).limit(300);
+    let r: any = await db.from("agent_chats").select("id,direccion,tipo,texto,created_at,telefono,canal,usuario").eq("tenant_id", c.tenantId).eq("contact_hash", contacto).order("created_at", { ascending: false }).limit(300);
+    if (r.error && falta(r.error)) r = await db.from("agent_chats").select("id,direccion,tipo,texto,created_at,telefono").eq("tenant_id", c.tenantId).eq("contact_hash", contacto).order("created_at", { ascending: false }).limit(300); // sin migración 210
     if (r.error) return falta(r.error) ? NextResponse.json({ error: "Falta aplicar la migración 020" }, { status: 409 }) : NextResponse.json({ error: "No se pudo leer" }, { status: 500 });
     const tel = ((r.data ?? []) as any[]).find((m) => m.telefono)?.telefono ?? null;
-    const ficha = await fichaDelContacto(db, c.tenantId, tel);
-    return NextResponse.json({ registrando, dias: DIAS_CONSERVAR_CHATS, mensajes: (r.data ?? []).reverse(), ficha });
+    const ficha = tel ? await fichaDelContacto(db, c.tenantId, tel) : null;
+    const ig = ((r.data ?? []) as any[]).find((m) => m.canal === "instagram");
+    return NextResponse.json({ registrando, dias: DIAS_CONSERVAR_CHATS, mensajes: (r.data ?? []).reverse(), ficha, canal: ig ? "instagram" : "whatsapp", usuario: ((r.data ?? []) as any[]).find((m) => m.usuario)?.usuario ?? null });
   }
-  const r = await db.from("agent_chats").select("contact_hash,telefono,direccion,tipo,texto,created_at").eq("tenant_id", c.tenantId).order("created_at", { ascending: false }).limit(2000);
+  let r: any = await db.from("agent_chats").select("contact_hash,telefono,direccion,tipo,texto,created_at,canal,usuario").eq("tenant_id", c.tenantId).order("created_at", { ascending: false }).limit(2000);
+  if (r.error && falta(r.error)) r = await db.from("agent_chats").select("contact_hash,telefono,direccion,tipo,texto,created_at").eq("tenant_id", c.tenantId).order("created_at", { ascending: false }).limit(2000); // sin migración 210
   if (r.error) return falta(r.error) ? NextResponse.json({ error: "Falta aplicar la migración 020" }, { status: 409 }) : NextResponse.json({ error: "No se pudo leer" }, { status: 500 });
-  const grupos = new Map<string, { contacto: string; telefono: string | null; ultimo: any; total: number; entrantes: number }>();
+  const grupos = new Map<string, { contacto: string; telefono: string | null; ultimo: any; total: number; entrantes: number; canal: string; usuario: string | null }>();
   const pausados = new Set<string>(); const vistos = new Set<string>();
   for (const m of (r.data ?? []) as any[]) { if (esMarcaPausa(m.texto) && !vistos.has(m.contact_hash)) { vistos.add(m.contact_hash); if (m.texto === MARCA_PAUSA) pausados.add(m.contact_hash); } }
   r.data = ((r.data ?? []) as any[]).filter((m) => !esMarcaPausa(m.texto)); // las marcas de pausa no son mensajes
   for (const m of (r.data ?? []) as any[]) {
-    const g = grupos.get(m.contact_hash) ?? { contacto: m.contact_hash, telefono: m.telefono ?? null, ultimo: m, total: 0, entrantes: 0 };
+    const g = grupos.get(m.contact_hash) ?? { contacto: m.contact_hash, telefono: m.telefono ?? null, ultimo: m, total: 0, entrantes: 0, canal: m.canal === "instagram" ? "instagram" : "whatsapp", usuario: m.usuario ?? null };
     if (g.ultimo.texto === MARCA_CERRADO && m.texto !== MARCA_CERRADO) g.ultimo = m; // la marca de cierre no es el último mensaje
-    g.total++; if (m.direccion === "entrante") g.entrantes++; if (!g.telefono && m.telefono) g.telefono = m.telefono;
+    g.total++; if (m.direccion === "entrante") g.entrantes++; if (!g.telefono && m.telefono) g.telefono = m.telefono; if (!g.usuario && m.usuario) g.usuario = m.usuario;
     grupos.set(m.contact_hash, g);
   }
   const lista = Array.from(grupos.values()).slice(0, 100);
