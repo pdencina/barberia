@@ -10,15 +10,19 @@ const obj = (v: unknown): v is Record<string, any> => typeof v === "object" && v
 export function extraerMensajesInstagram(payload: unknown): MensajeInstagram[] {
   const salida: MensajeInstagram[] = [];
   if (!obj(payload) || payload.object !== "instagram" || !Array.isArray(payload.entry)) return salida;
+  const agregar = (m: unknown) => {
+    const msg = obj(m) ? m.message : null;
+    if (!obj(m) || !obj(msg) || msg.is_echo === true || typeof msg.mid !== "string" || typeof msg.text !== "string" || !msg.text.trim()) return;
+    const remitente = obj(m.sender) ? m.sender.id : null, cuenta = obj(m.recipient) ? m.recipient.id : null;
+    if (typeof remitente !== "string" || typeof cuenta !== "string" || !/^\d{5,30}$/.test(remitente) || !/^\d{5,30}$/.test(cuenta) || remitente === cuenta) return;
+    salida.push({ mid: msg.mid.slice(0, 300), cuentaId: cuenta, remitenteId: remitente, texto: msg.text.slice(0, 1000) });
+  };
   for (const e of payload.entry.slice(0, 20)) {
-    if (!obj(e) || !Array.isArray(e.messaging)) continue;
-    for (const m of e.messaging.slice(0, 50)) {
-      const msg = obj(m) ? m.message : null;
-      if (!obj(msg) || msg.is_echo === true || typeof msg.mid !== "string" || typeof msg.text !== "string" || !msg.text.trim()) continue;
-      const remitente = obj(m.sender) ? m.sender.id : null, cuenta = obj(m.recipient) ? m.recipient.id : null;
-      if (typeof remitente !== "string" || typeof cuenta !== "string" || !/^\d{5,30}$/.test(remitente) || !/^\d{5,30}$/.test(cuenta) || remitente === cuenta) continue;
-      salida.push({ mid: msg.mid.slice(0, 300), cuentaId: cuenta, remitenteId: remitente, texto: msg.text.slice(0, 1000) });
-    }
+    if (!obj(e)) continue;
+    // Formato clásico: entry[].messaging[]
+    if (Array.isArray(e.messaging)) for (const m of e.messaging.slice(0, 50)) agregar(m);
+    // Formato nuevo: entry[].changes[] con field "messages" y value igual a un evento
+    if (Array.isArray(e.changes)) for (const c of e.changes.slice(0, 50)) if (obj(c) && c.field === "messages") agregar(c.value);
   }
   return salida;
 }

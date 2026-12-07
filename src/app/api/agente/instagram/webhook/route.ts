@@ -29,7 +29,9 @@ export async function POST(req: NextRequest) {
   const sal = process.env.AGENTE_CONTACT_HASH_SALT, token = process.env.INSTAGRAM_ACCESS_TOKEN ?? "";
   if (!sal || !token) return new NextResponse("ok", { status: 200 });
   const db = createAdminSupabase();
-  for (const m of extraerMensajesInstagram(payload)) {
+  const mensajes = extraerMensajesInstagram(payload);
+  if (process.env.AGENTE_IA_USO_LOG === "1") console.info(`[instagram] eventos=${mensajes.length}`);
+  for (const m of mensajes) {
     try {
       const n = await db.from("agent_whatsapp_settings").select("tenant_id,instagram_enabled").eq("instagram_account_id", m.cuentaId).maybeSingle();
       if (n.error || !n.data || n.data.instagram_enabled !== true) continue;
@@ -51,7 +53,7 @@ export async function POST(req: NextRequest) {
       if (respuesta === null) {
         await notify({ tenantId, kind: "whatsapp_attention", roles: ["admin"], title: "💬 Un cliente necesita atención por Instagram", body: `Preguntó: «${m.texto.replace(/\s+/g, " ").slice(0, 140)}». Respóndele desde Instagram.`, url: "/dashboard/whatsapp-chats" });
       }
-    } catch { /* un mensaje con problema no frena a los demás */ }
+    } catch (e) { console.error("[instagram] error", e instanceof Error ? e.message : "desconocido"); }
   }
   return new NextResponse("ok", { status: 200 });
 }
