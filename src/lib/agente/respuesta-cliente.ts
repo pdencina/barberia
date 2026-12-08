@@ -27,8 +27,8 @@ const BAJA = new Set([
   "no me manden mas mensajes", "no enviar mas mensajes", "dejar de recibir mensajes",
 ]);
 
-const SI_INICIO = "(?:si+|sip|sipo|ok|okey|oka|dale|ya|claro|obvio|listo|perfecto|confirmo|confirmado|confirmada|voy|asisto|asistire|asistiremos|por supuesto|ahi estare|alla estare|alli estare)";
-const SI_RESTO = "(?:si+|po|voy|vamos|ire|confirmo|confirmado|confirmada|confirmamos|asisto|asistire|asistiremos|gracias|muchas|porfa|por favor|a ir|claro|ahi estare|alla estare|estare|bro|hermano|compa|de todas maneras|todo bien)";
+const SI_INICIO = "(?:si+|sip|sipo|ok|okey|oka|dale|ya|claro|obvio|listo|perfecto|confirmo|confirmado|confirmada|voy|asisto|asistire|asistiremos|por supuesto|ahi estare|alla estare|alli estare|nos vemos|de una|sin falta|confirmadisimo|confirmadisima)";
+const SI_RESTO = "(?:si+|po|voy|vamos|ire|confirmo|confirmado|confirmada|confirmamos|asisto|asistire|asistiremos|gracias|muchas|porfa|por favor|a ir|claro|ahi estare|alla estare|estare|bro|hermano|compa|de todas maneras|todo bien|pa|pal|para|el|la|mi|al|corte|hora|cita|nos|vemos|manana|hoy|de|una|sin|falta|ahi|alla|entonces|listo|perfecto|ok|dale|estamos|seguro)";
 const SI = new RegExp(`^${SI_INICIO}(?: ${SI_RESTO})*$`);
 const SOLO_OK = new RegExp("^\\s*(?:(?:👍|👌|✅)[\\u{1F3FB}-\\u{1F3FF}\\uFE0F]?\\s*)+$", "u");
 const ADORNOS = new RegExp("(?:[.,!¡:;()*]|\\p{Extended_Pictographic}|[\\u{1F3FB}-\\u{1F3FF}\\uFE0F])", "gu");
