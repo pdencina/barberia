@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { hiloARevisar } from "@/lib/agente/revisar-hilo";
+import { contextoConHorarios } from "@/lib/agente/horarios-equipo";
 import { contextoChats, MARCA_MANUAL, VENTANA_RESPUESTA_MS } from "@/lib/agente/chats-acceso";
 import { MODELO_IA } from "@/lib/agente/ia-respuesta";
 
@@ -52,7 +53,7 @@ export async function POST(req: NextRequest) {
   const hilo = v.mensajes.map((m: any) => `${m.direccion === "entrante" ? "CLIENTE" : String(m.texto).startsWith(MARCA_MANUAL) ? "DUEÑO" : "AGENTE"} (${horaChile(m.created_at)}): ${String(m.texto).replace(MARCA_MANUAL, "").slice(0, 500)}`).join("\n");
   // Las reglas vigentes del negocio mandan sobre lo que se haya dicho antes en el chat.
   const ctx = await createAdminSupabase().from("agent_ai_context").select("contexto").eq("tenant_id", c.tenantId).maybeSingle();
-  const reglas = typeof ctx.data?.contexto === "string" ? `\n\nREGLAS VIGENTES DEL NEGOCIO (mandan sobre el chat; no repitas plazos o datos distintos). Lo último que pidió el cliente es lo que importa; no revivas temas ya cerrados:\n${ctx.data.contexto.slice(0, 5000)}` : "";
+  const reglas = typeof ctx.data?.contexto === "string" ? `\n\nREGLAS VIGENTES DEL NEGOCIO (mandan sobre el chat; no repitas plazos o datos distintos). Lo último que pidió el cliente es lo que importa; no revivas temas ya cerrados:\n${(await contextoConHorarios(createAdminSupabase(), c.tenantId, ctx.data.contexto.slice(0, 5000)))}` : "";
   try {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST", headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
