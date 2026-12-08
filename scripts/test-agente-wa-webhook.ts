@@ -82,7 +82,7 @@ async function pruebasDisponibilidad(){
   { // si la agenda falla, se sigue con la FAQ y luego una persona
     const {f}=armar(async()=>{throw new Error("ERROR_PRIVADO");});
     await enviar(f,"matias tiene hora a las 3?");
-    check("disponibilidad: error de agenda deriva a una persona sin filtrar el error",f.sent[0]==="Te contactará una persona."&&f.notices.length===1&&!JSON.stringify(f.sent).includes("ERROR_PRIVADO"));
+    check("disponibilidad: error de agenda deriva a una persona sin filtrar el error",f.sent[0].startsWith("No pude revisar la agenda")&&f.notices.length===1&&!JSON.stringify(f.sent).includes("ERROR_PRIVADO"));
   }
   { // sin la dependencia el comportamiento es el de antes
     const {f}=armar(undefined);

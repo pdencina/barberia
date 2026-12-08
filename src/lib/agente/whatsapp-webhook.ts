@@ -16,7 +16,7 @@ import { responderMiCita, type BuscarCitas } from "./mi-cita";
 import { servicioPedido, introServicio } from "./servicio-profesional";
 import { responderServicioProfesional, type ServiciosPorProfesional } from "./servicio-profesional";
 import { dudaDeHorario, confirmarHorario, responderHorarioProfesional, type HorariosProfesionales } from "./horario-profesional";
-import { responderDisponibilidad, ahoraChile, sumar, textoDeFecha, type DependenciasDisponibilidad } from "./disponibilidad";
+import { responderDisponibilidad, pareceConsultaDisponibilidad, ahoraChile, sumar, textoDeFecha, type DependenciasDisponibilidad } from "./disponibilidad";
 import { manejarAdmin, pideHorario, conAvisos, type OperacionesAdmin } from "./admin";
 import { manejarConsultaAdmin, botonesDeConsulta, esBotonDeConsulta, TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO, TEXTO_IMAGEN_CLIENTE, type OperacionesConsulta } from "./consultas";
 import type { Decision } from "./comprension";
@@ -653,7 +653,14 @@ export function crearManejadoresWebhook(config: {
                               }
                             }
                           }
-                        } catch { /* agenda no disponible o demora: se sigue con la FAQ */ }
+                        } catch {
+                          // Agenda caída o lenta: si preguntó por horas, no se le tira el enlace como si fuera la respuesta; se dice la verdad y lo atiende una persona.
+                          if (pareceConsultaDisponibilidad(consulta,datosNegocio,deps.ahora())) {
+                            const intro = "No pude revisar la agenda en este momento, así que no quiero inventarte una hora.";
+                            respuestaFaq = (deps.derivarAlTelefono && textoDerivacionTelefono(datosNegocio,`${intro} Te atiende una persona del equipo.`)) || `${intro} Una persona del equipo te responderá apenas pueda.`;
+                            derivarChat = true;
+                          }
+                        }
                       }
                       if (respuestaFaq === null) {
                         const faq = responderFaq(consulta,datosNegocio);

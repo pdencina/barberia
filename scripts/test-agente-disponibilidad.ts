@@ -1,7 +1,7 @@
 // Consulta de disponibilidad del agente: reloj fijo y agenda simulada; sin red, sin base, sin llaves.
 // Ejecutar: npx tsx scripts/test-agente-disponibilidad.ts
 import assert from "node:assert/strict";
-import { responderDisponibilidad, type DependenciasDisponibilidad, type HorasLibres } from "../src/lib/agente/disponibilidad";
+import { responderDisponibilidad, pareceConsultaDisponibilidad, type DependenciasDisponibilidad, type HorasLibres } from "../src/lib/agente/disponibilidad";
 import type { DatosFaq } from "../src/lib/agente/faq-fija";
 
 let casos = 0;
@@ -297,6 +297,10 @@ const M = "https://sintetico.invalid/negocio/matias-soto";
     // "mañana" suelto sigue siendo el día de mañana, no la franja.
     const m = await responderDisponibilidad("mañana", datos(), seg);
     assert.ok(m.tipo !== "respuesta" || !m.texto.includes("en la mañana"));
+  });
+  await caso("Caso #672: '¿Para cuándo tiene hora Nicolás?' es consulta de horas (si la agenda falla, se deriva, no se manda el enlace)", async () => {
+    for (const m of ["¿Para cuándo tiene hora Nicolás?", "para cuando tiene hora matias", "¿Para cuándo tienen hora?"]) assert.equal(pareceConsultaDisponibilidad(m, datos(), AHORA), true, m);
+    for (const m of ["hola", "cuánto cuesta un corte", "gracias"]) assert.equal(pareceConsultaDisponibilidad(m, datos(), AHORA), false, m);
   });
   console.log(`OK ${casos} casos de disponibilidad; reloj fijo y agenda simulada; sin red, base ni llaves.`);
 })();

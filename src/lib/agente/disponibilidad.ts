@@ -438,3 +438,10 @@ export async function responderDisponibilidad(texto: unknown, datos: DatosFaq | 
   const conServicio = deps.servicio && r.oferta ? { ...r, oferta: { ...r.oferta, servicioId: deps.servicio.id } } : r;
   return nota ? { ...conServicio, texto: `${nota}\n\n${conServicio.texto}` } : conServicio;
 }
+
+/** ¿El mensaje es una pregunta de horas libres? Sirve cuando la agenda no responde: así no se contesta con un enlace como si nada. No consulta la agenda. */
+export function pareceConsultaDisponibilidad(texto: unknown, datos: DatosFaq | null, ahoraMs: number): boolean {
+  const t = mensajeAdmitido(texto);
+  if (!t) return false;
+  return interpretar(t, ahoraChile(ahoraMs).fecha, perfilesDe(datos)) !== null;
+}
