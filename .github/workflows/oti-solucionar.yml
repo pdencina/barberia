@@ -1,6 +1,6 @@
 # Asistente OTI: cuando una issue recibe la etiqueta "oti-solucionar" (botón
-# "Solucionar con asistente OTI" en Mensajes), toma la tarea, corrige el código
-# y abre un pull request hacia main. NUNCA hace merge: lo aprueba una persona.
+# "Solucionar con asistente OTI" en Mensajes), toma la tarea, corrige el código,
+# sube una rama y abre un pull request hacia main. NUNCA hace merge.
 name: OTI solucionar
 
 on:
@@ -17,16 +17,36 @@ jobs:
       pull-requests: write
       issues: write
       id-token: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci --no-audit --no-fund
       - uses: anthropics/claude-code-action@v1
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
           label_trigger: oti-solucionar
           prompt: |
-            Resuelve la tarea de la issue #${{ github.event.issue.number }} siguiendo
-            estrictamente las instrucciones de su cuerpo. Lee CLAUDE.md y AGENTS.md primero.
-            Abre un pull request hacia main. No hagas merge ni toques .env ni la base de datos.
+            Resuelve la tarea de la issue #${{ github.event.issue.number }} del repositorio ${{ github.repository }}
+            siguiendo estrictamente las instrucciones de su cuerpo (léela con: gh issue view ${{ github.event.issue.number }}).
+            Lee CLAUDE.md y AGENTS.md primero. No toques .env ni la base de datos. No hagas merge.
+
+            Al terminar, OBLIGATORIO, uno de estos dos caminos:
+            A) Si cambiaste código:
+               1. git checkout -b oti/issue-${{ github.event.issue.number }}
+               2. git add -A && git commit -m "OTI: <resumen corto>"
+               3. git push origin oti/issue-${{ github.event.issue.number }}
+               4. gh pr create --base main --head oti/issue-${{ github.event.issue.number }} --title "OTI: <resumen>" --body "<qué cambió, por qué, qué probaste; en español simple>. Closes #${{ github.event.issue.number }}"
+               5. Si el paso 4 falla, comenta en la issue con el enlace https://github.com/${{ github.repository }}/compare/main...oti/issue-${{ github.event.issue.number }}?expand=1
+            B) Si no hace falta cambiar código: gh issue comment ${{ github.event.issue.number }} --body "<explicación en español simple de qué hay que hacer en el panel>"
+            Escribe siempre en español, para alguien que no programa.
           claude_args: |
-            --max-turns 40
+            --max-turns 50
+            --model claude-sonnet-5-5
+            --allowedTools "Bash(git checkout:*),Bash(git add:*),Bash(git commit:*),Bash(git push origin oti/*),Bash(git status:*),Bash(git diff:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh pr create:*),Bash(npx tsc:*),Bash(npx tsx:*)"
