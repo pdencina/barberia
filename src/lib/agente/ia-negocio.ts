@@ -7,6 +7,7 @@ import { armarSistema, cacheActivo, leerUso, lineaUso, lineaError } from "@/lib/
 import { leerTema, guardarTema } from "@/lib/agente/tema";
 import { esMarcaPausa } from "@/lib/agente/pausa";
 import type { DatosFaq } from "@/lib/agente/faq-fija";
+import { contextoConHorarios } from "@/lib/agente/horarios-equipo";
 
 export const crearIaNegocio = (db: any) => async (tenantId: string, texto: string, datosNegocio: DatosFaq | null, contactHash?: string, opciones?: { soloCurso?: boolean }): Promise<string | null> => {
         const soloCurso = opciones?.soloCurso === true;
@@ -35,7 +36,7 @@ export const crearIaNegocio = (db: any) => async (tenantId: string, texto: strin
               .map((m) => m.direccion === "entrante" ? { rol: "cliente" as const, texto: m.texto } : m.texto.startsWith("[manual] ") ? { rol: "equipo" as const, texto: m.texto.slice(9) } : { rol: "agente" as const, texto: m.texto });
           } catch { historial = []; }
         }
-        const r = await responderConIA(texto, { historial, contexto: soloCurso ? contextoDelCurso(c.data.contexto) : c.data.contexto, ...(soloCurso ? { reglaExtra: REGLA_CURSO } : {}), nombreNegocio: datosNegocio?.negocio.nombre ?? null, guiada: soloCurso || process.env.AGENTE_IA_GUIADA !== "0", ...(soloCurso ? { redactar: true } : {}), tema: temaPrevio, onTema: (ids) => { temaNuevo = ids; } }, {
+        const r = await responderConIA(texto, { historial, contexto: soloCurso ? contextoDelCurso(c.data.contexto) : await contextoConHorarios(db, tenantId, c.data.contexto), ...(soloCurso ? { reglaExtra: REGLA_CURSO } : {}), nombreNegocio: datosNegocio?.negocio.nombre ?? null, guiada: soloCurso || process.env.AGENTE_IA_GUIADA !== "0", ...(soloCurso ? { redactar: true } : {}), tema: temaPrevio, onTema: (ids) => { temaNuevo = ids; } }, {
           llamar: async ({ modelo, sistema, sistemaBase, sistemaExtra, usuario, maxTokens, etapa }) => {
             // Con AGENTE_IA_CACHE=1 el contexto del negocio se marca cacheable; apagado = idéntico a antes.
             const sys = sistemaBase !== undefined ? armarSistema(sistemaBase, sistemaExtra ?? "", cacheActivo()) : sistema;

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { fetchAllRows } from "@/lib/accounting";
+import { contextoConHorarios } from "@/lib/agente/horarios-equipo";
 import { contextoChats, VENTANA_RESPUESTA_MS } from "@/lib/agente/chats-acceso";
 import { MODELO_IA } from "@/lib/agente/ia-respuesta";
 import { ahoraChile } from "@/lib/agente/disponibilidad";
@@ -45,7 +46,7 @@ async function solucionar(db: any, tenantId: string, pendientes: Pendiente[]) {
   try {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST", headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: MODELO_IA, max_tokens: 3000, thinking: { type: "disabled" }, system: `${reglaDeVigencia(ahoraTexto())}\n\n${sistemaSolucionar(typeof ctx.data?.contexto === "string" ? ctx.data.contexto : "")}`, messages: [{ role: "user", content: `<conversaciones>\n${t.texto}</conversaciones>` }] }),
+      body: JSON.stringify({ model: MODELO_IA, max_tokens: 3000, thinking: { type: "disabled" }, system: `${reglaDeVigencia(ahoraTexto())}\n\n${sistemaSolucionar(await contextoConHorarios(db, tenantId, typeof ctx.data?.contexto === "string" ? ctx.data.contexto : ""))}`, messages: [{ role: "user", content: `<conversaciones>\n${t.texto}</conversaciones>` }] }),
       signal: AbortSignal.timeout(50000),
     });
     const j: any = res.ok ? await res.json().catch(() => null) : null;
@@ -97,7 +98,7 @@ async function desdeRespuesta(db: any, tenantId: string, accion: "redactar" | "p
     const agenda = await agendaPorContacto(db, tenantId, ahoraChile(Date.now()).fecha, r.data);
     const t = armarTranscripcion(r.data, undefined, new Map([[contacto, `${agenda.get(contacto) ?? "sin horas de hoy en adelante"}\nPENDIENTE: ${pendiente}`]]));
     const ctx = await db.from("agent_ai_context").select("contexto").eq("tenant_id", tenantId).maybeSingle();
-    const mensaje = leerMensaje(await pedirIA(llave, `${reglaDeVigencia(ahoraTexto())}\n\n${sistemaRedactarUno(typeof ctx.data?.contexto === "string" ? ctx.data.contexto : "")}`, `<conversaciones>\n${t.texto}</conversaciones>\n<idea>${texto}</idea>`));
+    const mensaje = leerMensaje(await pedirIA(llave, `${reglaDeVigencia(ahoraTexto())}\n\n${sistemaRedactarUno(await contextoConHorarios(db, tenantId, typeof ctx.data?.contexto === "string" ? ctx.data.contexto : ""))}`, `<conversaciones>\n${t.texto}</conversaciones>\n<idea>${texto}</idea>`));
     return mensaje ? NextResponse.json({ mensaje }) : error("No se pudo redactar. Intenta de nuevo.", 502);
   } catch { return error("La IA tardó demasiado o falló. Intenta de nuevo.", 502); }
 }
@@ -146,7 +147,7 @@ export async function POST(req: NextRequest) {
   const t = armarTranscripcion(filas.filter((m) => !delDueno.has(m.contact_hash) && (accion !== "analizar" || ahoraChile(Date.parse(m.created_at)).fecha === hoy)), undefined, agenda);
   if (!t.contactos.length) return error(accion === "analizar" ? "Hoy no hay respuestas de clientes para analizar" : "No hay conversaciones recientes para aprender", 404);
   const ctx = await db.from("agent_ai_context").select("contexto").eq("tenant_id", c.tenantId).maybeSingle();
-  const contexto = typeof ctx.data?.contexto === "string" ? ctx.data.contexto : "";
+  const contexto = await contextoConHorarios(db, c.tenantId, typeof ctx.data?.contexto === "string" ? ctx.data.contexto : "");
   let sistema = sistemaAnalisis(contexto), respondidas = "";
   let guardadas: Guardada[] = [];
   if (accion === "preguntas") {
