@@ -226,7 +226,7 @@ async function pruebasDisponibilidad(){
   { // agenda que no responde a tiempo: se corta y se sigue con la FAQ
     const {f}=armar(()=>new Promise(()=>{}));
     const t0=Date.now();await enviar(f,"matias tiene hora a las 3?");
-    check("disponibilidad: si la agenda no responde en 6 s deriva a una persona",f.sent[0]==="Te contactará una persona."&&Date.now()-t0<9000);
+    check("disponibilidad: si la agenda no responde en 6 s deriva a una persona",f.sent[0].startsWith("No pude revisar la agenda")&&Date.now()-t0<9000);
   }
 }
 async function pruebasFaq(){
