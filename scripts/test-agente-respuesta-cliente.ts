@@ -262,3 +262,10 @@ for (const [nombre, texto, esperado] of [...casos, ...adicionales, ...marcasEnie
   assert.ok(["confirmar", "cancelar", "no_quiero_mensajes", "desconocido"].includes(resultado), `Caso ${nombre}: salida fuera de contrato`);
 }
 console.log(`OK: ${casos.length + adicionales.length + marcasEnie.length} casos sintéticos (${marcasEnie.length} de ñ con marcas); solo categorías, sin red/base/llaves ni texto original en salida.`);
+
+// Confirmaciones escritas con otras palabras (tras recibir la confirmación de la hora).
+import { esSiDeConfirmacion as siConf } from "../src/lib/agente/respuesta-cliente";
+import { strict as asConf } from "node:assert";
+for (const t of ["Confirmado pal corte ✌️", "confirmado para mañana", "sí, nos vemos mañana", "de una, ahí estaré", "listo, confirmado para el corte", "ok nos vemos", "sin falta", "confirmo la hora"]) asConf.equal(siConf(t), true, t);
+for (const t of ["no puedo", "no voy", "confirmado? a qué hora", "puedo cambiar la hora", "no, cancelo", "ya no voy a poder"]) asConf.equal(siConf(t), false, t);
+console.log("ok: confirmaciones con otras palabras");
