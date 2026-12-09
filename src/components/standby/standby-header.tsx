@@ -8,7 +8,7 @@ import { useToast } from "@/components/ui/toast";
 import { useTenant } from "@/lib/tenant-context";
 import { formatCurrency } from "@/lib/utils";
 
-interface Product { id: string; name: string; price: number; internal_price?: number | null; stock: number; category?: string | null }
+interface Product { id: string; name: string; price: number; internal_price?: number | null; cost?: number | null; stock: number; category?: string | null }
 interface OpenProblem { open: number; latest: { reported_by_name: string | null; note: string; created_at: string } | null }
 
 // Encabezado del Standby nuevo (sobre el Punto de Venta). Su objetivo es CONTROLAR EL EFECTIVO paso a paso:
