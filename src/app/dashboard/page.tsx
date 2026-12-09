@@ -126,7 +126,7 @@ export default function DashboardPage() {
     setHideAmount(readLS(AMOUNT_KEY) === "1");
     // El período del gráfico que cada persona eligió se recuerda en este navegador.
     const r = readLS("dashboard_chart_range");
-    if (r === "7d" || r === "14d" || r === "1m" || r === "3m" || r === "12m") setChartRange(r);
+    if (r === "7d" || r === "14d" || r === "mes" || r === "1m" || r === "3m" || r === "12m") setChartRange(r);
   }, []);
   const toggleSec = (id: string) => setHiddenSecs((prev) => {
     const next = new Set(prev);
