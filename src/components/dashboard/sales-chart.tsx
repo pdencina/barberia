@@ -6,7 +6,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { cn, formatCurrency } from "@/lib/utils";
 import { intensidades, marcasEje, montoCorto, resumenPeriodo, type Intensidad } from "@/lib/dashboard-format";
 
-export type ChartRange = "7d" | "14d" | "1m" | "3m" | "12m";
+export type ChartRange = "7d" | "14d" | "mes" | "1m" | "3m" | "12m";
 
 export interface ChartPoint {
   label: string;
@@ -29,7 +29,8 @@ interface SalesChartProps {
 const RANGE_OPTIONS: { value: ChartRange; label: string }[] = [
   { value: "7d", label: "7 días" },
   { value: "14d", label: "14 días" },
-  { value: "1m", label: "1 mes" },
+  { value: "mes", label: "Este mes" },
+  { value: "1m", label: "30 días" },
   { value: "3m", label: "3 meses" },
   { value: "12m", label: "12 meses" },
 ];
@@ -80,13 +81,13 @@ export function SalesChart({ data, range, onRangeChange, total, growth, loading,
   }, [loading]);
 
   const res = useMemo(() => resumenPeriodo(data), [data]);
-  const porDia = range === "7d" || range === "14d" || range === "1m";
+  const porDia = range === "7d" || range === "14d" || range === "mes" || range === "1m";
   const inten = useMemo(() => intensidades(data, porDia), [data, porDia]);
   const prevTotal = useMemo(() => data.reduce((s, d) => s + (d.prev || 0), 0), [data]);
   const hayPrev = prevTotal > 0;
   const mostrarActual = verActual || !hayPrev;
   const mostrarPrev = hayPrev && verPrev;
-  const etiquetaPrev = range === "1m" ? "Mes anterior" : range === "12m" ? "Año anterior" : range === "3m" ? "3 meses anteriores" : range === "14d" ? "14 días anteriores" : "7 días anteriores";
+  const etiquetaPrev = range === "mes" ? "Mes anterior (mismos días)" : range === "1m" ? "30 días anteriores" : range === "12m" ? "Año anterior" : range === "3m" ? "3 meses anteriores" : range === "14d" ? "14 días anteriores" : "7 días anteriores";
   const positivo = growth >= 0;
   const vacio = data.length === 0 || data.every((d) => d.total === 0);
 

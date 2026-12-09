@@ -6,7 +6,7 @@ import { ventasPorMedio } from "@/lib/dashboard-format";
 import { resumirCancelaciones, textoQuienCancelo, etiquetaMotivo, textoMomento, type CancelacionFila } from "@/lib/cancel-reasons";
 import { parseWallClock } from "@/lib/wallclock";
 
-const CHART_RANGES = ["7d", "14d", "1m", "3m", "12m"] as const;
+const CHART_RANGES = ["7d", "14d", "mes", "1m", "3m", "12m"] as const;
 type ChartRange = (typeof CHART_RANGES)[number];
 
 interface ChartBucket {
@@ -25,6 +25,16 @@ function buildChartBuckets(todayStr: string, range: ChartRange): ChartBucket[] {
   const dayLabelsEs = ["Dom", "Lun", "Mar", "Mie", "Jue", "Vie", "Sab"];
   const monthLabelsEs = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
   const dayStartUtc = (d: string) => chileDayBoundsUtc(d).startUtc;
+
+  if (range === "mes") {
+    // Mes en curso: del día 1 hasta el día elegido (un balde por día)
+    const n = Number(todayStr.slice(8, 10));
+    return Array.from({ length: n }, (_, idx) => {
+      const d = dateStrOffset(todayStr, -(n - 1 - idx));
+      const next = dateStrOffset(d, 1);
+      return { label: String(idx + 1), date: d, endDate: next, startUtc: dayStartUtc(d), endUtcExclusive: dayStartUtc(next) };
+    });
+  }
 
   if (range === "1m") {
     // 30 baldes diarios
@@ -175,9 +185,16 @@ export async function GET(req: NextRequest) {
   // Crecimiento: total del rango elegido vs el mismo largo de dias inmediatamente
   // anterior (ej. estos ultimos 30 dias vs los 30 dias previos a esos).
   const rangeSpanDays = daysBetween(chartBuckets[0].date, chartBuckets[chartBuckets.length - 1].endDate);
-  const prevRangeStartDate = chartRange === "12m" ? `${Number(chartBuckets[0].date.slice(0, 4)) - 1}${chartBuckets[0].date.slice(4)}` : dateStrOffset(chartBuckets[0].date, -rangeSpanDays);
+  // «Este mes»: se compara con los mismos días del mes anterior (no con el mes completo).
+  const mesAnterior = (d: string) => {
+    let y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7)) - 1, dd = Number(d.slice(8, 10));
+    if (m === 0) { m = 12; y -= 1; }
+    dd = Math.min(dd, new Date(Date.UTC(y, m, 0)).getUTCDate());
+    return `${y}-${String(m).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
+  };
+  const prevRangeStartDate = chartRange === "mes" ? mesAnterior(chartBuckets[0].date) : chartRange === "12m" ? `${Number(chartBuckets[0].date.slice(0, 4)) - 1}${chartBuckets[0].date.slice(4)}` : dateStrOffset(chartBuckets[0].date, -rangeSpanDays);
   const prevRangeStartUtc = chileDayBoundsUtc(prevRangeStartDate).startUtc;
-  const prevRangeEndUtc = chartBuckets[0].startUtc;
+  const prevRangeEndUtc = chartRange === "mes" ? chileDayBoundsUtc(mesAnterior(chartBuckets[chartBuckets.length - 1].endDate)).startUtc : chartBuckets[0].startUtc;
 
   // Top servicios (ultimos 30 dias). transaction_items no tiene created_at: se filtra por
   // la transaccion padre (que si tiene created_at y tenant_id) y se recorren los items en
@@ -332,6 +349,7 @@ export async function GET(req: NextRequest) {
   // en «12 meses», el mismo mes del año anterior.
   const shiftBack = (d: string) => {
     if (chartRange === "12m") return `${Number(d.slice(0, 4)) - 1}${d.slice(4)}`;
+    if (chartRange === "mes") return mesAnterior(d);
     return dateStrOffset(d, -rangeSpanDays);
   };
   const inBucket = (rows: any[] | null, a: string, b: string) => (rows || []).filter((t: any) => t.created_at >= a && t.created_at < b);
