@@ -40,17 +40,26 @@ export const crearIaNegocio = (db: any) => async (tenantId: string, texto: strin
           llamar: async ({ modelo, sistema, sistemaBase, sistemaExtra, usuario, maxTokens, etapa }) => {
             // Con AGENTE_IA_CACHE=1 el contexto del negocio se marca cacheable; apagado = idéntico a antes.
             const sys = sistemaBase !== undefined ? armarSistema(sistemaBase, sistemaExtra ?? "", cacheActivo()) : sistema;
-            const res = await fetch("https://api.anthropic.com/v1/messages", {
-              method: "POST", headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-              body: JSON.stringify({ model: modelo || MODELO_IA, max_tokens: maxTokens, thinking: { type: "disabled" }, system: sys, messages: [{ role: "user", content: usuario }] }),
-              signal: AbortSignal.timeout(25000),
-            });
-            if (!res.ok) {
-              // Diagnóstico (solo con AGENTE_IA_USO_LOG=1): qué rechazó Anthropic. El cuerpo del error no lleva texto del cliente.
-              if (process.env.AGENTE_IA_USO_LOG === "1") console.info(lineaError(etapa ?? "ia", res.status, await res.text().catch(() => "")));
-              return null;
+            // Si el modelo elegido falla (rechazo o demora), se reintenta una vez con el modelo rápido: mejor una respuesta correcta que derivar a una persona.
+            const modelos = [modelo || MODELO_IA, ...((modelo || MODELO_IA) !== MODELO_IA ? [MODELO_IA] : [])];
+            let j: any = null;
+            for (const m of modelos) {
+              try {
+                const res = await fetch("https://api.anthropic.com/v1/messages", {
+                  method: "POST", headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+                  body: JSON.stringify({ model: m, max_tokens: maxTokens, thinking: { type: "disabled" }, system: sys, messages: [{ role: "user", content: usuario }] }),
+                  signal: AbortSignal.timeout(modelos.length > 1 && m === modelos[0] ? 15000 : 25000),
+                });
+                if (!res.ok) {
+                  // Siempre se anota qué rechazó Anthropic (sin texto del cliente) para poder diagnosticar.
+                  console.info(lineaError(etapa ?? "ia", res.status, await res.text().catch(() => "")), `modelo=${m}`);
+                  continue;
+                }
+                j = await res.json().catch(() => null);
+                if (j) break;
+              } catch (e) { console.info(`ia ${etapa ?? ""} modelo=${m} falló: ${(e as Error)?.name ?? "error"}`); }
             }
-            const j: any = await res.json().catch(() => null);
+            if (!j) return null;
             await anotarTokens(db, tenantId, j);
             if (process.env.AGENTE_IA_USO_LOG === "1") { const u = leerUso(j); if (u) console.info(lineaUso(etapa ?? "ia", u)); }
             const t = j?.content?.find?.((b: any) => b?.type === "text")?.text;
