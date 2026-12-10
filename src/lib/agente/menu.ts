@@ -108,6 +108,10 @@ export const TITULO_CURSO = "Sobre el curso de barbería, elige lo que quieres v
 export const TITULO_CURSO_SEGUIR = "¿Qué más quieres ver del curso?";
 /** Texto de respaldo si la lista no se puede enviar (sin botones). */
 export function textoCurso(): string { return `${TITULO_CURSO}\n\nEscribe lo que quieres ver: *malla*, *valor*, *fechas* o *video*. O escribe *menú* para volver al inicio.`; }
+/** «Info» suelto en el curso: resumen completo ordenado (la malla en PDF se envía justo después). */
+export function textoResumenCurso(): string {
+  return "🎓 *CURSO DE BARBERÍA INICIAL*\nPara personas sin conocimientos previos.\n\n📅 *INICIO:* 4 de enero de 2027\n\n📋 *DETALLES*\n• *11 clases* (10 presenciales + 1 online)\n• *Martes y miércoles* de 19:00 a 22:30\n• *Máximo 8 alumnos*\n• Certificado de participación\n\n💰 *VALOR:* $390.000\n✅ Reserva tu cupo con un abono de *$100.000*\n\n🔗 *MÁS INFORMACIÓN:*\nhttps://www.estudiolevels.cl/cursos\n\n📄 Te dejo también la *MALLA* del curso en PDF 👇\n\nEscribe *valor*, *fechas* o *video* si quieres ver algo más.";
+}
 export function esTextoCurso(cuerpo: string): boolean { return cuerpo.startsWith(TITULO_CURSO) && /\*malla\*/.test(cuerpo); }
 export function listaDeCurso(titulo: string = TITULO_CURSO) { return { cuerpo: titulo, boton: BOTON_MENU, filas: BOTON_FILAS_CURSO }; }
 
