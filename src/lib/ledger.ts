@@ -6,6 +6,7 @@
 //
 // Lineas automaticas (salen de datos que ya existen, no se escriben en el libro):
 //   - Propinas del mes (transactions.tip_amount): 100% al profesional que atendio.        effect +1
+//     (Arriendo: solo la parte que recibio el negocio; lo que entro a la maquina del profesional ya lo tiene el.)
 //   - Comision por venta de productos (products.sales_commission_*).                      effect +1
 //   - Visitas de socios de membresía: comisión = % del profesional sobre el VALOR UNITARIO   effect +1
 //     (arriendo: el negocio recibió el dinero online, se le abona el valor unitario completo).
@@ -19,7 +20,7 @@ import { fetchAllRows, monthEnd } from "@/lib/accounting";
 import { computeProTax, ProTax } from "@/lib/pro-tax";
 import { productCommission, type ProductRule } from "@/lib/product-commission";
 import { getCosmeticRule, cosmeticAmountOn } from "@/lib/cosmetic-amount";
-import { calcularProductosArriendo, type ConfigNegocio, type Venta } from "@/lib/rental-products";
+import { calcularProductosArriendo, repartoDeLaVenta, type ConfigNegocio, type Venta } from "@/lib/rental-products";
 import { isCosmeticCategory } from "@/lib/product-commission";
 import { visitasSocioPorProfesional } from "@/lib/membresias-comision";
 
@@ -239,10 +240,34 @@ export async function computeProMonths(
   // Servicios = venta menos lo vendido como producto (el producto no suma a la produccion).
   const serviceSalesByBarber = new Map<string, number>();
   const tipsByBarber = new Map<string, number>();
+  // Arriendo: la propina solo se le acredita (baja lo que paga) si la plata la recibió el NEGOCIO. Si el cliente pagó en la
+  // máquina del profesional (o en efectivo/transferencia que se queda él), ya la tiene: acreditarla sería pagársela dos veces.
+  const tipShare = new Map<string, number>(); // id venta -> parte (0 a 1) de la propina que recibió el negocio
+  if (mode === "rental") {
+    try {
+      const tipTx = sales.filter((t) => Number(t.tip_amount) > 0);
+      const { data: tcfg, error: tErr } = await supabase.from("tenants").select("rental_card_to_barber").eq("id", tenantId).maybeSingle();
+      const cardToBarber = tErr ? true : (tcfg as any)?.rental_card_to_barber !== false;
+      const { data: pcfg, error: pErr } = await supabase.from("profiles").select("id, rental_cash_to_barber, rental_transfer_to_barber").in("id", ids);
+      const cfgBy = new Map<string, any>(pErr ? [] : (pcfg || []).map((x: any) => [x.id, x]));
+      const mixed = tipTx.filter((t) => t.payment_method === "mixed").map((t) => t.id);
+      const parts = new Map<string, Array<{ method: string; amount: number }>>();
+      for (const c of chunk(mixed, 200)) {
+        const { data: pr } = await supabase.from("transaction_payments").select("transaction_id, payment_method, amount").in("transaction_id", c);
+        for (const r of pr || []) parts.set(r.transaction_id, [...(parts.get(r.transaction_id) || []), { method: r.payment_method, amount: Number(r.amount) || 0 }]);
+      }
+      for (const t of tipTx) {
+        const c = cfgBy.get(t.barber_id) || {};
+        const v: Venta = { id: t.id, createdAt: t.created_at, method: t.payment_method, total: Number(t.total) || 0, parts: parts.get(t.id) };
+        const { aPro } = repartoDeLaVenta(v, { mode: "off", from: null, cardToBarber }, { cashToBarber: !!c.rental_cash_to_barber, transferToBarber: !!c.rental_transfer_to_barber, cashCounted: false });
+        tipShare.set(t.id, 1 - aPro);
+      }
+    } catch { /* sin columnas: se deja como antes (toda la propina) */ }
+  }
   for (const t of sales) {
     const svc = Math.max(0, Number(t.total) + (Number(t.prepaid_amount) || 0) - (productSalesByTx.get(t.id) || 0));
     serviceSalesByBarber.set(t.barber_id, (serviceSalesByBarber.get(t.barber_id) || 0) + svc);
-    tipsByBarber.set(t.barber_id, (tipsByBarber.get(t.barber_id) || 0) + (Number(t.tip_amount) || 0));
+    tipsByBarber.set(t.barber_id, (tipsByBarber.get(t.barber_id) || 0) + (Math.round((Number(t.tip_amount) || 0) * (mode === "rental" && tipShare.has(t.id) ? (tipShare.get(t.id) as number) : 1))));
   }
 
   // Arriendo: dias trabajados (citas completadas, o el valor guardado en rental_records si ya existe).
