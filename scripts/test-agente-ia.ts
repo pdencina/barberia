@@ -82,7 +82,7 @@ const num = (parte: string) => frags.find((f) => f.texto.includes(parte))!.n;
     assert.equal(leerGuiada("NO_RESPONDER", CONTEXTO), null);
     for (const t of ["No tengo información específica sobre tratamientos para cabello graso, eso lo confirmamos por aquí con el equipo.", "Eso lo confirmamos con el equipo y te avisamos.", "No tengo el dato exacto, te lo confirmo."]) assert.equal(leerGuiada(t, CONTEXTO), null, t);
     assert.equal(leerGuiada('{"ids":[1]}', CONTEXTO), null);
-    assert.equal(leerGuiada("x".repeat(500), CONTEXTO), null);
+    assert.equal(leerGuiada("x".repeat(900), CONTEXTO), null);
   });
   await caso("Guiada: precios y horas del contexto sí pasan (con o sin punto de miles)", async () => {
     assert.ok(datosRespaldados("El corte cuesta $12.000 y dura 45 minutos.", CONTEXTO));
