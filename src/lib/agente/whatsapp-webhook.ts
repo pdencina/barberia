@@ -690,7 +690,11 @@ export function crearManejadoresWebhook(config: {
                   }
                   if (!comoLista) await responder(respuestaFaq);
                   if (deps.archivos && !derivarChat && entradaTexto) {
-                    try { for (const a of deps.archivos.pedidos(typeof text === "string" ? text : "", datosMenu?.negocio.linkReserva)) { await deps.archivos.enviar(n,para,a); await guardar("saliente","archivo",`[archivo enviado: ${String((a as any)?.nombre ?? "documento")}]`); } } catch { /* el texto ya salió; el archivo es un extra */ }
+                    try {
+                    // Quien pide información general del curso recibe también la malla en PDF, sin tener que pedirla.
+                    const link = datosMenu?.negocio.linkReserva, lista = [...deps.archivos.pedidos(typeof text === "string" ? text : "", link)] as any[];
+                    if (typeof text === "string" && respuestaFaq !== TEXTO_AL_CLIENTE && pideInfoCursoGeneral(text) && !lista.some((x) => x?.clave === "malla-curso")) lista.push(...(deps.archivos.pedidos("malla", link) as any[]));
+                    for (const a of lista) { await deps.archivos.enviar(n,para,a); await guardar("saliente","archivo",`[archivo enviado: ${String((a as any)?.nombre ?? "documento")}]`); } } catch { /* el texto ya salió; el archivo es un extra */ }
                   }
                   // Tras una respuesta del curso, la lista de lo que suele querer ver el cliente: camino directo, sin preguntas abiertas.
                   if (deps.responderLista && !derivarChat && p.tipo !== "button" && respuestaFaq !== TEXTO_AL_CLIENTE && !esTextoCurso(respuestaFaq) && (DEL_CURSO.test(respuestaFaq) || DEL_CURSO.test(consulta)) && !esTextoMenu(respuestaFaq)) {

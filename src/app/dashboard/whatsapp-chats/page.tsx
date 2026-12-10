@@ -110,6 +110,17 @@ export default function WhatsappChatsPage() {
     } catch (e: any) { setAviso(e?.message ?? "No se pudo enviar la imagen"); }
     finally { setEnviando(false); if (archivoRef.current) archivoRef.current.value = ""; }
   }
+  async function enviarMalla() {
+    if (!elegida) return;
+    setEnviando(true); setAviso("");
+    try {
+      const r = await fetch("/api/agente/chats/enviar-malla", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contacto: elegida.contacto }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { setAviso(j.error ?? "No se pudo enviar la malla"); return; }
+      cargarHilo(elegida);
+    } catch { setAviso("No se pudo enviar la malla"); }
+    finally { setEnviando(false); }
+  }
   async function pausar(pausar: boolean) {
     if (!elegida) return;
     setPausando(true); setAviso("");
@@ -310,6 +321,7 @@ export default function WhatsappChatsPage() {
                   <button type="submit" disabled={enviando || !nuevo.trim()} className="inline-flex items-center gap-1 rounded-xl bg-brand-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"><Send className="h-4 w-4" />{enviando ? "…" : "Enviar"}</button>
                   <input ref={archivoRef} type="file" accept="image/*" className="hidden" onChange={(e) => enviarImagen(e.target.files?.[0])} />
                   <button type="button" onClick={() => archivoRef.current?.click()} disabled={enviando} className="inline-flex items-center justify-center gap-1 rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold text-brand-dark hover:border-brand-blue/50 disabled:opacity-50"><Paperclip className="h-3.5 w-3.5" />Enviar imagen</button>
+                  <button type="button" onClick={enviarMalla} disabled={enviando} className="inline-flex items-center justify-center gap-1 rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold text-brand-dark hover:border-brand-blue/50 disabled:opacity-50">📄 Enviar malla (PDF)</button>
                   <button type="button" onClick={corregir} disabled={corrigiendo || !nuevo.trim()} className="inline-flex items-center justify-center gap-1 rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold text-brand-dark hover:border-brand-blue/50 disabled:opacity-50"><Sparkles className="h-3.5 w-3.5" />{corrigiendo ? "Corrigiendo…" : "Revisar ortografía"}</button>
                   <button type="button" onClick={() => setGrande((g) => !g)} className="inline-flex items-center justify-center gap-1 rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold text-brand-dark hover:border-brand-blue/50">{grande ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}{grande ? "Achicar caja" : "Agrandar caja"}</button>
                   </div>
