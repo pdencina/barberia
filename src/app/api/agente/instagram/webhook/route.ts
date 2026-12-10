@@ -12,7 +12,7 @@ import { esConsultable } from "@/lib/agente/whatsapp-webhook";
 import { esTextoCurso } from "@/lib/agente/menu";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 // Meta verifica el webhook con GET (mismo token de verificación que WhatsApp).
 export async function GET(req: NextRequest) {
@@ -71,12 +71,12 @@ export async function POST(req: NextRequest) {
         const ult = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", hash).eq("direccion", "saliente").gte("created_at", new Date(Date.now() - 30 * 60000).toISOString()).order("created_at", { ascending: false }).limit(1);
         const enCurso = !ult.error && !!ult.data?.length && esTextoCurso(String(ult.data[0].texto));
         if (enCurso) {
-          try { respuesta = await Promise.race([crearIaNegocio(db)(tenantId, m.texto, datos, hash, { soloCurso: true }), new Promise<null>((r) => setTimeout(() => r(null), 9000))]); } catch { respuesta = null; }
+          try { respuesta = await Promise.race([crearIaNegocio(db)(tenantId, m.texto, datos, hash, { soloCurso: true }), new Promise<null>((r) => setTimeout(() => r(null), 26000))]); } catch { respuesta = null; }
         }
       }
       // Sin respuesta fija: la misma IA de WhatsApp (contexto del negocio, memoria de la conversación, topes de uso).
       if (respuesta === null && esConsultable(m.texto)) {
-        try { respuesta = await Promise.race([crearIaNegocio(db)(tenantId, m.texto, datos, hash), new Promise<null>((r) => setTimeout(() => r(null), 9000))]); } catch { respuesta = null; }
+        try { respuesta = await Promise.race([crearIaNegocio(db)(tenantId, m.texto, datos, hash), new Promise<null>((r) => setTimeout(() => r(null), 26000))]); } catch { respuesta = null; }
       }
       // Ya derivado y sin respuesta útil (o pidiendo otra vez "otras consultas"): se queda callado, sin avisar de nuevo.
       if (derivadoAntes && (respuesta === null || derivar)) continue;
