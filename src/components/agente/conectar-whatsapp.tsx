@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 const APP_ID = process.env.NEXT_PUBLIC_META_APP_ID || "";
 const CONFIG_ID = process.env.NEXT_PUBLIC_META_ES_CONFIG_ID || "";
+const COEXISTENCIA = process.env.NEXT_PUBLIC_META_ES_COEXISTENCIA === "1"; // apagado = registro normal de siempre
 const VERSION = process.env.NEXT_PUBLIC_META_GRAPH_VERSION || "v25.0";
 
 declare global { interface Window { FB?: any; fbAsyncInit?: () => void } }
@@ -20,6 +21,7 @@ function cargarSdk(): Promise<void> {
 
 export default function ConectarWhatsapp({ alTerminar }: { alTerminar?: () => void }) {
   const datos = useRef<{ phoneNumberId?: string; wabaId?: string }>({});
+  const confirmar = useRef(false);
   const [estado, setEstado] = useState<{ ok: boolean; t: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -42,6 +44,9 @@ export default function ConectarWhatsapp({ alTerminar }: { alTerminar?: () => vo
   if (!APP_ID || !CONFIG_ID) return null;
 
   const conectar = async () => {
+    // Con coexistencia el número SIGUE en la app WhatsApp Business del celular y el agente atiende por la API a la vez.
+    if (!window.confirm("Si este negocio ya tiene un número conectado, el número nuevo pasará a ser el principal y el anterior dejará de atender por el agente. ¿Seguir?")) return;
+    confirmar.current = true;
     setEstado(null); setOcupado(true);
     await cargarSdk();
     window.FB.login((res: any) => {
@@ -50,13 +55,13 @@ export default function ConectarWhatsapp({ alTerminar }: { alTerminar?: () => vo
       setTimeout(async () => {
         const { phoneNumberId, wabaId } = datos.current;
         if (!code || !phoneNumberId || !wabaId) { setOcupado(false); setEstado({ ok: false, t: "No se terminó. Inténtalo de nuevo." }); return; }
-        const r = await fetch("/api/agente/conectar-whatsapp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, phoneNumberId, wabaId }) });
+        const r = await fetch("/api/agente/conectar-whatsapp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, phoneNumberId, wabaId, reemplazar: confirmar.current }) });
         const j = await r.json().catch(() => ({}));
         setOcupado(false);
         setEstado(r.ok ? { ok: true, t: "¡Listo! WhatsApp conectado." } : { ok: false, t: j.error || "No se pudo conectar" });
         if (r.ok) alTerminar?.();
       }, 1500);
-    }, { config_id: CONFIG_ID, response_type: "code", override_default_response_type: true, extras: { setup: {}, featureType: "", sessionInfoVersion: "3" } });
+    }, { config_id: CONFIG_ID, response_type: "code", override_default_response_type: true, extras: { setup: {}, featureType: COEXISTENCIA ? "whatsapp_business_app_onboarding" : "", sessionInfoVersion: "3" } });
   };
 
   return (

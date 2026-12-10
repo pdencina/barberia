@@ -19,6 +19,10 @@ export async function POST(req: NextRequest) {
   const code = typeof b?.code === "string" && b.code.length < 2000 ? b.code : null;
   if (!code || !esIdMeta(b?.phoneNumberId) || !esIdMeta(b?.wabaId)) return NextResponse.json({ error: "Datos incompletos" }, { status: 400 });
 
+  // Si el negocio ya atiende por otro número, cambiarlo exige confirmación explícita (el número actual dejaría de atender).
+  const previo = await createAdminSupabase().from("agent_whatsapp_settings").select("phone_number_id,enabled").eq("tenant_id", tenantId).maybeSingle();
+  if (previo.data?.enabled && previo.data.phone_number_id && previo.data.phone_number_id !== b.phoneNumberId && b.reemplazar !== true) return NextResponse.json({ error: "Este negocio ya tiene un número conectado. Confirma el cambio para continuar." }, { status: 409 });
+
   const d: DepsConexion = { fetch: (u, o) => fetch(u, { ...o, signal: AbortSignal.timeout(10000) }) as any, version: process.env.WHATSAPP_API_VERSION, appId: process.env.NEXT_PUBLIC_META_APP_ID!, appSecret: process.env.WHATSAPP_APP_SECRET };
   const token = await canjearCodigo(code, d);
   if (!token) return NextResponse.json({ error: "Meta no aceptó la conexión. Inténtalo de nuevo." }, { status: 400 });
