@@ -354,7 +354,7 @@ export function crearManejadoresWebhook(config: {
                       const avisar = async (motivo: string) => { if (!deps.consultas) return false; try { return await deps.consultas.abrir(n,p.remitenteHash,para,motivo.slice(0,300)); } catch { return false; } };
                       const op = opcionMenu(text), video = enlacesPedidos(text,datosNegocio?.negocio.linkReserva);
                       const archivo = deps.archivos && text.split(/\s+/).filter(Boolean).length <= 10 ? (deps.archivos.pedidos(text,datosNegocio?.negocio.linkReserva) as any[])[0] : undefined;
-                      if (op === 2 || esSoloSaludo(text) || (pideInfoCursoGeneral(text) && /\b(info\w*|saber|conocer|detalles?)\b/.test(normalizar(text)))) respuestaFaq = textoCurso();
+                      if (op === 2 || esSoloSaludo(text) || (pideInfoCursoGeneral(text) && /\b(info\w*|saber|conocer|detalles?)\b/.test(normalizar(text))) || /^(info|informacion|mas info|mas informacion)$/.test(normalizar(text).replace(/[^a-z ]/g," ").replace(/\s+/g," ").trim())) respuestaFaq = textoCurso();
                       else if (op === 4) respuestaFaq = "Perfecto. Escribe tu consulta sobre el curso en un solo mensaje y te respondemos por aquí.";
                       else if (video.length > 0) respuestaFaq = video[0];
                       else if (typeof archivo?.caption === "string") respuestaFaq = archivo.caption;
@@ -693,7 +693,7 @@ export function crearManejadoresWebhook(config: {
                     try {
                     // Quien pide información general del curso recibe también la malla en PDF, sin tener que pedirla.
                     const link = datosMenu?.negocio.linkReserva, lista = [...deps.archivos.pedidos(typeof text === "string" ? text : "", link)] as any[];
-                    if (typeof text === "string" && respuestaFaq !== TEXTO_AL_CLIENTE && pideInfoCursoGeneral(text) && !lista.some((x) => x?.clave === "malla-curso")) lista.push(...(deps.archivos.pedidos("malla", link) as any[]));
+                    if (typeof text === "string" && respuestaFaq !== TEXTO_AL_CLIENTE && (pideInfoCursoGeneral(text) || /^(info|informacion|mas info|mas informacion)$/.test(normalizar(text).replace(/[^a-z ]/g," ").replace(/\s+/g," ").trim())) && !lista.some((x) => x?.clave === "malla-curso")) lista.push(...(deps.archivos.pedidos("malla", link) as any[]));
                     for (const a of lista) { await deps.archivos.enviar(n,para,a); await guardar("saliente","archivo",`[archivo enviado: ${String((a as any)?.nombre ?? "documento")}]`); } } catch { /* el texto ya salió; el archivo es un extra */ }
                   }
                   // Tras una respuesta del curso, la lista de lo que suele querer ver el cliente: camino directo, sin preguntas abiertas.
