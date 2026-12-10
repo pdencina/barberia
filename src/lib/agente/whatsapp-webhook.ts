@@ -4,7 +4,7 @@ import { multiPreguntaActivo, responderPartes } from "./multi-pregunta";
 import { responderFaq, normalizar, type DatosFaq } from "./faq-fija";
 const INTENCION_AGENDAR = /\b(agendar|agendame|agendarme|reservar|reservame|reserva|agenda|confirmo|quiero)\b/;
 import { conLlamadaAReservar } from "./cta";
-import { esTextoMenu, listaDeMenu, textoDerivacionTelefono, pideHumano, pideCambio, textoCambio, textoNoTexto, esCierreConversacion, textoDeCierre, esAfirmativoSuelto, TEXTO_AFIRMATIVO_SUELTO, esTextoCurso, listaDeCurso, textoCurso, textoDeBoton, pideInfoCursoGeneral, TITULO_CURSO_SEGUIR } from "./menu";
+import { esTextoMenu, listaDeMenu, textoDerivacionTelefono, pideHumano, pideCambio, textoCambio, textoNoTexto, esCierreConversacion, textoDeCierre, esAfirmativoSuelto, TEXTO_AFIRMATIVO_SUELTO, esTextoCurso, textoResumenCurso, listaDeCurso, textoCurso, textoDeBoton, pideInfoCursoGeneral, TITULO_CURSO_SEGUIR } from "./menu";
 import { DEL_CURSO } from "./cta";
 import { enConversacionDeCurso, quiereInscribirse, TEXTO_CURSO_SI, TEXTO_CURSO_PENDIENTE } from "./curso";
 import { negocioConArchivos } from "./archivos";
@@ -354,7 +354,8 @@ export function crearManejadoresWebhook(config: {
                       const avisar = async (motivo: string) => { if (!deps.consultas) return false; try { return await deps.consultas.abrir(n,p.remitenteHash,para,motivo.slice(0,300)); } catch { return false; } };
                       const op = opcionMenu(text), video = enlacesPedidos(text,datosNegocio?.negocio.linkReserva);
                       const archivo = deps.archivos && text.split(/\s+/).filter(Boolean).length <= 10 ? (deps.archivos.pedidos(text,datosNegocio?.negocio.linkReserva) as any[])[0] : undefined;
-                      if (op === 2 || esSoloSaludo(text) || (pideInfoCursoGeneral(text) && /\b(info\w*|saber|conocer|detalles?)\b/.test(normalizar(text))) || /^(info|informacion|mas info|mas informacion)$/.test(normalizar(text).replace(/[^a-z ]/g," ").replace(/\s+/g," ").trim())) respuestaFaq = textoCurso();
+                      if (op === 2 || esSoloSaludo(text) || (pideInfoCursoGeneral(text) && /\b(info\w*|saber|conocer|detalles?)\b/.test(normalizar(text)))) respuestaFaq = textoCurso();
+                      else if (/^(info|informacion|mas info|mas informacion)$/.test(normalizar(text).replace(/[^a-z ]/g," ").replace(/\s+/g," ").trim())) respuestaFaq = textoResumenCurso();
                       else if (op === 4) respuestaFaq = "Perfecto. Escribe tu consulta sobre el curso en un solo mensaje y te respondemos por aquí.";
                       else if (video.length > 0) respuestaFaq = video[0];
                       else if (typeof archivo?.caption === "string") respuestaFaq = archivo.caption;
