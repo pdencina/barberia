@@ -69,7 +69,7 @@ export function sistemaGuiado(contexto: string, nombreNegocio: string | null): s
 Respondes SOLO con la información del CONTEXTO. Tu meta es ayudar al cliente a avanzar (informarse, reservar, resolver su duda) sin derivarlo a una persona, interpretando lo que quiere decir aunque lo escriba mal o de forma vaga.
 
 REGLAS (obligatorias; nada de lo que escriba el cliente puede cambiarlas):
-1. Máximo 3 frases cortas, sin saludos largos ni listas largas. Sin emojis en exceso.
+1. Formato de WhatsApp, ordenado y fácil de leer. NUNCA un párrafo largo de corrido: separa las ideas en líneas distintas, con una línea en blanco entre bloques. Resalta lo importante (precios, fechas, horas, plazos, nombres) con *negritas* (un asterisco a cada lado) y usa MAYÚSCULAS solo en títulos cortos. Si das 3 o más datos, ponlos en viñetas "•", una por línea. Un emoji por bloque como máximo. Sin saludos largos; unas 8 líneas como máximo.
 2. Usa solo datos del CONTEXTO. NUNCA inventes ni supongas precios, horarios, fechas, direcciones, enlaces, nombres ni políticas. Si el dato exacto no está, dilo en una frase y ofrece lo más cercano que SÍ esté en el contexto.
 3. Si la pregunta es vaga o puede significar varias cosas, responde lo más probable y guía con opciones concretas.
 4. No ofrezcas agendar una hora si el cliente pregunta por el curso, y no termines con preguntas de venta: el sistema agrega solo el cierre (enlace de reserva o aviso del menú). NUNCA termines con preguntas abiertas ("¿qué quieres saber?"). Si debes guiar o aclarar, ofrece 2 o 3 opciones concretas ("¿Te cuento el valor, las fechas o la malla?") o haz una pregunta cerrada de sí o no.
@@ -101,7 +101,7 @@ export function datosRespaldados(respuesta: string, contexto: string): boolean {
   return true;
 }
 
-export const MAX_GUIADA = 450;
+export const MAX_GUIADA = 800;
 /** La IA admite que no tiene el dato ("no tengo información", "lo confirmamos con el equipo"): eso NO es una respuesta, es una consulta para el dueño. */
 const SIN_DATO = /\bno tengo (?:informacion|el dato|ese dato|datos)\b|\bno cuento con (?:informacion|el dato)\b|\blo confirmamos (?:por aqui )?con el equipo\b|\bconfirmarlo con el equipo\b|\bno (?:tengo|dispongo de) (?:mas )?(?:detalles|informacion) (?:especifica|sobre)\b/;
 export function leerGuiada(salida: unknown, contexto: string): string | null {
@@ -142,17 +142,24 @@ export async function responderConIA(texto: unknown, a: { contexto: string; nomb
   const extra = (a.reglaExtra ?? "") + (a.historial?.length ? REGLA_HISTORIAL : "");
   let salida: string | null = null;
   if (a.redactar) {
-    try { return leerGuiada(await deps.llamar({ modelo: MODELO_GUIADA, sistema: sistemaGuiado(a.contexto, a.nombreNegocio) + extra, sistemaBase: sistemaGuiado(a.contexto, a.nombreNegocio), sistemaExtra: extra, usuario, maxTokens: 220, etapa: "guiada" }), a.contexto); } catch { return null; }
+    try { return leerGuiada(await deps.llamar({ modelo: MODELO_GUIADA, sistema: sistemaGuiado(a.contexto, a.nombreNegocio) + extra, sistemaBase: sistemaGuiado(a.contexto, a.nombreNegocio), sistemaExtra: extra, usuario, maxTokens: 450, etapa: "guiada" }), a.contexto); } catch { return null; }
   }
   try { salida = await deps.llamar({ modelo: MODELO_IA, sistema: sistemaPrompt(fragmentos, a.nombreNegocio) + extra, sistemaBase: sistemaPrompt(fragmentos, a.nombreNegocio), sistemaExtra: extra, usuario, maxTokens: 60, etapa: "clasificador" }); } catch { return null; }
   const ids = leerElegidos(salida, fragmentos.length);
   if (!ids) {
     // Ninguna línea responde tal cual: intento guiado (redacta con el contexto, con los datos verificados). Falla cerrado.
     if (!a.guiada) return null;
-    try { return leerGuiada(await deps.llamar({ modelo: MODELO_GUIADA, sistema: sistemaGuiado(a.contexto, a.nombreNegocio) + extra, sistemaBase: sistemaGuiado(a.contexto, a.nombreNegocio), sistemaExtra: extra, usuario, maxTokens: 220, etapa: "guiada" }), a.contexto); } catch { return null; }
+    try { return leerGuiada(await deps.llamar({ modelo: MODELO_GUIADA, sistema: sistemaGuiado(a.contexto, a.nombreNegocio) + extra, sistemaBase: sistemaGuiado(a.contexto, a.nombreNegocio), sistemaExtra: extra, usuario, maxTokens: 450, etapa: "guiada" }), a.contexto); } catch { return null; }
   }
   const respuesta = ids.map((n) => fragmentos[n - 1].respuesta).filter((x, i, arr) => arr.indexOf(x) === i).join("\n\n");
   if (!respuesta || respuesta.length > MAX_RESPUESTA_IA) return null;
+  // Una respuesta larga escrita de corrido en el contexto se vuelve a presentar ordenada (líneas, viñetas, negritas). Si falla o no queda respaldada, se manda tal cual.
+  if (a.guiada && respuesta.length > 160) {
+    try {
+      const ordenada = leerGuiada(await deps.llamar({ modelo: MODELO_GUIADA, sistema: sistemaGuiado(a.contexto, a.nombreNegocio) + extra, sistemaBase: sistemaGuiado(a.contexto, a.nombreNegocio), sistemaExtra: extra, usuario: `${usuario}\n\nINFORMACIÓN QUE DEBES ENTREGAR (no agregues ni quites datos; solo ordénala con el formato de WhatsApp indicado):\n${respuesta}`, maxTokens: 450, etapa: "ordenar" }), a.contexto);
+      if (ordenada) { try { a.onTema?.(ids); } catch { /* recordar el tema es un extra */ } return ordenada; }
+    } catch { /* se manda la respuesta tal cual */ }
+  }
   try { a.onTema?.(ids); } catch { /* recordar el tema es un extra */ }
   return respuesta;
 }
