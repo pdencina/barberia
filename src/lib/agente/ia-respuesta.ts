@@ -153,6 +153,13 @@ export async function responderConIA(texto: unknown, a: { contexto: string; nomb
   }
   const respuesta = ids.map((n) => fragmentos[n - 1].respuesta).filter((x, i, arr) => arr.indexOf(x) === i).join("\n\n");
   if (!respuesta || respuesta.length > MAX_RESPUESTA_IA) return null;
+  // Una respuesta larga escrita de corrido en el contexto se vuelve a presentar ordenada (líneas, viñetas, negritas). Si falla o no queda respaldada, se manda tal cual.
+  if (a.guiada && respuesta.length > 160) {
+    try {
+      const ordenada = leerGuiada(await deps.llamar({ modelo: MODELO_GUIADA, sistema: sistemaGuiado(a.contexto, a.nombreNegocio) + extra, sistemaBase: sistemaGuiado(a.contexto, a.nombreNegocio), sistemaExtra: extra, usuario: `${usuario}\n\nINFORMACIÓN QUE DEBES ENTREGAR (no agregues ni quites datos; solo ordénala con el formato de WhatsApp indicado):\n${respuesta}`, maxTokens: 450, etapa: "ordenar" }), a.contexto);
+      if (ordenada) { try { a.onTema?.(ids); } catch { /* recordar el tema es un extra */ } return ordenada; }
+    } catch { /* se manda la respuesta tal cual */ }
+  }
   try { a.onTema?.(ids); } catch { /* recordar el tema es un extra */ }
   return respuesta;
 }
