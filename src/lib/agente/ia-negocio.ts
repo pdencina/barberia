@@ -43,7 +43,7 @@ export const crearIaNegocio = (db: any) => async (tenantId: string, texto: strin
             const res = await fetch("https://api.anthropic.com/v1/messages", {
               method: "POST", headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
               body: JSON.stringify({ model: modelo || MODELO_IA, max_tokens: maxTokens, thinking: { type: "disabled" }, system: sys, messages: [{ role: "user", content: usuario }] }),
-              signal: AbortSignal.timeout(8000),
+              signal: AbortSignal.timeout(25000),
             });
             if (!res.ok) {
               // Diagnóstico (solo con AGENTE_IA_USO_LOG=1): qué rechazó Anthropic. El cuerpo del error no lleva texto del cliente.

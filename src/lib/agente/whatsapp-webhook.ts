@@ -362,7 +362,7 @@ export function crearManejadoresWebhook(config: {
                       else if (esAfirmativoSuelto(text)) respuestaFaq = TEXTO_CURSO_SI;
                       else {
                         const inscribe = quiereInscribirse(text);
-                        if (deps.ia && !pideHumano(text)) { try { respuestaFaq = await conTiempoMaximo(deps.ia(n.tenantId,text,datosNegocio,p.remitenteHash,{ soloCurso: true }),9000); } catch { respuestaFaq = null; } }
+                        if (deps.ia && !pideHumano(text)) { try { respuestaFaq = await conTiempoMaximo(deps.ia(n.tenantId,text,datosNegocio,p.remitenteHash,{ soloCurso: true }),26000); } catch { respuestaFaq = null; } }
                         if (inscribe) await avisar(`🔥 CURSO, quiere inscribirse: ${text}`);
                         if (respuestaFaq === null) {
                           const avisado = inscribe || await avisar(`CURSO: ${text}`);
@@ -666,14 +666,14 @@ export function crearManejadoresWebhook(config: {
                           const multi = await responderPartes(consulta, async (parte) => {
                             const f = responderFaq(parte,datosNegocio);
                             if (f.tipo === "respuesta") return f.texto;
-                            return deps.ia ? await conTiempoMaximo(deps.ia(n.tenantId,parte,datosNegocio,p.remitenteHash),9000) : null;
+                            return deps.ia ? await conTiempoMaximo(deps.ia(n.tenantId,parte,datosNegocio,p.remitenteHash),26000) : null;
                           });
                           if (multi !== null) { respuestaFaq = deps.conCta ? conLlamadaAReservar(multi,datosNegocio?.negocio.linkReserva,consulta) : multi; await contar("respuestas_automaticas"); }
                         } catch { /* sin respuesta múltiple: sigue el flujo normal */ }
                       }
                       // 3) Modo Avanzado (IA) con el contexto del negocio, solo si lo anterior no respondió.
                       if (respuestaFaq === null && deps.ia) {
-                        try { const ia = await conTiempoMaximo(deps.ia(n.tenantId,consulta,datosNegocio,p.remitenteHash),9000); respuestaFaq = ia !== null && deps.conCta ? conLlamadaAReservar(ia,datosNegocio?.negocio.linkReserva,consulta) : ia; } catch { /* sin IA: se deriva a una persona */ }
+                        try { const ia = await conTiempoMaximo(deps.ia(n.tenantId,consulta,datosNegocio,p.remitenteHash),26000); respuestaFaq = ia !== null && deps.conCta ? conLlamadaAReservar(ia,datosNegocio?.negocio.linkReserva,consulta) : ia; } catch { /* sin IA: se deriva a una persona */ }
                       }
                     }
                   }
