@@ -5,6 +5,7 @@ import { getResendClient } from "@/lib/resend-client";
 import { plantillaOscura, separarCondiciones, negritas, nombrePila, type DisenoCorreo } from "@/lib/correo-oscuro";
 import { couponDiscountText, linkConCupon } from "@/lib/retention-message";
 import { receiptThanksHtml } from "@/lib/receipt-thanks";
+import { logoEsClaro } from "@/lib/logo-claro";
 import type { CorreoLinks } from "@/lib/post-service-links";
 import { applyMailTheme } from "@/lib/mail-theme";
 import type { AppTheme } from "@/lib/themes";
@@ -102,11 +103,21 @@ export async function sendReceipt(params: SendReceiptParams) {
 
   // Encabezado: el logo del negocio es lo principal. Si no tiene, se usa el nombre del
   // negocio en texto y, como ultimo recurso, el logo de re-booking (version a color).
+  // Un logo claro (p. ej. blanco sobre transparente) no se ve sobre el correo blanco: se le pone una placa negra.
+  let logoClaro = false;
+  if (businessLogoUrl) {
+    try {
+      const r = await fetch(businessLogoUrl, { signal: AbortSignal.timeout(2500) });
+      if (r.ok) logoClaro = logoEsClaro(new Uint8Array(await r.arrayBuffer()));
+    } catch { /* sin red: se muestra tal cual */ }
+  }
   const headerBrand = businessLogoUrl
-    ? `<img src="${esc(businessLogoUrl)}" alt="${esc(businessName || "Logo")}" height="40" style="display:block;height:40px;max-width:200px;width:auto;object-fit:contain;border:0;" />`
+    ? logoClaro
+      ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#111111" style="background:#111111;border-radius:14px;padding:10px 14px;"><img src="${esc(businessLogoUrl)}" alt="${esc(businessName || "Logo")}" height="40" style="display:block;height:40px;max-width:180px;width:auto;object-fit:contain;border:0;" /></td></tr></table>`
+      : `<img src="${esc(businessLogoUrl)}" alt="${esc(businessName || "Logo")}" height="40" style="display:block;height:40px;max-width:200px;width:auto;object-fit:contain;border:0;" />`
     : businessName
       ? `<div style="font-size:18px;font-weight:600;letter-spacing:-0.2px;color:#111111;">${esc(businessName)}</div>`
-      : `<img src="https://re-booking.cl/logo-horizontal.png" alt="re-booking" height="32" style="display:block;height:32px;width:auto;border:0;" />`;
+      : `<img src="https://re-booking.cl/logo-horizontal.png" alt="re-booking" height="28" style="display:block;height:28px;width:auto;border:0;" />`;
 
   const infoCell = (label: string, value: string) => `
         <td valign="top" style="padding:0 12px 16px 0;width:50%;">
@@ -166,7 +177,10 @@ export async function sendReceipt(params: SendReceiptParams) {
 ${desgloseHtml}
 ${receiptThanksHtml({ links: links || { reviewUrl: `${appUrl}/review/${transactionId}`, reviewLabel: "Califica tu experiencia ★", subject: "", intro: "Tu opinion nos ayuda a mejorar!", bookUrl: `${appUrl}/booking` }, barberName, businessName, accent: ACCENT })}
 
-      <tr><td style="padding:0 0 12px 0;font-size:0;line-height:0;">&nbsp;</td></tr>
+      <tr><td align="center" style="padding:36px 0 0 0;border-top:0;">
+        <div style="font-size:11px;color:#B5B5B5;letter-spacing:0.04em;">Enviado con</div>
+        <a href="https://re-booking.cl" style="text-decoration:none;"><img src="https://re-booking.cl/logo-horizontal.png" alt="re-booking" height="20" style="display:block;margin:6px auto 0 auto;height:20px;width:auto;border:0;opacity:0.85;" /></a>
+      </td></tr>
     </table>
   </td></tr>
 </table>
