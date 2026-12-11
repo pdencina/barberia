@@ -117,7 +117,7 @@ export async function sendReceipt(params: SendReceiptParams) {
       : `<img src="${esc(businessLogoUrl)}" alt="${esc(businessName || "Logo")}" height="40" style="display:block;height:40px;max-width:200px;width:auto;object-fit:contain;border:0;" />`
     : businessName
       ? `<div style="font-size:18px;font-weight:600;letter-spacing:-0.2px;color:#FFFFFF;">${esc(businessName)}</div>`
-      : `<img src="https://re-booking.cl/logo-horizontal.png" alt="re-booking" height="28" style="display:block;height:28px;width:auto;border:0;" />`;
+      : `<img src="https://www.re-booking.cl/logo-horizontal-white.png" alt="re-booking" height="28" style="display:block;height:28px;width:auto;border:0;" />`;
 
   const infoCell = (label: string, value: string) => `
         <td valign="top" style="padding:0 12px 16px 0;width:50%;">
@@ -179,7 +179,7 @@ ${receiptThanksHtml({ links: links || { reviewUrl: `${appUrl}/review/${transacti
 
       <tr><td align="center" style="padding:36px 0 0 0;border-top:0;">
         <div style="font-size:11px;color:#6B6B6B;letter-spacing:0.04em;">Enviado con</div>
-        <a href="https://re-booking.cl" style="text-decoration:none;"><img src="https://re-booking.cl/logo-horizontal.png" alt="re-booking" height="20" style="display:block;margin:6px auto 0 auto;height:20px;width:auto;border:0;" /></a>
+        <a href="https://re-booking.cl" style="text-decoration:none;"><img src="https://www.re-booking.cl/logo-horizontal-white.png" alt="re-booking" height="20" style="display:block;margin:6px auto 0 auto;height:20px;width:auto;border:0;" /></a>
       </td></tr>
     </table>
   </td></tr>
