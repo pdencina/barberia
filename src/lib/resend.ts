@@ -94,10 +94,8 @@ export async function sendReceipt(params: SendReceiptParams) {
     .map(
       (item) => `
         <tr>
-          <td style="padding:14px 0;border-bottom:1px solid #EEF0F2;font-size:14px;color:#111827;font-weight:600;">${esc(item.description)}</td>
-          <td align="center" style="padding:14px 8px;border-bottom:1px solid #EEF0F2;font-size:14px;color:#6B7280;">${item.quantity}</td>
-          <td align="right" style="padding:14px 8px;border-bottom:1px solid #EEF0F2;font-size:14px;color:#6B7280;">${money(item.unitPrice)}</td>
-          <td align="right" style="padding:14px 0;border-bottom:1px solid #EEF0F2;font-size:14px;color:#111827;font-weight:700;">${money(item.total)}</td>
+          <td style="padding:14px 0;border-bottom:1px solid #F0F0F0;font-size:15px;color:#111111;line-height:1.35;">${esc(item.description)}${item.quantity > 1 ? `<span style="color:#9A9A9A;"> × ${item.quantity}</span>` : ""}</td>
+          <td align="right" valign="top" style="padding:14px 0 14px 12px;border-bottom:1px solid #F0F0F0;font-size:15px;color:#111111;white-space:nowrap;">${money(item.total)}</td>
         </tr>`
     )
     .join("");
@@ -105,16 +103,20 @@ export async function sendReceipt(params: SendReceiptParams) {
   // Encabezado: el logo del negocio es lo principal. Si no tiene, se usa el nombre del
   // negocio en texto y, como ultimo recurso, el logo de re-booking (version a color).
   const headerBrand = businessLogoUrl
-    ? `<img src="${esc(businessLogoUrl)}" alt="${esc(businessName || "Logo")}" height="56" style="display:block;height:56px;max-width:240px;width:auto;object-fit:contain;border:0;" />`
+    ? `<img src="${esc(businessLogoUrl)}" alt="${esc(businessName || "Logo")}" height="40" style="display:block;height:40px;max-width:200px;width:auto;object-fit:contain;border:0;" />`
     : businessName
-      ? `<div style="font-size:22px;font-weight:800;letter-spacing:-0.3px;color:#111827;">${esc(businessName)}</div>`
+      ? `<div style="font-size:18px;font-weight:600;letter-spacing:-0.2px;color:#111111;">${esc(businessName)}</div>`
       : `<img src="https://re-booking.cl/logo-horizontal.png" alt="re-booking" height="32" style="display:block;height:32px;width:auto;border:0;" />`;
 
   const infoCell = (label: string, value: string) => `
-        <td valign="top" style="padding:0 16px 14px 0;width:50%;">
-          <div style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#9CA3AF;font-weight:600;">${label}</div>
-          <div style="font-size:14px;color:#111827;font-weight:600;margin-top:3px;">${value}</div>
+        <td valign="top" style="padding:0 12px 16px 0;width:50%;">
+          <div style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:#9A9A9A;">${label}</div>
+          <div style="font-size:14px;color:#111111;margin-top:4px;">${value}</div>
         </td>`;
+  const filaTotal = (label: string, value: string, color = "#6B6B6B") => `<tr>
+            <td style="padding:4px 0;font-size:14px;color:${color};">${label}</td>
+            <td align="right" style="padding:4px 0;font-size:14px;color:${color};">${value}</td>
+          </tr>`;
 
   const html = `<!DOCTYPE html>
 <html lang="es">
@@ -124,64 +126,39 @@ export async function sendReceipt(params: SendReceiptParams) {
 <meta name="color-scheme" content="light only">
 <meta name="supported-color-schemes" content="light only">
 <title>Boleta ${receiptNumber}</title>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>:root{color-scheme:light only;supported-color-schemes:light only;}</style>
 </head>
-<body bgcolor="#F4F6F8" style="margin:0;padding:0;background:#F4F6F8;font-family:${FONT};-webkit-text-size-adjust:100%;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F4F6F8" style="background:#F4F6F8;">
-  <tr><td align="center" style="padding:32px 16px;">
-    <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="width:100%;max-width:600px;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:16px;">
-      <tr><td style="height:4px;background:${ACCENT};border-radius:16px 16px 0 0;font-size:0;line-height:0;">&nbsp;</td></tr>
-      <tr><td style="padding:32px 36px 8px 36px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-          <td valign="middle">${headerBrand}</td>
-          <td valign="middle" align="right">
-            <div style="font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:${ACCENT};font-weight:700;">${boletaFolio ? "Boleta electrónica" : "Boleta"}</div>
-            <div style="font-size:16px;color:#111827;font-weight:800;margin-top:2px;">N° ${boletaFolio ? esc(String(boletaFolio)) : receiptNumber}</div>${boletaFolio && boletaPdfUrl && /^https?:\/\//.test(boletaPdfUrl) ? `<div style="margin-top:4px;"><a href="${esc(boletaPdfUrl)}" style="font-size:12px;color:${ACCENT};">Ver boleta (SII)</a></div>` : ""}
-          </td>
-        </tr></table>
-      </td></tr>
+<body bgcolor="#FFFFFF" style="margin:0;padding:0;background:#FFFFFF;font-family:${FONT};-webkit-text-size-adjust:100%;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="background:#FFFFFF;">
+  <tr><td align="center" style="padding:40px 20px;">
+    <table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:520px;">
+      <tr><td style="padding:0 0 36px 0;">${headerBrand}</td></tr>
 
-      <tr><td style="padding:20px 36px 4px 36px;">
-        <div style="border-top:1px solid #EEF0F2;padding-top:22px;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-            <tr>${infoCell("Fecha", dateLabel)}${infoCell("Cliente", esc(clientName))}</tr>
-            <tr>${infoCell("Profesional", esc(barberName))}${infoCell("Forma de pago", esc(paymentLabel[paymentMethod] || paymentMethod))}</tr>
-          </table>
-        </div>
-      </td></tr>
+      <tr><td style="padding:0 0 4px 0;font-size:13px;color:#9A9A9A;">${boletaFolio ? "Boleta electrónica" : "Boleta"} N° ${boletaFolio ? esc(String(boletaFolio)) : receiptNumber} · ${dateLabel}</td></tr>
+      <tr><td style="padding:0 0 32px 0;font-size:44px;line-height:1.1;font-weight:600;letter-spacing:-1.5px;color:#111111;">${money(total)}</td></tr>
 
-      <tr><td style="padding:8px 36px 0 36px;">
+      <tr><td style="padding:0 0 8px 0;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-          <thead>
-            <tr>
-              <th align="left" style="padding:10px 0;border-bottom:2px solid #111827;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#6B7280;font-weight:700;">Detalle</th>
-              <th align="center" style="padding:10px 8px;border-bottom:2px solid #111827;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#6B7280;font-weight:700;">Cant.</th>
-              <th align="right" style="padding:10px 8px;border-bottom:2px solid #111827;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#6B7280;font-weight:700;">Precio</th>
-              <th align="right" style="padding:10px 0;border-bottom:2px solid #111827;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#6B7280;font-weight:700;">Total</th>
-            </tr>
-          </thead>
+          <tr>${infoCell("Cliente", esc(clientName))}${infoCell("Profesional", esc(barberName))}</tr>
+          <tr>${infoCell("Forma de pago", esc(paymentLabel[paymentMethod] || paymentMethod))}${boletaFolio && boletaPdfUrl && /^https?:\/\//.test(boletaPdfUrl) ? infoCell("Documento", `<a href="${esc(boletaPdfUrl)}" style="color:#111111;text-decoration:underline;">Ver boleta (SII)</a>`) : "<td></td>"}</tr>
+        </table>
+      </td></tr>
+
+      <tr><td style="padding:0;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid #111111;">
           <tbody>${itemsHtml}</tbody>
         </table>
       </td></tr>
 
-      <tr><td style="padding:18px 36px 8px 36px;">
+      <tr><td style="padding:16px 0 8px 0;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+          ${filaTotal("Subtotal", money(subtotal))}
+          ${discount > 0 ? filaTotal("Descuento", `-${money(discount)}`, ACCENT) : ""}
+          ${prepaid && prepaid > 0 ? filaTotal("Abono pagado al reservar", `-${money(prepaid)}`, ACCENT) : ""}
           <tr>
-            <td align="right" style="padding:3px 0;font-size:14px;color:#6B7280;">Subtotal</td>
-            <td align="right" width="130" style="padding:3px 0;font-size:14px;color:#111827;font-weight:600;">${money(subtotal)}</td>
-          </tr>
-          ${discount > 0 ? `<tr>
-            <td align="right" style="padding:3px 0;font-size:14px;color:${ACCENT};">Descuento</td>
-            <td align="right" width="130" style="padding:3px 0;font-size:14px;color:${ACCENT};font-weight:600;">-${money(discount)}</td>
-          </tr>` : ""}
-          ${prepaid && prepaid > 0 ? `<tr>
-            <td align="right" style="padding:3px 0;font-size:14px;color:${ACCENT};">Abono pagado al reservar</td>
-            <td align="right" width="130" style="padding:3px 0;font-size:14px;color:${ACCENT};font-weight:600;">-${money(prepaid)}</td>
-          </tr>` : ""}
-          <tr>
-            <td align="right" style="padding:14px 0 0 0;font-size:14px;color:#111827;font-weight:700;">Total pagado</td>
-            <td align="right" width="130" style="padding:14px 0 0 0;font-size:24px;color:#111827;font-weight:800;letter-spacing:-0.4px;">${money(total)}</td>
+            <td style="padding:12px 0 0 0;font-size:15px;color:#111111;font-weight:600;">Total pagado</td>
+            <td align="right" style="padding:12px 0 0 0;font-size:15px;color:#111111;font-weight:600;">${money(total)}</td>
           </tr>
         </table>
       </td></tr>
