@@ -39,8 +39,10 @@ export function esSiDeConfirmacion(texto: unknown): boolean {
   if (texto.includes("?") || texto.includes("¿")) return false;
   // Signos y caritas se ignoran; cualquier otra cosa (dígitos, "no", otro alfabeto) deja de ser un "sí".
   const t = texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(ADORNOS, " ").replace(/\s+/g, " ").trim();
-  return SI.test(t);
+  return SI.test(t) || LLEGA.test(t);
 }
+// «Nos vemos a la tarde», «por allá estaré», «ahí estaré a la noche»: avisan que van a ir, sin dar otra hora (con dígitos no vale: puede ser un cambio de hora).
+const LLEGA = /^(?:(?:ok|dale|listo|si|perfecto|ya) )?(?:(?:nos vemos|ahi nos vemos|alla nos vemos)|(?:(?:por )?(?:alla|ahi|aca) estare))(?: (?:alla|ahi|entonces|po|nos vemos))*(?: (?:a la|en la|mas|al|en un|hoy|manana)(?: (?:tarde|noche|temprano|rato))?)?(?: (?:gracias|nos vemos|po))*$/;
 
 export function clasificarRespuestaCliente(texto: unknown): RespuestaCliente {
   // No convertir objetos a string: podría ejecutar código externo o reflejar datos privados.
