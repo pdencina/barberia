@@ -148,6 +148,8 @@ function resolverUna(pedido:string,datos:DatosFaq|null):ResultadoFaq{
    const link=datos.negocio.linkReserva;if(!datoTexto(link))return traspaso("datos_incompletos");
    const url=new URL(link);if(!["https:","http:"].includes(url.protocol)||url.username||url.password)return traspaso("datos_incompletos");
    respuesta=agendarLibre?`¿Deseas agendar? Elige al profesional y la hora aquí: ${link.trim()}`:`Puedes solicitar tu hora aquí: ${link.trim()}`;
+   // Pregunta doble («cómo reservo y puedo llegar sin hora»): además del enlace se contesta lo de llegar sin reserva.
+   if(/\b(orden de llegada|sin reserva|sin hora|sin cita|sin agendar|llegar sin|llegando sin)\b/.test(pedido))respuesta+=`\n\nTambién puedes venir sin reserva y ser atendido por orden de llegada, sujeto a disponibilidad del día.`;
   }else{
    if(!Array.isArray(datos.servicios)||!datos.servicios.length)return traspaso("datos_incompletos");
    if(intencion==="servicios"){
