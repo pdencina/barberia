@@ -1,4 +1,9 @@
 import { redirect } from "next/navigation";
+import { tenantMetadata } from "@/lib/tenant-og";
+
+export async function generateMetadata({ params }: { params: { slug: string } }) {
+  return tenantMetadata(params.slug);
+}
 
 // Compatibilidad: links antiguos re-booking.cl/b/<negocio> → link limpio re-booking.cl/<negocio>
 // Los parametros del link (utm_*, fbclid de los anuncios) se conservan: antes se perdian aqui y la reserva no sabia de que anuncio venia.
