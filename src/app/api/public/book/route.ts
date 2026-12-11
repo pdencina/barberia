@@ -1,7 +1,7 @@
 import { grupoValido, MENSAJE_DOS_PERSONAS } from "@/lib/promo-grupo";
 import { computeCouponDiscount } from "@/lib/coupon";
 import { baseConDescuento, horaDeCita, motivoCuponNoValido } from "@/lib/cupon-reglas";
-import { buscarClienteExistente } from "@/lib/cliente-existente";
+import { buscarClienteExistente, personaConocida } from "@/lib/cliente-existente";
 import { getPlazoCambios } from "@/lib/cambio-cliente";
 import { getClientColorTheme } from "@/lib/client-theme";
 import { leerServiciosPublicos } from "@/lib/servicios-internos";
@@ -158,6 +158,9 @@ export async function POST(req: NextRequest) {
   let clientIsNew = false;
   // Se reutiliza la ficha de la persona (mismo celular o correo y mismo primer nombre); un familiar con el mismo celular pero otro nombre queda aparte.
   const existingClient = await buscarClienteExistente(supabase, tenantId, { name: clientName, phone: clientPhone, email: correoPropio });
+  // «Realmente nuevo» (migración 221): ninguna ficha del negocio con ese celular (o correo, sin celular), ni siquiera de otro nombre (familiar).
+  // Solo a esas personas se les guarda «¿Cómo nos conociste?» y el origen del anuncio; así la publicidad no se contamina.
+  const personaNueva = !existingClient && !(await personaConocida(supabase, tenantId, { phone: clientPhone, email: correoPropio }));
   if (existingClient) {
     clientId = existingClient.id;
     // Se actualizan los datos de contacto que la persona acaba de escribir
@@ -169,17 +172,16 @@ export async function POST(req: NextRequest) {
       await supabase.from("clients").update(consentNew).eq("id", clientId); // si falta la migracion 101, no pasa nada
     }
     // Su origen ORIGINAL no se pisa: solo se completa si estaba vacío (clientes que ya existían y aún no tenían origen).
-    if (trackAds) await supabase.from("clients").update({ first_ad_attribution: adAttr }).eq("id", clientId).is("first_ad_attribution", null);
-    if (heardFrom) await supabase.from("clients").update({ heard_from: heardFrom }).eq("id", clientId).is("heard_from", null); // si falta la migración 208, no pasa nada
+    // (Quien ya tenía ficha es una persona conocida: su respuesta y su anuncio no cuentan como cliente nuevo, así que no se guardan.)
   } else {
     // Punto 10 (Pablo): cliente nuevo que se creo solo reservando por link -> origen "link".
     // Solo se marca al CREAR el cliente; uno que ya existia conserva su origen original.
     const { data: newClient } = await insertClient({ name: clientName, email: correoPropio || null, phone: clientPhone || null, tenant_id: tenantId, acquisition_source: "link" });
     clientId = newClient!.id;
     clientIsNew = true;
-    if (heardFrom) await supabase.from("clients").update({ heard_from: heardFrom }).eq("id", clientId); // si falta la migración 208, no pasa nada
+    if (heardFrom && personaNueva) await supabase.from("clients").update({ heard_from: heardFrom }).eq("id", clientId); // si falta la migración 208, no pasa nada
   }
-  if (trackAds && clientIsNew) {
+  if (trackAds && clientIsNew && personaNueva) {
     await supabase.from("clients").update({ first_ad_attribution: adAttr }).eq("id", clientId); // origen del cliente nuevo, una sola vez
   }
 

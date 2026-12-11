@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { useTenant } from "@/lib/tenant-context";
 import { Spinner } from "@/components/ui/spinner";
+import { NuevosReales } from "./nuevos-reales";
 
 interface ClientRow {
   id: string;
@@ -116,6 +117,8 @@ export default function ClientesMetricasPage() {
         <h1 className="text-xl md:text-2xl font-bold text-gray-900 mt-1">Métricas de Clientes</h1>
         <p className="text-sm text-gray-500">Origen de captación: de dónde viene cada cliente, para remarketing y seguimiento</p>
       </div>
+
+      <NuevosReales />
 
       {/* Summary cards: los orígenes con 0 clientes quedan plegados bajo una flecha */}
       {(() => {

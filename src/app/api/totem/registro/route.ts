@@ -1,3 +1,4 @@
+import { fichasPorContacto } from "@/lib/cliente-existente";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { negocioDelTotem, celular9, primerNombre, demasiadosIntentos, ipDe } from "@/lib/totem";
@@ -19,7 +20,8 @@ export async function POST(req: NextRequest) {
   const email = String(body.email || "").trim().toLowerCase().slice(0, 120);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return NextResponse.json({ error: "Escribe tu correo (ej. nombre@gmail.com)" }, { status: 400 });
 
-  const { data: existente } = await supabase.from("clients").select("id, name, email, checkin_code").eq("tenant_id", t.id).ilike("phone", `%${phone}`).order("created_at").limit(1).maybeSingle();
+  // El celular se compara sin espacios ni signos (migración 221); la ficha más antigua con ese celular.
+  const existente = (await fichasPorContacto(supabase, t.id, { phone }, 1))[0] || null;
   let nombreFicha = (existente as any)?.name || name;
   let codigoCliente: string | null = null;
   if (!existente) {
