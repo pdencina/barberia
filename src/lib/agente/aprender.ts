@@ -38,7 +38,7 @@ ${REGLAS}
 "AGENDA AHORA" es el estado real de las horas de ese cliente en este momento y manda sobre el chat: si lo que pedía ya está agendado, cambiado o cancelado ahí, NO lo pongas como pendiente.
 Antes de marcar una falla compara bien las horas: llegar dentro del margen de espera del negocio no es una falla. El AGENTE puede haber usado reglas que cambiaron durante el día: vale el CONTEXTO actual.
 Responde SOLO un JSON: {"resumen":"3 a 4 frases","bien":["..."],"fallas":[{"conversacion":1,"problema":"...","solucion":"..."}],"pendientes":[{"conversacion":1,"falta":"..."}]}
-"fallas": respuestas del agente que no corresponden, contradicciones o clientes mal atendidos (máximo 8). "pendientes": clientes que siguen esperando algo (máximo 8). "bien": máximo 3.
+"fallas": SOLO fallas GRAVES, con consecuencia real para el cliente o el negocio: dato equivocado (hora, precio, dirección, profesional), respuesta que contradice lo que el cliente preguntó, cita mal gestionada (cancelada, duplicada o confirmada por error), cliente molesto o que se quedó sin respuesta. NO listes matices de tono o estilo, saludos más o menos cálidos, menús enviados de más, ni derivaciones al equipo que sí eran razonables; si no hay nada grave, deja "fallas":[] (máximo 5, solo lo más importante). En "pendientes" solo clientes que realmente necesitan una respuesta de una persona (máximo 5). "pendientes": clientes que siguen esperando algo "bien": máximo 3.
 
 CONTEXTO DEL NEGOCIO:
 ${contexto.slice(0, 5000)}`;
