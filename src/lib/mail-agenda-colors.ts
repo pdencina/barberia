@@ -24,21 +24,41 @@ export function tokensBoleta(themeIn?: string | null, accentIn?: string | null):
   };
 }
 
+async function coloresDeTenant(sb: any, tenantId: string): Promise<{ theme: string | null; accent: string | null }> {
+  let r: any = await sb.from("tenants").select("theme, client_theme_enabled, client_theme, client_accent").eq("id", tenantId).maybeSingle();
+  if (r.error) r = await sb.from("tenants").select("theme, client_theme_enabled").eq("id", tenantId).maybeSingle();
+  const t = r.data;
+  const { data: filas } = await sb.from("platform_settings").select("key, value").in("key", [CLAVE_GENERAL, claveDe(tenantId)]);
+  const de = (k: string) => (filas as any[] | null)?.find((f) => f.key === k)?.value;
+  const propio = de(claveDe(tenantId));
+  const diseno = normalizarPorPantalla(propio && !propio.usarGeneral ? propio : de(CLAVE_GENERAL)).movil;
+  return {
+    theme: (isAppTheme(diseno?.fondo) ? diseno.fondo : null) || resolverTemaCliente(t),
+    accent: diseno?.tarjetas?.colores?.principal || (esHexAcento(t?.client_accent) ? t.client_accent : null),
+  };
+}
+
 export async function coloresAgendaDeVenta(sb: any, transactionId: string): Promise<{ theme: string | null; accent: string | null }> {
   try {
     const { data: tx } = await sb.from("transactions").select("tenant_id").eq("id", transactionId).maybeSingle();
-    const tenantId: string | undefined = tx?.tenant_id;
-    if (!tenantId) return { theme: null, accent: null };
-    let r: any = await sb.from("tenants").select("theme, client_theme_enabled, client_theme, client_accent").eq("id", tenantId).maybeSingle();
-    if (r.error) r = await sb.from("tenants").select("theme, client_theme_enabled").eq("id", tenantId).maybeSingle();
-    const t = r.data;
-    const { data: filas } = await sb.from("platform_settings").select("key, value").in("key", [CLAVE_GENERAL, claveDe(tenantId)]);
-    const de = (k: string) => (filas as any[] | null)?.find((f) => f.key === k)?.value;
-    const propio = de(claveDe(tenantId));
-    const diseno = normalizarPorPantalla(propio && !propio.usarGeneral ? propio : de(CLAVE_GENERAL)).movil;
-    return {
-      theme: (isAppTheme(diseno?.fondo) ? diseno.fondo : null) || resolverTemaCliente(t),
-      accent: diseno?.tarjetas?.colores?.principal || (esHexAcento(t?.client_accent) ? t.client_accent : null),
-    };
+    return tx?.tenant_id ? await coloresDeTenant(sb, tx.tenant_id) : { theme: null, accent: null };
   } catch { return { theme: null, accent: null }; }
+}
+
+export async function coloresAgendaDeCita(sb: any, appointmentId?: string | null): Promise<{ theme: string | null; accent: string | null }> {
+  try {
+    if (!appointmentId) return { theme: null, accent: null };
+    const { data: a } = await sb.from("appointments").select("tenant_id").eq("id", appointmentId).maybeSingle();
+    return a?.tenant_id ? await coloresDeTenant(sb, a.tenant_id) : { theme: null, accent: null };
+  } catch { return { theme: null, accent: null }; }
+}
+
+/** Recolorea el cuerpo de un correo de cita (escrito con los colores claros de siempre) con los colores de la agenda. */
+export function recolorearCuerpo(html: string, T: TokensBoleta): string {
+  return html
+    .replace(/background:#0F8B8D;color:#FFFFFF/gi, `background:${T.btnBg};color:${T.btnText}`)
+    .replace(/#0F8B8D/gi, T.accent)
+    .replace(/background:#F3F4F6;color:#374151/gi, `background:${T.soft};color:${T.muted2}`)
+    .replace(/#111827/gi, T.text).replace(/#374151/gi, T.muted2).replace(/#6B7280/gi, T.muted).replace(/#9CA3AF/gi, T.muted)
+    .replace(/#EEF0F2/gi, T.line).replace(/#E5E7EB/gi, T.line).replace(/#F9FAFB/gi, T.soft).replace(/#F0FAFA/gi, T.soft);
 }

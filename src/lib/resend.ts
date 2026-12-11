@@ -6,9 +6,8 @@ import { plantillaOscura, separarCondiciones, negritas, nombrePila, type DisenoC
 import { couponDiscountText, linkConCupon } from "@/lib/retention-message";
 import { receiptThanksHtml } from "@/lib/receipt-thanks";
 import { logoEsClaro } from "@/lib/logo-claro";
-import { coloresAgendaDeVenta, tokensBoleta } from "@/lib/mail-agenda-colors";
+import { coloresAgendaDeVenta, coloresAgendaDeCita, recolorearCuerpo, tokensBoleta, type TokensBoleta } from "@/lib/mail-agenda-colors";
 import type { CorreoLinks } from "@/lib/post-service-links";
-import { applyMailTheme } from "@/lib/mail-theme";
 import type { AppTheme } from "@/lib/themes";
 import { horaAmPm } from "@/lib/hora-ampm";
 
@@ -215,7 +214,69 @@ ${receiptThanksHtml({ links: links || { reviewUrl: `${appUrl}/review/${transacti
 const MAIL_ACCENT = "#0F8B8D";
 const MAIL_FONT = "'Plus Jakarta Sans', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif";
 
-function mailShell(opts: { label: string; inner: string; businessLogoUrl?: string | null }): string {
+// Tokens + logo del correo de una cita, con los colores de la agenda del negocio.
+async function temaCorreoCita(appointmentId: string | null | undefined, businessLogoUrl?: string | null) {
+  const { createAdminSupabase } = await import("@/lib/supabase/server");
+  const sb = createAdminSupabase();
+  const c = await coloresAgendaDeCita(sb, appointmentId);
+  if (businessLogoUrl === undefined && appointmentId) {
+    try {
+      const { data: a } = await sb.from("appointments").select("tenant_id").eq("id", appointmentId).maybeSingle();
+      const { data: t } = await sb.from("tenants").select("logo_url").eq("id", (a as any)?.tenant_id).maybeSingle();
+      businessLogoUrl = (t as any)?.logo_url || null;
+    } catch { /* sin logo del negocio */ }
+  }
+  const T0 = tokensBoleta(c.theme, c.accent);
+  const T = { ...T0, logoSrc: T0.dark ? "https://www.re-booking.cl/logo-horizontal-white.png" : T0.theme === "rose" ? "https://www.re-booking.cl/logo-horizontal-rose.png" : "https://www.re-booking.cl/logo-horizontal.png" };
+  let claro = false;
+  if (businessLogoUrl) {
+    try {
+      const r = await fetch(businessLogoUrl, { signal: AbortSignal.timeout(2500) });
+      if (r.ok) claro = logoEsClaro(new Uint8Array(await r.arrayBuffer()));
+    } catch { /* sin red: se muestra tal cual */ }
+  }
+  const q = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const img = businessLogoUrl ? `<img src="${q(businessLogoUrl)}" alt="Logo" height="40" style="display:block;height:40px;max-width:200px;width:auto;object-fit:contain;border:0;" />` : "";
+  const brandHtml = !businessLogoUrl
+    ? `<img src="${T.logoSrc}" alt="re-booking" height="28" style="display:block;height:28px;width:auto;border:0;" />`
+    : (T.dark ? !claro : claro)
+      ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${T.plaque}" style="background:${T.plaque};border-radius:14px;padding:10px 14px;">${img}</td></tr></table>`
+      : img;
+  return { T, brandHtml };
+}
+
+type TemaCorreo = { T: TokensBoleta & { logoSrc: string }; brandHtml: string };
+
+function mailShell(opts: { label: string; inner: string; businessLogoUrl?: string | null; tema?: TemaCorreo }): string {
+  if (opts.tema) {
+    const { T, brandHtml } = opts.tema;
+    return `<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light only">
+<meta name="supported-color-schemes" content="light only">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>:root{color-scheme:light only;supported-color-schemes:light only;}</style>
+</head>
+<body bgcolor="${T.bg}" style="margin:0;padding:0;background:${T.bg};font-family:${MAIL_FONT};-webkit-text-size-adjust:100%;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${T.bg}" style="background:${T.bg};">
+  <tr><td align="center" style="padding:40px 20px;">
+    <table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:520px;">
+      <tr><td style="padding:0 0 32px 0;">${brandHtml}</td></tr>
+      <tr><td style="padding:0 0 4px 0;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${T.muted};">${opts.label}</td></tr>
+      <tr><td style="color:${T.text};">${recolorearCuerpo(opts.inner, T)}</td></tr>
+      <tr><td align="center" style="padding:36px 0 0 0;">
+        <div style="font-size:11px;color:${T.faint};letter-spacing:0.04em;">Enviado con</div>
+        <a href="https://re-booking.cl" style="text-decoration:none;"><img src="${T.logoSrc}" alt="re-booking" height="20" style="display:block;margin:6px auto 0 auto;height:20px;width:auto;border:0;" /></a>
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
+</body>
+</html>`;
+  }
   const logo = opts.businessLogoUrl
     ? `<img src="${opts.businessLogoUrl.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}" alt="Logo" height="52" style="display:block;margin:0 auto;height:52px;max-width:220px;width:auto;object-fit:contain;border:0;" />`
     : `<img src="https://www.re-booking.cl/logo-horizontal.png" alt="re-booking" height="36" style="display:block;margin:0 auto;height:36px;width:auto;border:0;" />`;
@@ -340,6 +401,7 @@ export async function sendBookingConfirmation(params: SendBookingConfirmationPar
   const bloqueCodigo = await bloqueCodigoTotem(appointmentId);
 
   const html = mailShell({
+    tema: await temaCorreoCita(appointmentId, businessLogoUrl),
     label: "Cita confirmada",
     businessLogoUrl,
     inner: `
@@ -364,7 +426,7 @@ export async function sendBookingConfirmation(params: SendBookingConfirmationPar
     from: process.env.EMAIL_FROM || "re-booking <no-reply@re-booking.cl>",
     to,
     subject: `Cita confirmada - ${serviceName} con ${barberName} | re-booking`,
-    html: applyMailTheme(html, params.colorTheme),
+    html,
   });
   // El cliente de Resend no lanza error cuando rechaza un envío: sin esto el rechazo pasaba en silencio.
   if (enviado?.error) console.error("Resend rechazó la confirmación de cita:", enviado.error.message);
@@ -407,6 +469,7 @@ export async function sendAppointmentUpdated(params: SendAppointmentUpdatedParam
 
   const bloqueCodigo = await bloqueCodigoTotem(appointmentId);
   const html = mailShell({
+    tema: await temaCorreoCita(appointmentId, businessLogoUrl),
     label: "Cita modificada",
     businessLogoUrl,
     inner: `
@@ -431,7 +494,7 @@ export async function sendAppointmentUpdated(params: SendAppointmentUpdatedParam
     from: process.env.EMAIL_FROM || "re-booking <no-reply@re-booking.cl>",
     to,
     subject: `Cita modificada - ${serviceName} con ${barberName} | re-booking`,
-    html: applyMailTheme(html, params.colorTheme),
+    html,
   });
 }
 
@@ -573,6 +636,7 @@ export async function sendAppointmentReminder(params: SendAppointmentReminderPar
   const appBase = process.env.NEXT_PUBLIC_APP_URL || "https://www.re-booking.cl";
   const bloqueCodigo = await bloqueCodigoTotem(appointmentId);
   const html = mailShell({
+    tema: await temaCorreoCita(appointmentId, undefined),
     label: "Recordatorio de cita",
     inner: `
     <p style="font-size:18px;color:#111827;font-weight:700;margin:12px 0 6px;">Hola ${clientName}!</p>
@@ -596,7 +660,7 @@ export async function sendAppointmentReminder(params: SendAppointmentReminderPar
     from: process.env.EMAIL_FROM || "re-booking <no-reply@re-booking.cl>",
     to,
     subject: `Recordatorio: ${serviceName} manana a las ${timeStr} | re-booking`,
-    html: applyMailTheme(html, params.colorTheme),
+    html,
   });
 }
 
