@@ -49,6 +49,7 @@ type SortKey = "days_desc" | "days_asc" | "name";
 export default function RetencionPage() {
   const [clients, setClients] = useState<InactiveClient[]>([]);
   const [stats, setStats] = useState<{ total: number; inactive: number; percentage: number; contactable: number; neverVisited: number; optedOut?: number; repetidos?: number }>({ total: 0, inactive: 0, percentage: 0, contactable: 0, neverVisited: 0 });
+  const [dejarFueraConCita, setDejarFueraConCita] = useState(true); // en «toda mi base»: no escribirle a quien ya tiene cita agendada
   const [todaBase, setTodaBase] = useState(false); // todos los registrados, sin importar su última visita
   // Por defecto solo clientes que SI vinieron alguna vez. Los que nunca tuvieron una visita registrada (nuevos o importados)
   // no "dejaron de venir": se suman solo si se pide. Lo que se ve en pantalla es lo mismo que recibe el envio masivo.
@@ -121,7 +122,7 @@ export default function RetencionPage() {
   const suggestCampaignName = () => `Campaña ${new Intl.DateTimeFormat("es-CL", { day: "numeric", month: "short", timeZone: "America/Santiago" }).format(new Date())} · ${rangeLabel}`;
   // Cuerpo comun de los envios masivos: quienes se desmarcaron no reciben; los agregados a mano se suman.
   const bulkBody = (type: "email" | "whatsapp", extraExcluded: string[] = [], campaignName?: string) => ({
-    ...(todaBase ? { days: 0, maxDays: null, rangos: [], includeNever: true, includeUpcoming: true } : { days, maxDays, rangos, includeNever }), couponCode: selectedCoupon || null, message: customMessage || null, conditions, imageUrl, design, colores, subject, title, logoFondo: recuadroLogo, type, campaignName: campaignName || null,
+    ...(todaBase ? { days: 0, maxDays: null, rangos: [], includeNever: true, includeUpcoming: !dejarFueraConCita } : { days, maxDays, rangos, includeNever }), couponCode: selectedCoupon || null, message: customMessage || null, conditions, imageUrl, design, colores, subject, title, logoFondo: recuadroLogo, type, campaignName: campaignName || null,
     excludeClientIds: [...Array.from(excluded), ...extraExcluded],
     includeClientIds: manualClients.map((m) => m.id),
   });
@@ -131,14 +132,14 @@ export default function RetencionPage() {
   useEffect(() => { setPendiente(tenant?.id ? leerPendiente(clavePendiente(tenant.id)) : null); }, [tenant?.id]);
   // Borrador automático: lo armado queda guardado en este equipo y vuelve al entrar de nuevo.
   const borrador = {
-    days, maxDays, rangos, includeNever, todaBase, selectedCoupon, customMessage, condiciones, imageUrl, design, colores, subject, title, logoFondo,
+    days, maxDays, rangos, includeNever, todaBase, dejarFueraConCita, selectedCoupon, customMessage, condiciones, imageUrl, design, colores, subject, title, logoFondo,
     excluidos: Array.from(excluded), agregados: manualClients,
   };
   const { hayBorrador, borrar: borrarBorrador } = useBorrador(tenant?.id ? `rb_borrador_retencion_${tenant.id}` : null, borrador, (g) => {
     const d = g?.days ?? 15;
     const m = g ? (g.maxDays ?? null) : 30;
     setDays(d); setMinInput(String(d)); setMaxDays(m); setMaxInput(m ? String(m) : "");
-    setIncludeNever(!!g?.includeNever); setRangos(g?.rangos || []); setTodaBase(!!g?.todaBase);
+    setIncludeNever(!!g?.includeNever); setRangos(g?.rangos || []); setTodaBase(!!g?.todaBase); setDejarFueraConCita(g?.dejarFueraConCita !== false);
     setSelectedCoupon(g?.selectedCoupon || ""); setCustomMessage(g?.customMessage || "");
     setCondiciones({ ...SIN_CONDICIONES, ...(g?.condiciones || {}) });
     setImageUrl(g?.imageUrl || ""); setSubject(g?.subject || ""); setTitle(g?.title || "");
@@ -308,7 +309,7 @@ export default function RetencionPage() {
   const fetchData = async () => {
     setLoading(true);
     const [retRes, coupRes] = await Promise.all([
-      fetch(todaBase ? "/api/retention?days=0&includeNever=1&includeUpcoming=1" : `/api/retention?days=${days}${maxDays ? `&maxDays=${maxDays}` : ""}${includeNever ? "&includeNever=1" : ""}${rangos.length ? `&rangos=${rangosATexto(rangos)}` : ""}`),
+      fetch(todaBase ? `/api/retention?days=0&includeNever=1${dejarFueraConCita ? "" : "&includeUpcoming=1"}` : `/api/retention?days=${days}${maxDays ? `&maxDays=${maxDays}` : ""}${includeNever ? "&includeNever=1" : ""}${rangos.length ? `&rangos=${rangosATexto(rangos)}` : ""}`),
       fetch("/api/cupones"),
     ]);
     const retData = await retRes.json();
@@ -320,7 +321,7 @@ export default function RetencionPage() {
     setLoading(false);
   };
 
-  useEffect(() => { fetchData(); }, [days, maxDays, includeNever, rangos, todaBase]);
+  useEffect(() => { fetchData(); }, [days, maxDays, includeNever, rangos, todaBase, dejarFueraConCita]);
   // Si "desde" pasa a ser mayor que "hasta", se quita el tope.
   useEffect(() => { if (maxDays && maxDays < days) { setMaxDays(null); setMaxInput(""); } }, [days, maxDays]);
 
@@ -532,10 +533,16 @@ export default function RetencionPage() {
               <b>Se la mandarás a {stats.inactive} de {stats.total} clientes.</b>{" "}
               <span className="text-xs text-brand-gray">
                 {todaBase
-                  ? `Quedan fuera ${stats.optedOut || 0} que pidieron no recibir promociones${stats.repetidos ? ` y ${stats.repetidos} fichas con correo o teléfono repetido` : ""}.`
+                  ? `Quedan fuera ${dejarFueraConCita ? "quienes ya tienen cita agendada, " : ""}${stats.optedOut || 0} que pidieron no recibir promociones${stats.repetidos ? ` y ${stats.repetidos} fichas con correo o teléfono repetido` : ""}.`
                   : "Quedan fuera quienes tienen una cita por venir, vinieron hace menos días o pidieron no recibir promociones."}
               </span>
             </p>
+            {todaBase && (
+              <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm text-brand-dark">
+                <input type="checkbox" checked={dejarFueraConCita} onChange={(e) => setDejarFueraConCita(e.target.checked)} className="h-4 w-4 accent-brand-blue" />
+                Dejar fuera a quienes ya tienen una cita agendada
+              </label>
+            )}
             <details className="mt-3 rounded-xl border border-gray-100 px-3 py-2">
               <summary className="cursor-pointer text-xs font-semibold text-brand-blue">Elegir otros días</summary>
               <div className="mt-3 space-y-3">
