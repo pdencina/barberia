@@ -66,6 +66,7 @@ export default function ClientesMetricasPage() {
   const [data, setData] = useState<MetricsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeSource, setActiveSource] = useState<string | null>(null);
+  const [verVacios, setVerVacios] = useState(false);
   const [pendiente, setPendiente] = useState<"importados" | "nuevos" | null>(null);
 
   useEffect(() => {
@@ -116,9 +117,11 @@ export default function ClientesMetricasPage() {
         <p className="text-sm text-gray-500">Origen de captación: de dónde viene cada cliente, para remarketing y seguimiento</p>
       </div>
 
-      {/* Summary cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {data.summary.map((row) => {
+      {/* Summary cards: los orígenes con 0 clientes quedan plegados bajo una flecha */}
+      {(() => {
+        const conClientes = data.summary.filter((r) => r.count > 0);
+        const vacios = data.summary.filter((r) => r.count === 0);
+        const tarjeta = (row: MetricsData["summary"][number]) => {
           const colors = colorFor(row.source);
           return (
             <button
@@ -133,8 +136,22 @@ export default function ClientesMetricasPage() {
               <p className="text-xs text-gray-400">{row.percent}% del total ({total})</p>
             </button>
           );
-        })}
-      </div>
+        };
+        return (
+          <>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">{conClientes.map(tarjeta)}</div>
+            {vacios.length > 0 && (
+              <div>
+                <button onClick={() => setVerVacios(!verVacios)} className="flex items-center gap-1.5 text-sm font-medium text-gray-500 hover:text-gray-700">
+                  <span className={`inline-block transition-transform ${verVacios ? "rotate-90" : ""}`}>▶</span>
+                  Sin clientes todavía ({vacios.length})
+                </button>
+                {verVacios && <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-3">{vacios.map(tarjeta)}</div>}
+              </div>
+            )}
+          </>
+        );
+      })()}
 
       {/* Monthly trend */}
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 md:p-6">
@@ -163,7 +180,7 @@ export default function ClientesMetricasPage() {
           })}
         </div>
         <div className="flex flex-wrap gap-4 justify-center mt-4 text-xs text-gray-500">
-          {data.summary.map((row) => (
+          {data.summary.filter((row) => row.count > 0).map((row) => (
             <span key={row.source} className="flex items-center gap-1">
               <span className={`w-3 h-3 rounded ${(colorFor(row.source)).dot}`} />
               {row.label}
