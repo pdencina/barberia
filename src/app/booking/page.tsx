@@ -116,11 +116,14 @@ export default function BookingPage() {
   const [selectedSlot, setSelectedSlot] = useState("");
   const [clientName, setClientName] = useState("");
   const [heardFrom, setHeardFrom] = useState(""); // "¿Cómo nos conociste?" (opcional)
+  // Solo se pregunta a personas realmente nuevas (sin ficha con su celular ni correo en este negocio).
+  const [preguntarOrigen, setPreguntarOrigen] = useState(false);
   const [clientEmail, setClientEmail] = useState("");
   const [clientCode, setClientCode] = useState("");
   const [codeMsg, setCodeMsg] = useState<"" | "ok" | "no">("");
   const [marketingConsent, setMarketingConsent] = useState(true); // casilla marcada por defecto (decisión de Nico, 6 dic 2026); la persona la desmarca si no quiere
   const [clientPhone, setClientPhone] = useState("");
+
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
   const [clientFound, setClientFound] = useState(false);
@@ -156,6 +159,17 @@ export default function BookingPage() {
   useEffect(() => { captureAdParams(); }, []);
   // Medición de visitas de campaña (migración 206): vista, pasos, clics y tiempo. Solo si la visita trae utm_* o fbclid.
   useEffect(() => { const id = (businessInfo as any)?.id; if (id) iniciarMedicion(id, readAdParams()); }, [(businessInfo as any)?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const id = (businessInfo as any)?.id;
+    const tel = clientPhone.replace(/\D/g, "");
+    const correoOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clientEmail.trim());
+    if (!id || (tel.length < 8 && !correoOk)) { setPreguntarOrigen(false); return; }
+    const t = setTimeout(() => {
+      fetch(`/api/public/cliente-nuevo?tenantId=${encodeURIComponent(id)}&phone=${encodeURIComponent(clientPhone)}&email=${encodeURIComponent(clientEmail.trim())}`)
+        .then((r) => r.json()).then((d) => setPreguntarOrigen(d?.preguntar !== false)).catch(() => setPreguntarOrigen(true));
+    }, 600);
+    return () => clearTimeout(t);
+  }, [clientPhone, clientEmail, (businessInfo as any)?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { pasoReserva(step); }, [step, (businessInfo as any)?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Decoración de fondo elegida por el super admin; si no se puede leer, queda el diseño clásico.
   const [disenoGuardado, setDisenoGuardado] = useState<DisenoPorPantalla | null>(null);
@@ -538,7 +552,7 @@ export default function BookingPage() {
         autoAssigned,
         marketingConsent,
         adAttribution: readAdParams(),
-        heardFrom: heardFrom || undefined,
+        heardFrom: preguntarOrigen && heardFrom ? heardFrom : undefined,
         couponCode: codigoPromo.trim() || null,
       }),
     });
@@ -1169,14 +1183,14 @@ export default function BookingPage() {
                 {promoEstado && <p className={`mt-1.5 text-xs font-medium ${promoEstado.ok ? "text-emerald-600" : "text-red-500"}`}>{promoEstado.texto}</p>}
               </div>
 
-            <div className="mt-4">
+            {preguntarOrigen && <div className="mt-4">
               <label className="text-sm text-brand-gray mb-1 block">¿Cómo nos conociste? (opcional)</label>
               <select value={heardFrom} onChange={(e) => setHeardFrom(e.target.value)}
                 className="w-full rounded-xl border border-gray-200 bg-brand-light/50 px-4 py-3 text-brand-dark focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/20 focus:outline-none">
                 <option value="">Elige una opción</option>
                 {HEARD_FROM.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
-            </div>
+            </div>}
 
             <label className="mt-4 flex items-start gap-2 text-sm text-brand-gray">
               <input type="checkbox" checked={marketingConsent} onChange={(e) => setMarketingConsent(e.target.checked)} className="mt-0.5 h-4 w-4" />

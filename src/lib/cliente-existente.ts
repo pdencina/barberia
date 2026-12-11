@@ -21,16 +21,39 @@ export function esLaMismaPersona(ficha: DatosCliente, nuevo: DatosCliente): bool
   return (!!tel && telefono9(ficha.phone) === tel) || (!!correo && String(ficha.email ?? "").trim().toLowerCase() === correo);
 }
 
-/** La ficha existente (la más antigua) de esa persona en el negocio, o null. */
-export async function buscarClienteExistente(sb: any, tenantId: string | null, nuevo: DatosCliente): Promise<any | null> {
-  if (!tenantId) return null;
+/** Fichas del negocio con ese teléfono (o, sin teléfono, ese correo), de cualquier nombre. Usa las columnas calculadas phone9/email_norm
+ *  (migración 221), que ignoran espacios y signos; sin la migración cae a la comparación de antes. */
+export async function fichasPorContacto(sb: any, tenantId: string | null, nuevo: DatosCliente, limite = 25): Promise<any[]> {
+  if (!tenantId) return [];
   const tel = telefono9(nuevo.phone);
   const correo = String(nuevo.email ?? "").trim().toLowerCase();
+  if (!tel && !correo) return [];
+  const base = () => sb.from("clients").select("*").eq("tenant_id", tenantId).order("created_at", { ascending: true }).limit(limite);
   const consultas: PromiseLike<any>[] = [];
-  const base = () => sb.from("clients").select("*").eq("tenant_id", tenantId).order("created_at", { ascending: true }).limit(25);
-  if (tel) consultas.push(base().ilike("phone", `%${tel.slice(-8)}`));
-  if (correo) consultas.push(base().ilike("email", correo.replace(/[\\%_]/g, "\\$&")));
-  if (consultas.length === 0) return null;
-  const filas: any[] = (await Promise.all(consultas)).flatMap((r: any) => r.data || []);
+  if (tel) consultas.push(base().eq("phone9", tel));
+  if (correo) consultas.push(base().eq("email_norm", correo));
+  const res: any[] = await Promise.all(consultas);
+  if (res.some((r) => r.error)) {
+    // Sin la migración 221: comparación por los últimos 8 dígitos / correo, como antes.
+    const viejas: PromiseLike<any>[] = [];
+    const b2 = () => sb.from("clients").select("*").eq("tenant_id", tenantId).order("created_at", { ascending: true }).limit(limite);
+    if (tel) viejas.push(b2().ilike("phone", `%${tel.slice(-8)}`));
+    if (correo) viejas.push(b2().ilike("email", correo.replace(/[\\%_]/g, "\\$&")));
+    const filas = (await Promise.all(viejas)).flatMap((r: any) => r.data || []);
+    return filas.filter((f: any, i: number, l: any[]) => l.findIndex((x) => x.id === f.id) === i && ((tel && telefono9(f.phone) === tel) || (correo && String(f.email ?? "").trim().toLowerCase() === correo)));
+  }
+  return res.flatMap((r) => r.data || []).filter((f: any, i: number, l: any[]) => l.findIndex((x) => x.id === f.id) === i);
+}
+
+/** ¿Esta persona ya es conocida en el negocio? Cualquier ficha con su teléfono (o correo, si no hay teléfono), aunque tenga otro nombre. */
+export async function personaConocida(sb: any, tenantId: string | null, datos: DatosCliente): Promise<boolean> {
+  const tel = telefono9(datos.phone);
+  const fichas = await fichasPorContacto(sb, tenantId, tel ? { phone: datos.phone } : { email: datos.email }, 1);
+  return fichas.length > 0;
+}
+
+/** La ficha existente (la más antigua) de esa persona en el negocio, o null. */
+export async function buscarClienteExistente(sb: any, tenantId: string | null, nuevo: DatosCliente): Promise<any | null> {
+  const filas = await fichasPorContacto(sb, tenantId, nuevo);
   return filas.filter((f) => esLaMismaPersona(f, nuevo)).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))[0] || null;
 }

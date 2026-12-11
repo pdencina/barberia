@@ -16,6 +16,21 @@ export async function newClientAppointmentIds(
   rows: Array<{ id: string; client_id?: string | null; date: string; start_time?: string | null }>,
   options: { tenantId?: string; strict?: boolean } = {}
 ): Promise<Set<string>> {
+  // Regla nueva (migración 221): «realmente nuevo» por persona (teléfono normalizado o correo), contando cualquier cita anterior
+  // (también canceladas) y las fichas del mismo celular con otro nombre como «ya conocidas». Sin la migración, regla antigua.
+  const ids = rows.map((r) => r.id);
+  if (ids.length > 0) {
+    try {
+      const nuevas = new Set<string>();
+      let ok = true;
+      for (let i = 0; i < ids.length && ok; i += 400) {
+        const { data, error } = await supabase.rpc("citas_de_cliente_nuevo", { p_ids: ids.slice(i, i + 400) });
+        if (error) ok = false;
+        else for (const id of (data || []) as any[]) nuevas.add(typeof id === "string" ? id : Object.values(id)[0] as string);
+      }
+      if (ok) return nuevas;
+    } catch { /* regla antigua */ }
+  }
   const result = new Set<string>();
   const clientIds = Array.from(new Set(rows.map((r) => r.client_id).filter(Boolean))) as string[];
 
