@@ -18,7 +18,7 @@ import { clavePendiente, correrEnvio, guardarPendiente, leerPendiente, TANDA, ty
 import { useState, useEffect, useRef } from "react";
 import { useToast } from "@/components/ui/toast";
 import { Spinner } from "@/components/ui/spinner";
-import { Users, UserMinus, Percent, Mail, MessageCircle, HeartHandshake, Send, Eye, History, Download } from "lucide-react";
+import { Users, UserMinus, Percent, Mail, MessageCircle, HeartHandshake, Send, Eye, History, Download, Plus } from "lucide-react";
 import Link from "next/link";
 import { PageHeader, StatCard, Panel, primaryButton, ghostButton, inputClass } from "@/components/ui/premium";
 import { MessageQuotaBar } from "@/components/dashboard/message-quota-bar";
@@ -87,6 +87,8 @@ export default function RetencionPage() {
   const conditions = textoCondiciones(condiciones, !!selectedCoupon);
   const conCondiciones = (m: string) => [m, conditions].filter(Boolean).join("\n\n");
   const [borrarArmado, setBorrarArmado] = useState(false);
+  const [confirmNueva, setConfirmNueva] = useState(false);
+  const [nuevaCampana, setNuevaCampana] = useState(false); // recién empezada de cero: no se muestra el resultado de la anterior
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [bulkSending, setBulkSending] = useState(false);
   const [progreso, setProgreso] = useState(""); // avance del envío por tandas
@@ -425,6 +427,18 @@ export default function RetencionPage() {
     return n;
   });
 
+  // Empieza otra campaña desde cero (a quién, cupón, mensaje y diseño). Si ya había algo armado pide confirmar con un segundo toque.
+  const empezarNueva = () => {
+    if (hayBorrador && !confirmNueva) { setConfirmNueva(true); setTimeout(() => setConfirmNueva(false), 4000); return; }
+    setConfirmNueva(false);
+    borrarBorrador();
+    setNuevaCampana(true);
+    setExcluded(new Set()); setManualClients([]);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    showToast("Campaña nueva en blanco. Elige a quién, qué ofreces y qué le dices.", "success");
+  };
+  const noEsNueva = () => setNuevaCampana(false);
+
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6 animate-fade-in">
       <PageHeader
@@ -432,6 +446,9 @@ export default function RetencionPage() {
         subtitle="Recupera a los clientes que hace tiempo no vuelven"
         actions={
           <>
+            <button type="button" onClick={empezarNueva} className={primaryButton}>
+              <Plus className="h-4 w-4" strokeWidth={2} /> {confirmNueva ? "Toca otra vez: se borra lo armado" : "Nueva campaña"}
+            </button>
             {/* Historial: lo que ya se envio (fecha, mensaje, cupon y a quienes), para no repetir una campana */}
             <Link href="/dashboard/retencion/campanas" className={ghostButton}>
               <History className="h-4 w-4" strokeWidth={2} /> Campañas enviadas
@@ -483,60 +500,82 @@ export default function RetencionPage() {
         </div>
       )}
 
-      <ResultadoCampana cupon={selectedCoupon} tenantId={tenant?.id} refrescar={cambios} />
+      {!nuevaCampana && <ResultadoCampana cupon={selectedCoupon} tenantId={tenant?.id} refrescar={cambios} />}
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(380px,480px)]">
       {/* Filtros y mensaje */}
-      <Panel title="A quién y qué decirles">
-        <div className="space-y-4">
+      <Panel title="Arma tu campaña" subtitle="Tres pasos: a quién se la mandas, qué le ofreces y qué le dices.">
+        <div className="space-y-5">
           <div>
-            <p className="mb-2 text-xs font-semibold text-brand-gray">Días sin venir (marca uno o varios grupos, o escríbelo)</p>
-            <div className="-mx-1 flex flex-wrap items-center gap-2 px-1">
-              <button type="button" aria-pressed={todaBase} onClick={() => setTodaBase((x) => !x)}
-                className={`rounded-full border px-3.5 py-2 text-sm font-semibold transition-all ${todaBase ? "border-transparent bg-brand-blue text-white shadow-lg shadow-brand-blue/25" : "border-brand-blue/50 bg-white text-brand-blue"}`}>
-                Toda mi base
-              </button>
-              <button type="button" aria-pressed={todos} onClick={() => elegirRangos([[0, null]])}
-                className={`rounded-full border px-3.5 py-2 text-sm font-semibold transition-all ${todos ? "border-transparent bg-brand-blue text-white shadow-lg shadow-brand-blue/25" : "border-gray-200 bg-white text-brand-gray hover:border-brand-blue/40"}`}>
-                Todos
-              </button>
-              {RANGE_PRESETS.map((r) => {
-                const active = marcados.some((m) => m[0] === r.min && m[1] === r.max);
-                return (
-                  <button key={`${r.min}-${r.max}`} type="button" aria-pressed={active}
-                    onClick={() => alternarRango(r.min, r.max)}
-                    className={`rounded-full border px-3.5 py-2 text-sm font-semibold transition-all ${active ? "border-transparent bg-brand-blue text-white shadow-lg shadow-brand-blue/25" : "border-gray-200 bg-white text-brand-gray hover:border-brand-blue/40"}`}>
-                    {r.max ? `${r.min}–${r.max} días` : `${r.min}+ días`}
-                  </button>
-                );
-              })}
-            </div>
-            {/* Contador: cuántos de los registrados entran y por qué no el resto. */}
-            <p role="status" className="mt-3 rounded-xl bg-brand-blue/5 px-3 py-2 text-xs text-brand-dark">
-              <b>Entran {stats.inactive} de {stats.total} clientes registrados.</b>{" "}
-              {todaBase
-                ? `Fuera: ${stats.optedOut || 0} que pidieron no recibir promociones${stats.repetidos ? ` y ${stats.repetidos} fichas con un correo o teléfono repetido` : ""}.`
-                : "Con este filtro quedan fuera quienes tienen una cita por venir, no calzan en los días o pidieron no recibir promociones. Para escribirles a todos toca «Toda mi base»."}
+            <p className="mb-2 text-sm font-bold text-brand-dark">1 · ¿A quién se la mandas?</p>
+            {(() => {
+              const sola = !todaBase && !rangos.length && maxDays === null;
+              const opciones: Array<{ t: string; act: boolean; on: () => void }> = [
+                { t: "A toda mi base", act: todaBase, on: () => setTodaBase(true) },
+                { t: "Llevan 1 mes sin venir", act: sola && days === 30, on: () => elegirRangos([[30, null]]) },
+                { t: "Llevan 2 meses sin venir", act: sola && days === 60, on: () => elegirRangos([[60, null]]) },
+                { t: "Llevan 3 meses sin venir", act: sola && days === 90, on: () => elegirRangos([[90, null]]) },
+              ];
+              return (
+                <div className="flex flex-wrap items-center gap-2">
+                  {opciones.map((o) => (
+                    <button key={o.t} type="button" aria-pressed={o.act} onClick={o.on}
+                      className={`rounded-full border px-3.5 py-2 text-sm font-semibold transition-all ${o.act ? "border-transparent bg-brand-blue text-white shadow-lg shadow-brand-blue/25" : "border-gray-200 bg-white text-brand-gray hover:border-brand-blue/40"}`}>
+                      {o.t}
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
+            <p role="status" className="mt-3 rounded-xl bg-brand-blue/5 px-3 py-2 text-sm text-brand-dark">
+              <b>Se la mandarás a {stats.inactive} de {stats.total} clientes.</b>{" "}
+              <span className="text-xs text-brand-gray">
+                {todaBase
+                  ? `Quedan fuera ${stats.optedOut || 0} que pidieron no recibir promociones${stats.repetidos ? ` y ${stats.repetidos} fichas con correo o teléfono repetido` : ""}.`
+                  : "Quedan fuera quienes tienen una cita por venir, vinieron hace menos días o pidieron no recibir promociones."}
+              </span>
             </p>
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-brand-gray">
-              Entre
-              <input type="number" min={0} max={999} value={minInput} onChange={(e) => setMinInput(e.target.value)}
-                onBlur={() => { const v = parseInt(minInput); if (v >= 0) { if (v !== days) { setRangos([]); setTodaBase(false); } setDays(v); if (maxDays && maxDays < v) { setMaxDays(null); setMaxInput(""); } } else setMinInput(String(days)); }}
-                onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-                className="w-24 rounded-full border border-gray-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-brand-blue" />
-              y
-              <input type="number" min={days} max={999} placeholder="sin tope" value={maxInput} onChange={(e) => setMaxInput(e.target.value)}
-                onBlur={() => { const v = parseInt(maxInput); if ((v >= days ? v : null) !== maxDays) { setRangos([]); setTodaBase(false); } if (v >= days) setMaxDays(v); else { setMaxDays(null); setMaxInput(""); } }}
-                onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-                className="w-24 rounded-full border border-gray-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-brand-blue" />
-              días sin venir
-            </div>
+            <details className="mt-3 rounded-xl border border-gray-100 px-3 py-2">
+              <summary className="cursor-pointer text-xs font-semibold text-brand-blue">Elegir otros días</summary>
+              <div className="mt-3 space-y-3">
+                <div className="-mx-1 flex flex-wrap items-center gap-2 px-1">
+                  <button type="button" aria-pressed={todos} onClick={() => elegirRangos([[0, null]])}
+                    className={`rounded-full border px-3.5 py-2 text-sm font-semibold transition-all ${todos ? "border-transparent bg-brand-blue text-white shadow-lg shadow-brand-blue/25" : "border-gray-200 bg-white text-brand-gray hover:border-brand-blue/40"}`}>
+                    Todos los que no tienen cita
+                  </button>
+                  {RANGE_PRESETS.map((r) => {
+                    const active = marcados.some((m) => m[0] === r.min && m[1] === r.max);
+                    return (
+                      <button key={`${r.min}-${r.max}`} type="button" aria-pressed={active}
+                        onClick={() => alternarRango(r.min, r.max)}
+                        className={`rounded-full border px-3.5 py-2 text-sm font-semibold transition-all ${active ? "border-transparent bg-brand-blue text-white shadow-lg shadow-brand-blue/25" : "border-gray-200 bg-white text-brand-gray hover:border-brand-blue/40"}`}>
+                        {r.max ? `${r.min}–${r.max} días` : `${r.min}+ días`}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-sm text-brand-gray">
+                  Entre
+                  <input type="number" min={0} max={999} value={minInput} onChange={(e) => setMinInput(e.target.value)}
+                    onBlur={() => { const v = parseInt(minInput); if (v >= 0) { if (v !== days) { setRangos([]); setTodaBase(false); } setDays(v); if (maxDays && maxDays < v) { setMaxDays(null); setMaxInput(""); } } else setMinInput(String(days)); }}
+                    onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                    className="w-24 rounded-full border border-gray-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-brand-blue" />
+                  y
+                  <input type="number" min={days} max={999} placeholder="sin tope" value={maxInput} onChange={(e) => setMaxInput(e.target.value)}
+                    onBlur={() => { const v = parseInt(maxInput); if ((v >= days ? v : null) !== maxDays) { setRangos([]); setTodaBase(false); } if (v >= days) setMaxDays(v); else { setMaxDays(null); setMaxInput(""); } }}
+                    onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                    className="w-24 rounded-full border border-gray-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-brand-blue" />
+                  días sin venir
+                </div>
+              </div>
+            </details>
           </div>
 
           <div className="space-y-4">
+            <p className="text-sm font-bold text-brand-dark">2 · ¿Qué le ofreces?</p>
             <div className="md:max-w-md">
-              <label className="mb-1.5 block text-xs font-semibold text-brand-gray">Cupón a incluir</label>
-              <select value={selectedCoupon} onChange={(e) => setSelectedCoupon(e.target.value)} className={inputClass}>
+              <label className="mb-1.5 block text-xs font-semibold text-brand-gray">Cupón de descuento (opcional)</label>
+              <select value={selectedCoupon} onChange={(e) => { setSelectedCoupon(e.target.value); if (e.target.value) noEsNueva(); }} className={inputClass}>
                 <option value="">Sin cupón</option>
                 {coupons.map((c: any) => (
                   <option key={c.code} value={c.code}>{c.code}{couponKind(c) !== "none" ? ` · ${c.discount_type === "percentage" ? `${c.discount_value}%` : `$${Number(c.discount_value).toLocaleString("es-CL")}`} de descuento` : ""}{c.description ? ` · ${c.description}` : ""}</option>
@@ -555,6 +594,27 @@ export default function RetencionPage() {
                 <p className="mt-1 text-[11px] text-brand-gray">Se guardan solas al enviar el correo. Al reservar y al cobrar, el código solo se aceptará en las fechas, horario, profesionales y medios de pago marcados arriba. Sin nada marcado, vale siempre.</p>
               </div>
             )}
+            <p className="pt-1 text-sm font-bold text-brand-dark">3 · ¿Qué le dices?</p>
+            <div>
+              <label htmlFor="retencion-mensaje" className="mb-1.5 block text-xs font-semibold text-brand-gray">Mensaje personalizado</label>
+              {/* Varias lineas y crece al escribir: antes era una sola linea que se corria hacia el lado y no se podia leer. */}
+              <textarea
+                id="retencion-mensaje"
+                value={customMessage}
+                onChange={(e) => setCustomMessage(e.target.value)}
+                maxLength={600}
+                rows={5}
+                placeholder="Te extrañamos! Vuelve pronto..."
+                className={`${inputClass} min-h-[132px] resize-y leading-relaxed`}
+              />
+              <div className="mt-1.5 flex items-start justify-between gap-3 text-[11px] text-brand-gray">
+                <span>Puedes escribir en varias líneas. Lo que escribes aparece al lado (o abajo, en pantallas chicas) tal como lo recibirá el cliente.</span>
+                <span className="flex-shrink-0 tabular-nums">{customMessage.length}/600</span>
+              </div>
+            </div>
+            <details className="rounded-xl border border-gray-100 px-3 py-2">
+              <summary className="cursor-pointer text-xs font-semibold text-brand-blue">Personalizar el correo: diseño, asunto, título e imagen (opcional)</summary>
+              <div className="mt-3 space-y-3">
             <div className="space-y-3">
               <div>
                 <span className="mb-1.5 block text-xs font-semibold text-brand-gray">Diseño del correo</span>
@@ -578,23 +638,8 @@ export default function RetencionPage() {
                 <input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="Ej: Promoción especial" className={inputClass} /></label>
             </div>
             <PromoImagenCampo url={imageUrl} onChange={setImageUrl} tenantId={tenant?.id} showToast={showToast} />
-            <div>
-              <label htmlFor="retencion-mensaje" className="mb-1.5 block text-xs font-semibold text-brand-gray">Mensaje personalizado</label>
-              {/* Varias lineas y crece al escribir: antes era una sola linea que se corria hacia el lado y no se podia leer. */}
-              <textarea
-                id="retencion-mensaje"
-                value={customMessage}
-                onChange={(e) => setCustomMessage(e.target.value)}
-                maxLength={600}
-                rows={5}
-                placeholder="Te extrañamos! Vuelve pronto..."
-                className={`${inputClass} min-h-[132px] resize-y leading-relaxed`}
-              />
-              <div className="mt-1.5 flex items-start justify-between gap-3 text-[11px] text-brand-gray">
-                <span>Puedes escribir en varias líneas. Lo que escribes aparece al lado (o abajo, en pantallas chicas) tal como lo recibirá el cliente.</span>
-                <span className="flex-shrink-0 tabular-nums">{customMessage.length}/600</span>
               </div>
-            </div>
+            </details>
           </div>
         </div>
       </Panel>
