@@ -4,3 +4,9 @@
 // el link largo y generico. Ahora se muestra directamente la pagina de agenda y el link corto
 // se mantiene en la barra; la pagina de booking lee negocio y profesional desde la ruta.
 export { default } from "@/app/booking/page";
+
+import { tenantMetadata } from "@/lib/tenant-og";
+
+export async function generateMetadata({ params }: { params: { slug: string; barber: string } }) {
+  return tenantMetadata(params.slug, `/${params.barber}`);
+}

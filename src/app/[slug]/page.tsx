@@ -5,6 +5,11 @@
 // ya puestos; ?normal=1 mantiene la reserva de siempre.
 import { redirect } from "next/navigation";
 import BookingPage from "@/app/booking/page";
+import { tenantMetadata } from "@/lib/tenant-og";
+
+export async function generateMetadata({ params }: { params: { slug: string } }) {
+  return tenantMetadata(params.slug);
+}
 
 export default function Page({ params, searchParams }: { params: { slug: string }; searchParams: Record<string, string | string[] | undefined> }) {
   const cupon = typeof searchParams.cupon === "string" ? searchParams.cupon : "";
