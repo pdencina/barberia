@@ -1,5 +1,14 @@
 "use client";
 
+// Tras iniciar sesión: si venía de autorizar el conector de Claude (única dirección externa permitida) se vuelve ahí.
+function irTrasLogin(router: { push: (u: string) => void }) {
+  try {
+    const n = new URLSearchParams(window.location.search).get("next") || "";
+    if (n.startsWith("/api/mcp/authorize?")) { window.location.href = n; return; }
+  } catch { /* sin parámetros */ }
+  router.push("/dashboard");
+}
+
 import { clearAppCache } from "@/lib/swr-cache";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -62,7 +71,7 @@ export default function LoginPage() {
       const { data, error: e2 } = await supabase.auth.verifyOtp({ token_hash: d.token_hash, type: "magiclink" });
       if (e2) { setError("No se pudo iniciar la sesión. Pide un código nuevo."); setLoading(false); return; }
       registrarSesion(data?.user?.id, email);
-      router.push("/dashboard");
+      irTrasLogin(router);
       router.refresh();
     } catch { setError("No se pudo iniciar la sesión"); setLoading(false); }
   };
@@ -102,7 +111,7 @@ export default function LoginPage() {
     } else {
       registrarSesion(authData?.user?.id, email);
 
-      router.push("/dashboard");
+      irTrasLogin(router);
       router.refresh();
     }
   };
