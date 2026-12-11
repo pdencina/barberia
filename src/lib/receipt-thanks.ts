@@ -8,20 +8,20 @@ export interface ThanksParams { links: CorreoLinks; barberName: string; business
 
 export function receiptThanksHtml({ links, barberName, businessName, accent }: ThanksParams): string {
   const estrellas = [1, 2, 3, 4, 5].map(() => `<a href="${esc(links.reviewUrl)}" style="text-decoration:none;color:#F5B301;font-size:26px;letter-spacing:3px;">★</a>`).join("");
-  const sobre = businessName ? ` en <strong style="color:#111827;">${esc(businessName)}</strong>` : "";
+  const sobre = businessName ? ` en <strong style="color:#FFFFFF;font-weight:600;">${esc(businessName)}</strong>` : "";
   return `
-      <tr><td style="padding:24px 36px 0 36px;">
-        <div style="background:#F3FAFA;border:1px solid #D7EEEE;border-radius:14px;padding:24px 20px;text-align:center;">
-          <div style="font-size:18px;font-weight:800;color:#111827;letter-spacing:-0.2px;">¡Gracias por tu visita! 🙌</div>
-          <div style="font-size:14px;color:#6B7280;line-height:1.6;margin-top:8px;">Esperamos que hayas disfrutado tu atención con <strong style="color:#111827;">${esc(barberName)}</strong>${sobre}.<br>${esc(links.intro)}</div>
+      <tr><td style="padding:40px 0 0 0;">
+        <div style="border-top:1px solid #262626;padding-top:32px;text-align:center;">
+          <div style="font-size:17px;font-weight:600;color:#FFFFFF;letter-spacing:-0.2px;">Gracias por tu visita</div>
+          <div style="font-size:14px;color:#A3A3A3;line-height:1.6;margin-top:8px;">Esperamos que hayas disfrutado tu atención con <strong style="color:#FFFFFF;font-weight:600;">${esc(barberName)}</strong>${sobre}.<br>${esc(links.intro)}</div>
           <div style="margin-top:14px;">${estrellas}</div>
-          <div style="margin-top:14px;">
-            <a href="${esc(links.reviewUrl)}" style="display:inline-block;background:${accent};color:#FFFFFF;text-decoration:none;padding:13px 30px;border-radius:10px;font-weight:700;font-size:14px;">${esc(links.reviewLabel)}</a>
+          <div style="margin-top:16px;">
+            <a href="${esc(links.reviewUrl)}" style="display:inline-block;background:#FFFFFF;color:#111111;text-decoration:none;padding:13px 28px;border-radius:999px;font-weight:600;font-size:14px;">${esc(links.reviewLabel)}</a>
           </div>
         </div>
       </td></tr>
-      <tr><td align="center" style="padding:18px 36px 8px 36px;">
-        <div style="font-size:13px;color:#6B7280;">¿Quieres volver? <a href="${esc(links.bookUrl)}" style="color:${accent};font-weight:700;text-decoration:none;">Agenda tu próxima cita →</a></div>
+      <tr><td align="center" style="padding:24px 0 8px 0;">
+        <div style="font-size:13px;color:#8A8A8A;">¿Quieres volver? <a href="${esc(links.bookUrl)}" style="color:#FFFFFF;font-weight:600;text-decoration:underline;">Agenda tu próxima cita</a></div>
       </td></tr>`;
 }
 
