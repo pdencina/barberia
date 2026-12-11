@@ -20,6 +20,10 @@ const PREGUNTAS = [
   /\b(?:cual|cuando|a que hora) (?:es|era|tengo) (?:mi )?(?:hora|cita|reserva)\b/,
   /\ba que hora (?:me )?(?:tengo(?: (?:la |mi )?(?:hora|cita))?|me toca)(?: (?:para )?(?:hoy|ma[nñ]ana))?\s*\??$/,
   /\b(?:olvide|perdi|no se|no recuerdo) (?:mi |el )?codigo\b/,
+  // «¿Cuál es mi código de reserva?», «dame mi código», «necesito el código»: se busca por el número que escribe.
+  /\b(?:cual(?: es)?|cuál|dame|dime|me das|me pasas|me puedes (?:dar|pasar|decir)|necesito|quiero|mandame|enviame|reenviame) (?:es )?(?:mi |el |tu )?codigo(?: de (?:reserva|cita))?\b/,
+  /\bmi codigo(?: de (?:reserva|cita))?\b.{0,30}\?/,
+  /\bcodigo de (?:reserva|cita)\b/,
 ];
 const CORREO = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
 const PIDE_OTRO = "Si la reservaste con otro número o es para otra persona, envíame el *correo* con el que se reservó o el *código de reserva* (5 letras o números, sale en el correo de confirmación).";
@@ -42,7 +46,8 @@ export function identificador(texto: string): Identificador | null {
 export async function responderMiCita(texto: string, hoy: string, buscar: BuscarCitas, telefono?: string): Promise<{ texto: string; sinResultado?: boolean } | null> {
   const pregunta = preguntaPorSuCita(texto);
   const id = identificador(texto);
-  const sueltos = !!id && ("correo" in id ? texto.trim().toLowerCase() === id.correo : true);
+  const conAviso = /\b(?:mi |el )?(?:correo|mail|email|codigo)(?: de reserva)?(?: es|:)/.test(normalizar(texto));
+  const sueltos = !!id && ("correo" in id ? (texto.trim().toLowerCase() === id.correo || conAviso) : true);
   if (!pregunta && !sueltos) return null;
   if (!id) {
     // Primero, las horas del mismo número que escribe (WhatsApp ya lo identifica). Si no hay (reservó con otro número, o para otra persona), se pide correo o código.

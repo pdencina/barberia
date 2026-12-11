@@ -315,7 +315,12 @@ export function crearManejadoresWebhook(config: {
               }
               if (res && (res.motivo === "ok" || res.motivo === "ya_estaba")) {
                 totals.acciones++;
-                await responder(tipo === "confirmar" || confirmoConSi ? "Tu cita está confirmada." : "Tu cita está cancelada.");
+                let lineaCodigo = "";
+                // Al confirmar, el mensaje lleva siempre el código de reserva del cliente (se busca por el número que escribe).
+                if ((tipo === "confirmar" || confirmoConSi) && deps.buscarCitas) {
+                  try { const cod = (await deps.buscarCitas(n.tenantId,{ telefono: para }))?.codigo; if (typeof cod === "string" && /^[A-Za-z0-9]{3,12}$/.test(cod.trim())) lineaCodigo = `\n\n*Tu código de reserva es: ${cod.trim().toUpperCase()}*`; } catch { /* sin código: el mensaje sale igual */ }
+                }
+                await responder(tipo === "confirmar" || confirmoConSi ? `Tu cita está confirmada.${lineaCodigo}` : "Tu cita está cancelada.");
               } else if (res && res.motivo === "fuera_de_plazo" && tipo === "cancelar") {
                 // Faltan menos de 3 horas (o ya pasó): ya no se puede cancelar desde aquí.
                 totals.acciones++;
