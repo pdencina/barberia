@@ -19,6 +19,7 @@ interface MetricsData {
   summary: Array<{ source: string; label: string; count: number; percent: number }>;
   monthly: Array<{ label: string } & Record<string, number>>;
   clientsBySource: Record<string, ClientRow[]>;
+  porClasificar?: { importados: ClientRow[]; nuevos: ClientRow[] };
 }
 
 // Punto 10 (Pablo): "Metricas" en Clientes — diferenciar origen (reserva por link /
@@ -65,6 +66,7 @@ export default function ClientesMetricasPage() {
   const [data, setData] = useState<MetricsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeSource, setActiveSource] = useState<string | null>(null);
+  const [pendiente, setPendiente] = useState<"importados" | "nuevos" | null>(null);
 
   useEffect(() => {
     if (authLoading) return;
@@ -212,6 +214,44 @@ export default function ClientesMetricasPage() {
                 ))}
               </tbody>
             </table></div>
+          )}
+        </div>
+      )}
+
+      {/* Por clasificar: los "Sin registrar" quedan fuera de las métricas hasta que se trabajen */}
+      {data.porClasificar && (data.porClasificar.importados.length + data.porClasificar.nuevos.length) > 0 && (
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 md:p-6">
+          <h3 className="font-bold text-gray-800">Por clasificar</h3>
+          <p className="text-xs text-gray-500 mb-3">Clientes sin origen registrado. No cuentan en las tarjetas ni en el gráfico de arriba; quedan aquí para trabajarlos después.</p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {([["nuevos", "Nuevos sin origen", "Con citas en el sistema: conviene preguntarles de dónde vinieron."], ["importados", "Base importada", "Sin citas en el sistema (vienen del sistema anterior). Origen desconocido."]] as const).map(([k, titulo, nota]) => (
+              <button key={k} onClick={() => setPendiente(pendiente === k ? null : k)}
+                className={`text-left rounded-2xl border p-4 bg-gray-50 ${pendiente === k ? "border-gray-400 ring-2 ring-gray-300" : "border-gray-100"}`}>
+                <p className="text-xs font-medium text-gray-600">{titulo}</p>
+                <p className="text-2xl font-bold text-gray-900 mt-1">{data.porClasificar![k].length}</p>
+                <p className="text-xs text-gray-400">{nota}</p>
+              </button>
+            ))}
+          </div>
+          {pendiente && (
+            <div className="mt-4 overflow-x-auto"><table className="w-full text-sm">
+              <thead className="bg-gray-50 border-b"><tr>
+                <th className="text-left p-3 font-medium text-gray-600">Cliente</th>
+                <th className="text-left p-3 font-medium text-gray-600">Contacto</th>
+                <th className="text-right p-3 font-medium text-gray-600">Registrado</th>
+              </tr></thead>
+              <tbody className="divide-y">
+                {data.porClasificar[pendiente].slice(0, 300).map((c) => (
+                  <tr key={c.id} className="cursor-pointer hover:bg-gray-50" onClick={() => router.push(`/dashboard/clientes/${c.id}`)}>
+                    <td className="p-3 font-medium text-gray-800">{c.name}</td>
+                    <td className="p-3 text-gray-500">{c.phone || c.email || "—"}</td>
+                    <td className="p-3 text-right text-gray-500">{new Date(`${c.firstVisit}T12:00:00Z`).toLocaleDateString("es-CL")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {data.porClasificar[pendiente].length > 300 && <p className="text-xs text-gray-400 text-center mt-2">Mostrando los 300 más recientes de {data.porClasificar[pendiente].length}</p>}
+            </div>
           )}
         </div>
       )}

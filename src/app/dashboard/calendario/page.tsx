@@ -13,6 +13,7 @@ import { useToast } from "@/components/ui/toast";
 import { WhatsAppSendButton } from "@/components/whatsapp/whatsapp-send-button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { ChevronLeft, ChevronRight, Plus, CalendarX, Sun, SlidersHorizontal, RefreshCw } from "lucide-react";
+import SourceSelect from "@/components/clients/source-select";
 import { Segmented, primaryButton } from "@/components/ui/premium";
 import { useBackToClose } from "@/lib/use-back-to-close";
 import { pedirMotivoCancelacion, camposMotivo, type MotivoElegido } from "@/lib/motivo-cancelacion-bus";
@@ -414,6 +415,7 @@ export default function CalendarioPage() {
   const [showNewClientForm, setShowNewClientForm] = useState(false);
   const [newClientPhone, setNewClientPhone] = useState("");
   const [newClientEmail, setNewClientEmail] = useState("");
+  const [newClientSource, setNewClientSource] = useState("");
   const [popupPosition, setPopupPosition] = useState<"left" | "right">("right");
 
   const gridRef = useRef<HTMLDivElement>(null);
@@ -1205,18 +1207,20 @@ export default function CalendarioPage() {
     if (!name) return;
     if (newClientPhone.replace(/\D/g, "").length < 8) { showToast("Ingresa un celular valido", "error"); return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newClientEmail.trim())) { showToast("Ingresa un correo valido", "error"); return; }
+    if (!newClientSource) { showToast("Elige cómo nos conoció el cliente", "error"); return; }
     setCreatingClient(true);
     try {
       const res = await fetch("/api/clients", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, phone: newClientPhone.trim(), email: newClientEmail.trim(), tenantId: getActiveTenantId() || undefined }),
+        body: JSON.stringify({ name, phone: newClientPhone.trim(), email: newClientEmail.trim(), source: newClientSource, tenantId: getActiveTenantId() || undefined }),
       });
       const data = await res.json();
       if (res.ok && data.id) {
         setShowNewClientForm(false);
         setNewClientPhone("");
         setNewClientEmail("");
+        setNewClientSource("");
         setSelectedClient(data.id);
         setClientSearch(data.name);
         setFilteredClients([]);
@@ -2356,12 +2360,14 @@ export default function CalendarioPage() {
                             <input type="email" required value={newClientEmail} onChange={(e) => setNewClientEmail(e.target.value)}
                               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); createClientInline(); } }}
                               placeholder="Correo *" className="w-full border rounded-lg px-3 py-2 text-sm" />
+                            <SourceSelect unknownLabel="¿Cómo nos conoció? *" value={newClientSource} tenantId={getActiveTenantId() || undefined}
+                              onChange={setNewClientSource} className="w-full border rounded-lg px-3 py-2 text-sm bg-white" />
                             <div className="flex gap-2">
                               <button onClick={createClientInline} disabled={creatingClient}
                                 className="flex-1 px-3 py-2 bg-brand-blue text-white text-sm font-medium rounded-lg hover:opacity-90 disabled:opacity-50">
                                 {creatingClient ? "Añadiendo..." : "Añadir"}
                               </button>
-                              <button onClick={() => { setShowNewClientForm(false); setNewClientPhone(""); setNewClientEmail(""); }}
+                              <button onClick={() => { setShowNewClientForm(false); setNewClientPhone(""); setNewClientEmail(""); setNewClientSource(""); }}
                                 className="px-3 py-2 text-sm text-gray-500 hover:bg-gray-100 rounded-lg">Cancelar</button>
                             </div>
                           </div>

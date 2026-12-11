@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, isManagerLevel, resolveTenantForRequest } from "@/lib/supabase/server";
 import { todayInChile } from "@/lib/utils";
 import { loadCustomSources } from "@/lib/client-sources";
+import { fetchAllRows } from "@/lib/accounting";
 
 // Punto 10 (Pablo): "Metricas" en Clientes — diferenciar el origen de cada CLIENTE
 // (reserva por link / agendado manualmente / desde promociones / sin registrar) para
@@ -102,8 +103,25 @@ export async function GET(req: NextRequest) {
     bySource[key].sort((a, b) => (a.firstVisit < b.firstVisit ? 1 : -1)); // mas recientes primero
   }
 
-  const total = clients?.length || 0;
-  const summary = Object.entries(bySource).map(([source, list]) => ({
+  // "Sin registrar" NO entra en las tarjetas ni en el gráfico: va aparte ("Por clasificar") para trabajarlo después.
+  // Se separa en: «Base importada» (sin ninguna cita en el sistema: vienen del sistema anterior) y «Nuevos sin origen» (con cita).
+  const sinOrigen = bySource.unknown || [];
+  let conCita = new Set<string>();
+  try {
+    const appts = await fetchAllRows<any>(() => {
+      let q = supabase.from("appointments").select("client_id").not("client_id", "is", null);
+      if (tenantId !== "ALL") q = q.eq("tenant_id", tenantId);
+      return q;
+    });
+    conCita = new Set(appts.map((a: any) => a.client_id));
+  } catch { /* sin poder leer citas, todo queda como «Nuevos sin origen» */ }
+  const porClasificar = {
+    importados: sinOrigen.filter((c) => !conCita.has(c.id)),
+    nuevos: sinOrigen.filter((c) => conCita.has(c.id)),
+  };
+
+  const total = (clients?.length || 0) - sinOrigen.length;
+  const summary = Object.entries(bySource).filter(([source]) => source !== "unknown").map(([source, list]) => ({
     source,
     label: labels[source] || source,
     count: list.length,
@@ -140,5 +158,6 @@ export async function GET(req: NextRequest) {
     summary,
     monthly,
     clientsBySource: bySource,
+    porClasificar,
   });
 }
