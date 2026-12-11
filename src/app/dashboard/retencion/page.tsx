@@ -14,6 +14,7 @@ import { ColoresCorreoCampo } from "./colores-correo-campo";
 import { PALETAS, coloresLegibles } from "@/lib/correo-colores";
 import { useFondoLogo } from "@/lib/use-fondo-logo";
 import { ResultadoCampana } from "./resultado-campana";
+import { CrearCuponRapido } from "./crear-cupon";
 import { clavePendiente, correrEnvio, guardarPendiente, leerPendiente, TANDA, type EnvioPendiente } from "@/lib/envio-pendiente";
 import { useState, useEffect, useRef } from "react";
 import { useToast } from "@/components/ui/toast";
@@ -581,6 +582,8 @@ export default function RetencionPage() {
                   <option key={c.code} value={c.code}>{c.code}{couponKind(c) !== "none" ? ` · ${c.discount_type === "percentage" ? `${c.discount_value}%` : `$${Number(c.discount_value).toLocaleString("es-CL")}`} de descuento` : ""}{c.description ? ` · ${c.description}` : ""}</option>
                 ))}
               </select>
+              <CrearCuponRapido tenantId={tenant?.id} showToast={showToast}
+                onCreado={(c) => { setCoupons((l: any) => [c, ...l.filter((x: any) => x.code !== c.code)]); setSelectedCoupon(c.code); noEsNueva(); }} />
             </div>
             <div className="flex items-center justify-between gap-3 text-[11px] text-brand-gray">
               <span>{hayBorrador ? "✓ Borrador guardado en este equipo" : "Lo que armes se guarda solo como borrador"}</span>
