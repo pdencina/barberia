@@ -7,6 +7,9 @@ import { buscarAbonosDisponibles, marcarAbonosAplicados } from "@/lib/abonos-dis
 import { saldoCita } from "@/lib/totem-pago";
 import { cuponDeCita } from "@/lib/cupon-cita";
 
+// Marca en la venta: el efectivo quedó con el profesional y no entra a la caja del negocio.
+export const EFECTIVO_EN_MANOS = "Efectivo en manos del profesional";
+
 export type MedioPago = "debit_card" | "credit_card" | "transfer" | "cash";
 
 // Medio de pago que se anota en la venta. Mercado Pago informa el tipo real; si no, lo elegido en el tótem; por defecto, débito.
@@ -45,7 +48,7 @@ export async function registrarVentaTotem(supabase: any, kioskPaymentId: string)
   const kp0 = r0.data;
   // Compras de productos (migración 172): si la columna no existe, es un pago de cita como siempre.
   if (kp0) {
-    const rx: any = await supabase.from("kiosk_payments").select("kind, barber_id, client_id, items").eq("id", kioskPaymentId).maybeSingle();
+    const rx: any = await supabase.from("kiosk_payments").select("kind, barber_id, client_id, items, method, device").eq("id", kioskPaymentId).maybeSingle();
     if (!rx.error && rx.data) Object.assign(kp0, rx.data);
     // Varias citas pagadas juntas (migración 174).
     const rm: any = await supabase.from("kiosk_payments").select("appointment_ids").eq("id", kioskPaymentId).maybeSingle();
@@ -99,16 +102,28 @@ export async function registrarVentaTotem(supabase: any, kioskPaymentId: string)
       }
     }
     const reparto = repartirCobro(montos, cobrado, propinaTotal);
+    // «Algo extra» junto a un servicio: los cosméticos van en la venta del servicio; los consumibles, en una venta aparte del estudio.
+    const extras: any[] = !esProducto && Array.isArray(kp0.items) ? kp0.items : [];
+    const cosmeticosExtra = extras.filter((i) => i.cosmetico !== false);
+    const consumibles = extras.filter((i) => i.cosmetico === false).map((i) => ({ service_id: null, product_id: i.product_id, name: i.name, price: Math.round(Number(i.price) || 0), quantity: Math.max(1, Number(i.quantity) || 1) }));
+    const totalConsumibles = consumibles.reduce((s, i) => s + i.price * i.quantity, 0);
+    reparto[0].total = Math.max(0, reparto[0].total - totalConsumibles);
 
-    const { data: barberProfile } = barberId ? await supabase.from("profiles").select("name, branch_id").eq("id", barberId).maybeSingle() : { data: null as any };
+    const barberDelCobro = barberId;
+    const { data: perfilDelCobro } = barberId ? await supabase.from("profiles").select("name, branch_id").eq("id", barberId).maybeSingle() : { data: null as any };
     const medio = medioDePago(kp0.payment_type, kp0.card_type);
 
     // Crea la venta de UN cliente (sus citas, o el carrito de productos) y hace todo lo que hace el POS al cobrar.
-    const crearVenta = async (g: Grupo, total: number, propina: number, primero: boolean): Promise<string> => {
+    // estudio = venta solo de consumibles agregados como «algo extra»: es del negocio, sin profesional.
+    const crearVenta = async (g: Grupo, total: number, propina: number, primero: boolean, estudio?: { items: any[]; notas: string | null }): Promise<string> => {
+      const barberId = estudio ? null : barberDelCobro;
+      const barberProfile = estudio ? null : perfilDelCobro;
       const clientId = g.clientId;
       const citaIds = g.citaIds;
       let items: Array<{ service_id: string | null; product_id?: string | null; name: string; price: number; quantity?: number }>;
-      if (esProducto) {
+      if (estudio) {
+        items = estudio.items;
+      } else if (esProducto) {
         items = (Array.isArray(kp0.items) ? kp0.items : []).map((i: any) => ({ service_id: null, product_id: i.product_id, name: i.name, price: Math.round(Number(i.price) || 0), quantity: Math.max(1, Number(i.quantity) || 1) }));
       } else {
         // Servicios de las citas del cliente con el precio guardado al reservar.
@@ -117,7 +132,7 @@ export async function registrarVentaTotem(supabase: any, kioskPaymentId: string)
         if (items.length === 0) throw new Error("La cita no tiene servicios");
         // Productos (cosméticos) que el cliente agregó antes de pagar: van en la venta del cliente principal, con los precios guardados al crear el cobro.
         if (primero) {
-          for (const p of Array.isArray(kp0.items) ? kp0.items : []) {
+          for (const p of cosmeticosExtra) {
             items.push({ service_id: null, product_id: p.product_id, name: p.name, price: Math.round(Number(p.price) || 0), quantity: Math.max(1, Number(p.quantity) || 1) });
           }
         }
@@ -146,6 +161,7 @@ export async function registrarVentaTotem(supabase: any, kioskPaymentId: string)
         ...(barberProfile?.branch_id ? { branch_id: barberProfile.branch_id } : {}),
         ...(abono > 0 ? { prepaid_amount: abono } : {}),
         ...(propina > 0 ? { tip_amount: propina } : {}),
+        ...(estudio?.notas ? { notes: estudio.notas } : {}),
       };
       let { data: tx, error } = await supabase.from("transactions").insert(txRow).select().single();
       if (error && /origin|created_by|prepaid_amount|branch_id|appointment_id/i.test(error.message)) {
@@ -240,6 +256,27 @@ export async function registrarVentaTotem(supabase: any, kioskPaymentId: string)
       } catch (e: any) {
         fallas.push(`la venta de la cita ${grupos[k].citaIds[0]}: ${String(e?.message || e).slice(0, 120)}`);
         console.error("Tótem: no se pudo registrar una venta del cobro compartido:", e);
+      }
+    }
+    if (totalConsumibles > 0) {
+      try {
+        // ¿La plata entró al profesional (su máquina, su Mercado Pago o su bolsillo)? Entonces le debe los consumibles al estudio.
+        const quien = barberDelCobro ? (await supabase.from("profiles").select("name, work_mode, mp_access_token, mp_device_id, rental_cash_to_barber").eq("id", barberDelCobro).maybeSingle()).data as any : null;
+        const arrienda = quien?.work_mode === "rental";
+        const efectivo = kp0.method === "cash";
+        const loRecibio = arrienda && (efectivo ? !!quien.rental_cash_to_barber : kp0.method === "terminal" ? !!quien.mp_access_token && kp0.device === quien.mp_device_id : !!quien.mp_access_token);
+        const idVenta = await crearVenta({ clientId: grupos[0].clientId, citaIds: [] }, totalConsumibles, 0, false, { items: consumibles, notas: efectivo && loRecibio ? `${EFECTIVO_EN_MANOS} (${quien.name})` : null });
+        if (loRecibio) {
+          const mes = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
+          const { error: errLibro } = await supabase.from("professional_ledger").insert({
+            tenant_id: tenantId, barber_id: barberDelCobro, month: `${mes}-01`, kind: "consumable", amount: totalConsumibles, effect: -1, created_by_name: "Tótem",
+            reason: `Tótem: ${consumibles.map((i) => `${i.quantity} x ${i.name}`).join(", ")} (lo cobraste tú) · venta ${String(idVenta).slice(-8)}`,
+          });
+          if (errLibro) throw new Error(`falta anotar en el libro: ${errLibro.message}`);
+        }
+      } catch (e: any) {
+        fallas.push(`los consumibles ($${totalConsumibles.toLocaleString("es-CL")}): ${String(e?.message || e).slice(0, 120)}`);
+        console.error("Tótem: no se pudo registrar los consumibles:", e);
       }
     }
     await supabase.from("kiosk_payments").update({ sale_status: "done", sale_error: fallas.length ? `Cobro compartido: falta registrar ${fallas.join("; ")}` : null }).eq("id", kioskPaymentId);

@@ -276,9 +276,9 @@ function Totem() {
   };
 
   // Antes de cobrar (tarjeta o QR) se pregunta si quiere agregar un producto para el cabello. Solo una vez por atención y solo si hay cosméticos.
-  const cosmeticos = (info?.productos || []).filter((p) => p.cosmetico);
+  const extras = (info?.productos || []).filter((p) => p.cosmetico || /consum|bebida/i.test(p.category || "")).sort((a, b) => Number(!!a.cosmetico) - Number(!!b.cosmetico)); // bebidas primero
   const conUpsell = (fn: (pr: { id: string; cantidad: number }[]) => void) => {
-    if (upsellHecho || cosmeticos.length === 0) { fn([]); return; }
+    if (upsellHecho || extras.length === 0) { fn([]); return; }
     pendienteRef.current = fn; setMsg(""); setPantalla("upsell");
   };
   const seguirDelUpsell = (agregar: boolean) => {
@@ -388,6 +388,26 @@ function Totem() {
     }
     setPagoTerm(null); setMsg(""); setPantalla(origenPago);
   };
+
+  // Cobro trabado en la máquina: cancela lo que quedó en su fila y vuelve a las opciones de pago.
+  const limpiarFilaPos = async () => {
+    if (!pagoTerm) return;
+    setCargando(true); setMsg("");
+    const { ok, d } = await post("pago-cancelar", { id: pagoTerm.id, limpiar: true });
+    setCargando(false);
+    if (d?.estado === "paid") { setPagoTerm(null); setGracias("¡Pago recibido! Gracias. Ya avisamos a tu profesional."); setPantalla("gracias"); return; }
+    if (!ok || d?.estado === "pending") { setMsg(d?.error || "No se pudo limpiar. Avisa a quien te atiende."); return; }
+    setPagoTerm(null); setPantalla(origenPago);
+    setMsg("Listo, la máquina quedó libre. Elige cómo pagar.");
+  };
+
+  // A los 2 minutos sin pagar en la máquina se avisa al equipo.
+  useEffect(() => {
+    if (pantalla !== "pagoterm" || !pagoTerm) return;
+    const t = setTimeout(() => { post("solicitud", { tipo: "maquina", code }).catch(() => {}); }, 120_000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pantalla, pagoTerm?.id]);
 
   // Compra de productos: cobra a nombre del profesional que vendió (su máquina o su cuenta de Mercado Pago, según corresponda).
   const crearPagoProducto = async (medio: "terminal" | "qr", tarjeta: "debito" | "credito" = "debito") => {
@@ -757,10 +777,10 @@ function Totem() {
       {pantalla === "upsell" && (
         <section className="flex flex-1 flex-col">
           <button onClick={() => { pendienteRef.current = null; setPantalla("cita"); }} className="tt-mono mb-6 self-start rounded-xl border border-white/[0.12] px-5 py-3 text-base uppercase tracking-[0.12em] text-white/60">← Volver a mi cita</button>
-          <h2 className="tt-display mb-2 text-6xl font-semibold">¿Deseas agregar un producto para tu cabello?</h2>
-          <p className="mb-6 text-2xl text-white/65">Si quieres llevarte alguno, tócalo y se suma a tu pago. Si no, sigue con «No, gracias».</p>
+          <h2 className="tt-display mb-2 text-6xl font-semibold">¿Deseas agregar algo extra?</h2>
+          <p className="mb-6 text-2xl text-white/65">Una bebida o un producto para tu cabello: tócalo y se suma a tu pago. Si no, sigue con «No, gracias».</p>
           <div className="grid gap-4 pb-6 md:grid-cols-2">
-            {cosmeticos.map((p) => (
+            {extras.map((p) => (
               <div key={p.id} className={`${caja} flex items-center justify-between gap-4 p-5`}>
                 <div className="min-w-0"><p className="truncate text-3xl font-bold">{p.name}</p><p className="text-2xl text-white/65">{plata(p.price)}</p></div>
                 <div className="flex items-center gap-4">
@@ -772,10 +792,10 @@ function Totem() {
             ))}
           </div>
           <div className="sticky bottom-0 mt-auto space-y-3 bg-[#0A0A0A] pt-4">
-            {cosmeticos.some((p) => (extra[p.id] || 0) > 0) && (
-              <button className={principal} onClick={() => seguirDelUpsell(true)}>Agregar y pagar · {plata(cosmeticos.reduce((n, p) => n + (extra[p.id] || 0) * p.price, 0))} de productos</button>
+            {extras.some((p) => (extra[p.id] || 0) > 0) && (
+              <button className={principal} onClick={() => seguirDelUpsell(true)}>Agregar y pagar · {plata(extras.reduce((n, p) => n + (extra[p.id] || 0) * p.price, 0))} de extras</button>
             )}
-            <button className={`${cosmeticos.some((p) => (extra[p.id] || 0) > 0) ? secundario : principal} !py-10 !text-5xl !font-bold`} onClick={() => seguirDelUpsell(false)}>No, gracias. Deseo pagar</button>
+            <button className={`${extras.some((p) => (extra[p.id] || 0) > 0) ? secundario : principal} !py-10 !text-5xl !font-bold`} onClick={() => seguirDelUpsell(false)}>No, gracias. Deseo pagar</button>
           </div>
         </section>
       )}
@@ -847,6 +867,10 @@ function Totem() {
               {pagoTerm.abono > 0 && <p className="mt-3 text-xl text-white/60">Ya descontamos tu abono de {plata(pagoTerm.abono)}.</p>}
               {msg && <p role="alert" className="mt-6 rounded-2xl bg-red-500/15 p-5 text-2xl text-red-300">{msg}</p>}
               <button onClick={cancelarPagoTerminal} className="tt-mono mt-8 rounded-xl border border-white/15 px-6 py-3 text-base uppercase tracking-[0.12em] text-white/70">Cancelar</button>
+              <div className="mt-8">
+                <p className="mb-3 text-xl text-white/60">¿La máquina no te pide la tarjeta?</p>
+                <button onClick={limpiarFilaPos} disabled={cargando} className={secundario}>{cargando ? "Limpiando…" : "Limpiar fila de POS"}</button>
+              </div>
             </div>
             <div className="flex flex-col items-center">
               <MaquinaPos monto={plata(pagoTerm.monto)} />

@@ -29,6 +29,13 @@ export async function POST(req: NextRequest) {
     await notify({ tenantId: t.id, kind: "client_arrived", roles: ["admin", "receptionist"], userIds: barberId ? [barberId] : [], title: "Cliente quiere pagar", body: `${quien} pidió pagar desde el tótem.${code.length === 5 && quien === "Un cliente" ? ` No encontró su cita con el código ${code}.` : ""}`, url: "/dashboard/pos", professionalId: barberId }).catch(() => {});
     return NextResponse.json({ ok: true });
   }
+  if (body.tipo === "maquina") {
+    const clave = `maquina:${ipDe(req)}`;
+    if (await avisoReciente(supabase, t.id, clave, 5)) return NextResponse.json({ ok: true, repetido: true });
+    await registrarAviso(supabase, t.id, clave);
+    await notify({ tenantId: t.id, kind: "client_arrived", roles: ["admin", "receptionist"], userIds: barberId ? [barberId] : [], title: "Un cobro en la máquina no avanza", body: `${quien} lleva un rato intentando pagar con tarjeta en el tótem. Revisa la máquina.`, url: "/dashboard/pos", professionalId: barberId }).catch(() => {});
+    return NextResponse.json({ ok: true });
+  }
   if (body.tipo === "producto") {
     const pedidos: Array<{ id: string; cantidad: number }> = (Array.isArray(body.productos) ? body.productos : []).slice(0, 10).map((p: any) => ({ id: String(p?.id || ""), cantidad: Math.max(1, Math.min(10, Math.floor(Number(p?.cantidad) || 1))) }));
     if (pedidos.length === 0) return NextResponse.json({ error: "Elige un producto" }, { status: 400 });
