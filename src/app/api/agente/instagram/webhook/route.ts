@@ -10,6 +10,8 @@ import { notify } from "@/lib/notify";
 import { crearIaNegocio } from "@/lib/agente/ia-negocio";
 import { esConsultable } from "@/lib/agente/whatsapp-webhook";
 import { esTextoCurso } from "@/lib/agente/menu";
+import { extraerComentariosInstagram, pideCurso, publicacionEsDeCurso, leyendaPublicacion, textoPrivadoCurso, enviarPrivadoPorComentario, responderComentario, RESPUESTA_PUBLICA_CURSO, TITULO_RESUMEN_CURSO, type ComentarioInstagram } from "@/lib/agente/instagram-comentarios";
+import { tenantAlumnos } from "@/lib/alumnos";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -69,7 +71,7 @@ export async function POST(req: NextRequest) {
       // Después de ver el menú del curso, "malla", "valor", "fechas"... se responden con la IA solo del curso (igual que WhatsApp).
       if (respuesta === null && menu === null) {
         const ult = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", hash).eq("direccion", "saliente").gte("created_at", new Date(Date.now() - 30 * 60000).toISOString()).order("created_at", { ascending: false }).limit(1);
-        const enCurso = !ult.error && !!ult.data?.length && esTextoCurso(String(ult.data[0].texto));
+        const enCurso = !ult.error && !!ult.data?.length && (esTextoCurso(String(ult.data[0].texto)) || String(ult.data[0].texto).startsWith(TITULO_RESUMEN_CURSO));
         if (enCurso) {
           try { respuesta = await Promise.race([crearIaNegocio(db)(tenantId, m.texto, datos, hash, { soloCurso: true }), new Promise<null>((r) => setTimeout(() => r(null), 26000))]); } catch { respuesta = null; }
         }
@@ -88,5 +90,40 @@ export async function POST(req: NextRequest) {
       }
     } catch (e) { console.error("[instagram] error", e instanceof Error ? e.message : "desconocido"); }
   }
+  // Comentarios que preguntan por el curso. APAGADO por defecto: AGENTE_INSTAGRAM_COMENTARIOS=1.
+  if (process.env.AGENTE_INSTAGRAM_COMENTARIOS === "1") {
+    for (const c of extraerComentariosInstagram(payload)) {
+      try { await atenderComentario(db, c, sal, token); } catch (e) { console.error("[instagram] error en comentario", e instanceof Error ? e.message : "desconocido"); }
+    }
+  }
   return new NextResponse("ok", { status: 200 });
+}
+
+async function atenderComentario(db: any, c: ComentarioInstagram, sal: string, token: string): Promise<void> {
+  const pide = pideCurso(c.texto);
+  if (pide === "no") return;
+  let n: any = await db.from("agent_whatsapp_settings").select("tenant_id,instagram_enabled").eq("instagram_account_id", c.cuentaId).maybeSingle();
+  if (!n.error && !n.data) {
+    const todos = await db.from("agent_whatsapp_settings").select("tenant_id,instagram_enabled").eq("instagram_enabled", true).limit(2);
+    n = !todos.error && todos.data?.length === 1 ? { data: todos.data[0], error: null } : n;
+  }
+  // El texto del curso es el de Estudio Levels: no se usa en otros negocios.
+  if (n.error || !n.data || n.data.instagram_enabled !== true || String(n.data.tenant_id) !== tenantAlumnos()) return;
+  const tenantId = String(n.data.tenant_id), hash = hashContactoInstagram(sal, tenantId, c.autorId);
+  const api = { token, version: process.env.INSTAGRAM_API_VERSION || "v21.0", fetch: (u: any, o: any) => fetch(u, { ...o, signal: AbortSignal.timeout(5000) }) as any };
+  if (pide === "segun-publicacion" && !publicacionEsDeCurso(await leyendaPublicacion(c.publicacionId, api))) return;
+  const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+  const claim = await db.rpc("agent_claim_whatsapp_event", { p_event_key: `agente-entrada-v1:${sha(`instagram-comentario:${tenantId}:${c.id}`)}`, p_tenant_id: tenantId, p_contact_hash: hash, p_message_hash: sha(c.texto), p_received_at: new Date().toISOString() });
+  if (claim.error || claim.data?.repetido) return;
+  const baja = await db.from("agent_contact_optouts").select("id").eq("tenant_id", tenantId).eq("contact_hash", hash).maybeSingle();
+  if (baja.data) return;
+  // Una persona que comenta varias veces recibe la info una sola vez al día.
+  const ya = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", hash).eq("direccion", "saliente").gte("created_at", new Date(Date.now() - 24 * 3600000).toISOString()).limit(20);
+  if (!ya.error && ya.data?.some((m: any) => String(m.texto).startsWith(TITULO_RESUMEN_CURSO))) return;
+  const texto = textoPrivadoCurso();
+  if (!(await enviarPrivadoPorComentario(c, texto, api))) return;
+  const canal = { canal: "instagram" as const, usuario: c.usuario, contactoId: c.autorId };
+  await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "entrante", tipo: "texto", texto: `Comentó: ${c.texto}`, ...canal });
+  await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "saliente", tipo: "texto", texto, ...canal });
+  await responderComentario(c.id, RESPUESTA_PUBLICA_CURSO, api);
 }
