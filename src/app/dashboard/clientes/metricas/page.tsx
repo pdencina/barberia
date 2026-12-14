@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useTenant } from "@/lib/tenant-context";
 import { Spinner } from "@/components/ui/spinner";
 import { NuevosReales } from "./nuevos-reales";
+import { EmbudoPorOrigen } from "./embudo-origen";
 
 interface ClientRow {
   id: string;
@@ -119,6 +120,7 @@ export default function ClientesMetricasPage() {
       </div>
 
       <NuevosReales />
+      <EmbudoPorOrigen />
 
       {/* Summary cards: los orígenes con 0 clientes quedan plegados bajo una flecha */}
       {(() => {

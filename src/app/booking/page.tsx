@@ -1,6 +1,8 @@
 "use client";
 import { HEARD_FROM } from "@/lib/heard-from";
 import { iniciarMedicion, pasoReserva } from "@/lib/booking-events-client";
+import { varianteEntrada, type Variante } from "@/lib/variante-entrada";
+import EntradaRapida from "@/components/booking/entrada-rapida";
 
 import { calcularAbono } from "@/lib/deposit-calc";
 import { resumenAbono } from "@/lib/resumen-abono";
@@ -63,6 +65,8 @@ function captureAdParams() {
     const partes = window.location.pathname.split("/").filter(Boolean);
     if (!found.utm_source && partes.length === 2 && (partes[1] === "whatsapp" || partes[1].endsWith("-whatsapp"))) { found.utm_source = "whatsapp"; found.utm_medium = "agente"; }
     if (!Object.keys(found).length) return; // sin parametros nuevos: se conserva lo ya guardado en esta visita
+    // Un fbclid solo (sin utm) no borra un origen con etiquetas que ya estaba guardado.
+    if (!found.utm_source && !found.utm_campaign && readAdParams()?.utm_source) return;
     found.landing = window.location.pathname.slice(0, 120);
     found.landing_at = new Date().toISOString();
     const json = JSON.stringify(found);
@@ -158,7 +162,7 @@ export default function BookingPage() {
   }, []);
   useEffect(() => { captureAdParams(); }, []);
   // Medición de visitas de campaña (migración 206): vista, pasos, clics y tiempo. Solo si la visita trae utm_* o fbclid.
-  useEffect(() => { const id = (businessInfo as any)?.id; if (id) iniciarMedicion(id, readAdParams()); }, [(businessInfo as any)?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const id = (businessInfo as any)?.id; if (id) iniciarMedicion(id, readAdParams(), varianteEntrada()); }, [(businessInfo as any)?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const id = (businessInfo as any)?.id;
     const tel = clientPhone.replace(/\D/g, "");
@@ -601,6 +605,26 @@ export default function BookingPage() {
     enVistaPrevia ? "professional" : timeViewAllowed && !professionalViewAllowed ? "time" : !timeViewAllowed ? "professional" : viewMode;
   const closedWeekdays = (businessInfo?.hours || []).filter((h) => h.is_closed).map((h) => h.day_of_week);
 
+  const elegirPrimero = async () => {
+    // Sin fecha elegida no se manda "hoy": el servidor busca quien tenga horas libres en los proximos dias.
+    const faParams = new URLSearchParams();
+    if (selectedDate) faParams.set("date", selectedDate);
+    if (tenantSlugState) faParams.set("tenant", tenantSlugState);
+    if (kioskoQ) faParams.set("kiosko", "1");
+    const res = await fetch(`/api/public/first-available?${faParams.toString()}`);
+    const data = await res.json();
+    if (data.barber) {
+      setError("");
+      setAutoAssigned(true);
+      setSelectedBarber(data.barber);
+      setSelectedServices([]);
+      setStep("service");
+    } else {
+      // Nadie con horas libres ese dia (agenda cerrada, bloqueos o completa): se avisa en vez de no hacer nada.
+      setError("No hay profesionales con horas libres ese día. Elige otra fecha u otro profesional.");
+    }
+  };
+
   const handleTimePick = (p: TimePick) => {
     preselectSlot.current = p.slot;
     setAutoAssigned(!!p.auto);
@@ -614,7 +638,12 @@ export default function BookingPage() {
   // El perfil completo del negocio se muestra en el primer paso.
   // Con el link directo a un profesional el cliente salta a los servicios; si el negocio lo activo
   // (Preferencias de reservas), la presentacion se muestra igual arriba de los servicios.
-  const showProfile = !!businessInfo?.name && (step === "barber" || (step === "service" && directEntry && !!businessInfo.booking_show_profile_direct));
+  // Primera pantalla alternativa para anuncios (solo si el enlace la pide, ver lib/variante-entrada).
+  const [variante, setVariante] = useState<Variante | null>(null);
+  const [verTodos, setVerTodos] = useState(false);
+  useEffect(() => { setVariante(varianteEntrada()); }, []);
+  const entradaRapida = variante === "rapida" && !verTodos && step === "barber" && !enVistaPrevia && !!businessInfo?.name && barbers.length > 1;
+  const showProfile = !entradaRapida && !!businessInfo?.name && (step === "barber" || (step === "service" && directEntry && !!businessInfo.booking_show_profile_direct));
 
   // Medicion de anuncios del NEGOCIO (solo si conecto su Pixel y la persona acepto cookies): reserva confirmada = Schedule.
   // No se manda nombre del servicio ni del cliente. El id evita contarla doble si la pantalla se recarga.
@@ -712,7 +741,7 @@ export default function BookingPage() {
         <div className="min-w-0">
 
         {/* Botón pequeño para cambiar de vista (solo si el negocio eligió "ambas") */}
-        {step === "barber" && timeViewAllowed && professionalViewAllowed && (
+        {!entradaRapida && step === "barber" && timeViewAllowed && professionalViewAllowed && (
           <div className="rb-d-selector mb-3 flex justify-center">
             <div className="inline-flex rounded-full border border-gray-200 bg-white p-1 text-xs font-semibold shadow-sm">
               <button onClick={() => setViewMode("time")} className={`rounded-full px-4 py-1.5 transition ${activeView === "time" ? "bg-brand-blue text-white" : "text-brand-gray"}`}>{vistaAmbas ? "Primer profesional disponible" : "Por horario"}</button>
@@ -831,37 +860,24 @@ export default function BookingPage() {
         )}
 
         {/* Vista por horario: servicio → día y hora → profesional disponible */}
-        {step === "barber" && activeView === "time" && (
+        {entradaRapida && businessInfo && (
+          <EntradaRapida tenantId={businessInfo.id || ""} tenantSlug={tenantSlugState} nombre={businessInfo.name || ""} barbers={barbers}
+            onPrimero={elegirPrimero} onElegir={() => { setError(""); setVerTodos(true); }} error={error} />
+        )}
+
+        {!entradaRapida && step === "barber" && activeView === "time" && (
           <TimeFirstFlow tenantSlug={tenantSlugState} closedWeekdays={closedWeekdays} windowDays={businessInfo?.booking_window_days ?? null} onPick={handleTimePick} agruparPorCategoria={vistaAmbas} kiosko={!!kioskoQ} />
         )}
 
         {/* Step 1: Barber (PRIMERO) */}
-        {step === "barber" && activeView === "professional" && (
+        {!entradaRapida && step === "barber" && activeView === "professional" && (
           <div>
             <h2 className="rb-d-titulo text-lg font-bold mb-2">Elige tu profesional</h2>
 
             {/* «Primer profesional disponible» solo tiene sentido si hay más de uno que elegir */}
             {barbers.length > 1 && (
             <button
-              onClick={async () => {
-                // Sin fecha elegida no se manda "hoy": el servidor busca quien tenga horas libres en los proximos dias.
-                const faParams = new URLSearchParams();
-                if (selectedDate) faParams.set("date", selectedDate);
-                if (tenantSlugState) faParams.set("tenant", tenantSlugState);
-                if (kioskoQ) faParams.set("kiosko", "1");
-                const res = await fetch(`/api/public/first-available?${faParams.toString()}`);
-                const data = await res.json();
-                if (data.barber) {
-                  setError("");
-                  setAutoAssigned(true);
-                  setSelectedBarber(data.barber);
-                  setSelectedServices([]);
-                  setStep("service");
-                } else {
-                  // Nadie con horas libres ese dia (agenda cerrada, bloqueos o completa): se avisa en vez de no hacer nada.
-                  setError("No hay profesionales con horas libres ese día. Elige otra fecha u otro profesional.");
-                }
-              }}
+              onClick={elegirPrimero}
               className="rb-d-primero w-full mb-3 px-3 py-2.5 rounded-xl border-2 border-brand-blue bg-brand-blue/10 hover:bg-brand-blue/20 transition-colors text-center"
             >
               <p className="font-bold text-brand-blue text-sm">Primer profesional disponible</p>
