@@ -1,3 +1,4 @@
+import { extraerComentariosInstagram, pideCurso, publicacionEsDeCurso, textoPrivadoCurso, TITULO_RESUMEN_CURSO } from "../src/lib/agente/instagram-comentarios";
 import { respuestaMenuInstagram, esSaludoInstagram, extraerMensajesInstagram, responderInstagram, enviarTextoInstagram, hashContactoInstagram } from "../src/lib/agente/instagram";
 let fallos = 0; const ok = (c: boolean, n: string) => { if (!c) { fallos++; console.error("FALLA", n); } };
 const base = (m: any) => ({ object: "instagram", entry: [{ messaging: [m] }] });
@@ -39,4 +40,12 @@ import { strict as assertCallar } from "node:assert";
 assertCallar.equal(yaDerivado(AVISO), true);
 assertCallar.equal(yaDerivado("Hola, tenemos horas el martes"), false);
 assertCallar.equal(yaDerivado(null), false);
+const com = (v: any) => extraerComentariosInstagram({ object: "instagram", entry: [{ id: "22222", changes: [{ field: "comments", value: v }] }] });
+ok(com({ id: "99999", text: "info curso", from: { id: "11111", username: "ana" }, media: { id: "33333" } })[0]?.usuario === "@ana", "comentario válido");
+ok(com({ id: "99999", text: "x", from: { id: "22222" } }).length === 0, "comentario propio");
+ok(com({ id: "99999", text: "x", from: { id: "11111" }, parent_id: "88888" }).length === 0, "respuesta en hilo");
+ok(pideCurso("Info del CURSO porfa") === "si" && pideCurso("precio?") === "segun-publicacion" && pideCurso("qué buen corte 🔥") === "no", "intención");
+ok(publicacionEsDeCurso("Nuevo Curso de barbería") && !publicacionEsDeCurso("Corte del día") && !publicacionEsDeCurso(null), "publicación");
+ok(textoPrivadoCurso().startsWith(TITULO_RESUMEN_CURSO) && !textoPrivadoCurso().includes("PDF") && textoPrivadoCurso().includes("*malla*") && textoPrivadoCurso().length < 1000, "texto privado");
+
 console.log("ok: ya derivado");
