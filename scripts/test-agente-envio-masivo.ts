@@ -1,6 +1,6 @@
 import assert from "node:assert";
 import { aceptaPromociones } from "../src/lib/agente/interesados";
-import { elegirDestinatarios, enviarMasivo } from "../src/lib/agente/envio-masivo";
+import { elegirClientes, elegirDestinatarios, enviarMasivo } from "../src/lib/agente/envio-masivo";
 import { hashContactoWhatsApp } from "../src/lib/agente/whatsapp-meta";
 
 for (const t of ["quiero recibir promociones", "Si quiero promos", "me interesan las novedades", "promociones", "mándame ofertas"]) assert(aceptaPromociones(t), t);
@@ -39,5 +39,16 @@ const db: any = { from: (t: string) => {
   assert.deepStrictEqual(r, { enviados: 2, fallidos: 0, pendientes: 0 });
   assert.deepStrictEqual(enviadosA, ["56911111111", "56966666666"]);
   assert(registro.some((x) => x[0] === "insert" && x[1] === "agent_envios_masivos" && x[2].enviados === 2));
+  const cli = (id: string, phone: string, ok = true, no = false) => ({ id, phone, marketing_consent: ok, do_not_contact: no });
+  tablas.clients = [cli("a", "9 7777 7777"), cli("b", "+56977777777"), cli("c", "988888888", false), cli("d", "956955555555".slice(1)), cli("e", "911111111"), cli("f", "912121212", true, true), cli("g", "933333333"), cli("h", "913131313")];
+  tablas.agent_masivo_enviados = [{ contact_hash: hashContactoWhatsApp(SAL, T, "56913131313"), enviado_at: new Date().toISOString() }];
+  tablas.agent_leads[0].ultimo_envio = null;
+  const c = await elegirClientes(db, T, SAL);
+  assert.deepStrictEqual(c.destinatarios.map((d) => d.telefono), ["56977777777", "56911111111"], JSON.stringify(c));
+  assert.deepStrictEqual(c.excluidos, { sinPermiso: 1, baja: 3, recientes: 1 });
+  const marcados: string[] = [];
+  const db2: any = { from: () => ({ upsert: (x: any) => { marcados.push(x.contact_hash); return Promise.resolve({ error: null }); }, insert: () => Promise.resolve({ error: null }) }) };
+  await enviarMasivo(db2, { tenantId: T, plantilla: "promo", idioma: "es", tema: null, destinatarios: c.destinatarios, meta, pausaMs: 0, publico: "clientes", sal: SAL });
+  assert.deepStrictEqual(marcados, ["56977777777", "56911111111"].map((t) => hashContactoWhatsApp(SAL, T, t)));
   console.log("OK envío masivo: solo con permiso, sin bajas, sin repetir, con historial.");
 })();
