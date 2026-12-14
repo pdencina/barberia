@@ -100,3 +100,7 @@ Cambios de datos hechos con OK de Nico: 2.138 clientes de Levels marcados como "
 - 2026-11-26 · Claude · `claude/totem-sin-cita`: caso «sin cita» en el tótem = código mal escrito (6 por G). Pantalla nueva para corregir o avisar al equipo.
 - Citas completadas sin cobro se pueden pagar en el tótem; las ya cobradas (POS o tótem) se rechazan, también en efectivo. Sin SQL.
 - tsc y scripts test-kiosk-* en pruebas OK; falta ver la pantalla en el tótem.
+
+- 2026-12-14 · Claude · `claude/totem-extra`: «¿Deseas agregar algo extra?» (bebidas + cosméticos). Consumibles = venta aparte del estudio; si la plata entró a quien arrienda, línea «Consumibles» en su libro.
+- Tótem: botón «Limpiar fila de POS» en la pantalla de la máquina y aviso al equipo a los 2 min. Sin SQL.
+- tsc y test-kiosk-* en pruebas OK; falta probar en tótem y máquina real.

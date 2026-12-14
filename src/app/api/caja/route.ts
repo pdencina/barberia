@@ -103,7 +103,7 @@ export async function GET(req: NextRequest) {
     issuedByName: t.created_by ? issuerNames.get(t.created_by) || null : null,
     origin: t.origin || null,
     barberName: t.barber?.name || null,
-    barberTakesCash: t.barber?.work_mode === "rental" && !!t.barber?.rental_cash_to_barber,
+    barberTakesCash: (t.barber?.work_mode === "rental" && !!t.barber?.rental_cash_to_barber) || String(t.notes || "").startsWith("Efectivo en manos del profesional"),
     services: Array.isArray(t.items) ? t.items.map((i: any) => i.description).filter(Boolean).join(", ") : "",
   }));
 

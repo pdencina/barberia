@@ -9,6 +9,11 @@ import { isCosmeticCategory } from "@/lib/product-commission";
 export interface ItemCompra { product_id: string; name: string; price: number; quantity: number; cosmetico: boolean }
 
 // Profesional cuya máquina/cuenta recibe el cobro de una compra de productos: el vendedor solo si TODO es cosmético; si no, el negocio (null).
+// Lo que se puede sumar como «algo extra» al pagar un servicio: cosméticos y consumibles (bebidas…).
+export function esExtraDelTotem(category: string | null | undefined): boolean {
+  return isCosmeticCategory(category) || /consum|bebida/i.test(String(category || ""));
+}
+
 export function barberDeCobroProductos(items: Array<{ cosmetico?: boolean }> | null | undefined, vendedorId: string | null): string | null {
   const lista = Array.isArray(items) ? items : [];
   return vendedorId && lista.length > 0 && lista.every((i) => i.cosmetico === true) ? vendedorId : null;
@@ -18,9 +23,10 @@ export type CompraArmada =
   | { ok: false; error: string; pedirProfesional?: boolean; status: number };
 
 // Carrito validado contra la base: productos del negocio, activos, a la venta, con stock y precio del servidor (nunca el del navegador).
-// soloCosmeticos: para ofrecer productos junto al pago de un servicio (se cobran en la máquina del profesional, así que solo cosméticos).
+// soloExtras: productos ofrecidos junto al pago de un servicio (cosméticos y consumibles). Los consumibles quedan como venta del estudio aunque el
+// cobro entre por la máquina del profesional: ahí se le anota la deuda en su libro (totem-venta).
 export async function armarItemsProductos(
-  supabase: any, tenantId: string, productos: unknown, soloCosmeticos = false,
+  supabase: any, tenantId: string, productos: unknown, soloExtras = false,
 ): Promise<{ ok: true; items: ItemCompra[]; total: number } | { ok: false; error: string; status: number }> {
   const pedidos: Array<{ id: string; cantidad: number }> = (Array.isArray(productos) ? productos : []).slice(0, 10).map((p: any) => ({
     id: String(p?.id || ""), cantidad: Math.max(1, Math.min(10, Math.floor(Number(p?.cantidad) || 1))),
@@ -33,7 +39,7 @@ export async function armarItemsProductos(
   for (const p of pedidos) {
     const prod = mapa.get(p.id);
     if (!prod) return { ok: false, error: "Un producto ya no está disponible. Vuelve a elegir.", status: 400 };
-    if (soloCosmeticos && !isCosmeticCategory(prod.category)) return { ok: false, error: "Ese producto no se puede agregar al pago del servicio.", status: 400 };
+    if (soloExtras && !esExtraDelTotem(prod.category)) return { ok: false, error: "Ese producto no se puede agregar al pago del servicio.", status: 400 };
     if (Number(prod.stock) < p.cantidad) return { ok: false, error: `Quedan pocas unidades de ${prod.name}. Elige menos o avisa a quien te atiende.`, status: 400 };
     const price = Math.round(Number(prod.price) || 0);
     if (price <= 0) return { ok: false, error: "Un producto no tiene precio. Avisa a quien te atiende.", status: 400 };
