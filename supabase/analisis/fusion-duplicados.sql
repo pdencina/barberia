@@ -3,6 +3,7 @@
 --   select * from fusionar_duplicados('<tenant>');                -- SIMULACIÓN (por defecto)
 --   select * from fusionar_duplicados('<tenant>', 'lote1', true); -- EJECUTA (respalda antes)
 --   select * from deshacer_fusion('lote1');                       -- VUELVE ATRÁS
+-- p_excluir: fichas sobrantes que NO se deben unir (ids de la columna «sobrante» de la simulación).
 -- Duplicado = mismo negocio + mismo phone9 + mismas 3 primeras letras del nombre. Se conserva la ficha más antigua.
 
 CREATE TABLE IF NOT EXISTS fusion_clientes_bak_fichas (lote text, client_id uuid, ficha jsonb, fusionada_en uuid, creado timestamptz DEFAULT now());
@@ -11,7 +12,8 @@ ALTER TABLE fusion_clientes_bak_fichas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE fusion_clientes_bak_refs ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON fusion_clientes_bak_fichas, fusion_clientes_bak_refs FROM anon, authenticated;
 
-CREATE OR REPLACE FUNCTION fusionar_duplicados(p_tenant uuid, p_lote text DEFAULT NULL, p_ejecutar boolean DEFAULT false)
+DROP FUNCTION IF EXISTS fusionar_duplicados(uuid, text, boolean);
+CREATE OR REPLACE FUNCTION fusionar_duplicados(p_tenant uuid, p_lote text DEFAULT NULL, p_ejecutar boolean DEFAULT false, p_excluir uuid[] DEFAULT '{}'::uuid[])
 RETURNS TABLE (conservar uuid, sobrante uuid, nombre text, tel text, referencias int, ejecutado boolean)
 LANGUAGE plpgsql AS $$
 DECLARE r record; t text; n int; js jsonb; col text;
@@ -27,7 +29,7 @@ BEGIN
       FROM clients WHERE tenant_id = p_tenant AND phone9 IS NOT NULL AND btrim(coalesce(name,'')) <> ''
       GROUP BY 1,2,3 HAVING count(*) > 1) g
       ON g.tenant_id = c.tenant_id AND g.phone9 = c.phone9 AND g.n3 = left(translate(lower(btrim(coalesce(c.name,''))),'áéíóúü','aeiouu'),3)
-    WHERE c.id <> g.keep ORDER BY c.phone9, c.created_at
+    WHERE c.id <> g.keep AND c.id <> ALL (p_excluir) ORDER BY c.phone9, c.created_at
   LOOP
     referencias := 0;
     FOREACH t IN ARRAY tablas LOOP
@@ -90,4 +92,4 @@ BEGIN
   fichas_restauradas := nf; referencias_devueltas := nr; RETURN NEXT;
 END $$;
 
-REVOKE EXECUTE ON FUNCTION fusionar_duplicados(uuid, text, boolean), deshacer_fusion(text) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION fusionar_duplicados(uuid, text, boolean, uuid[]), deshacer_fusion(text) FROM PUBLIC, anon, authenticated;
