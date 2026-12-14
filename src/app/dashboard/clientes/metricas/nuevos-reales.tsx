@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 interface Datos { canales: string[]; total: Record<string, number>; totalClientes: number; semanas: Array<Record<string, any> & { lunes: string; total: number }> }
 
 const COLOR: Record<string, string> = {
-  "Google Maps": "bg-green-400", "Instagram / anuncio": "bg-pink-400", "Vecinos": "bg-teal-400",
+  "Google Maps": "bg-green-400", "Anuncio Meta": "bg-blue-500", "Instagram / Facebook": "bg-pink-400", "Vecinos": "bg-teal-400",
   "Recomendación": "bg-amber-400", "Otro": "bg-slate-400", "Sin respuesta": "bg-gray-300",
 };
 const fechaCorta = (s: string) => new Date(`${s}T00:00:00Z`).toLocaleDateString("es-CL", { day: "numeric", month: "short", timeZone: "UTC" });
