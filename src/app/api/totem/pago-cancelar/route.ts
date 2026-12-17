@@ -43,6 +43,8 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: true, estado: "paid" });
       }
       if (c.resultado === "activo") {
+        // Queda anotado por qué Mercado Pago no dejó cancelar (para no adivinar la próxima vez).
+        await supabase.from("audit_log").insert({ action: "totem_cancelar_fallo", entity_type: "kiosk_payment", entity_id: id, description: `No se pudo cancelar en la máquina: ${c.motivo || "la orden sigue activa"}`.slice(0, 400), metadata: { tenantId: t.id, externalId: (kp as any).external_id } }).then(() => {}, () => {});
         // La máquina todavía puede cobrar: sigue pendiente y no se deja de mirar.
         return NextResponse.json({ ok: true, estado: "pending", error: body.limpiar ? "No se pudo limpiar desde aquí. Reinicia la máquina y toca de nuevo «Limpiar fila de POS»." : "La máquina todavía tiene el cobro activo. Toca el botón rojo en la máquina o «Limpiar fila de POS»." });
       }

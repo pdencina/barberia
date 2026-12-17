@@ -203,27 +203,35 @@ export async function consultarCobroDetalle(term: Terminal, externalId: string):
 // Cancela el cobro en la máquina. `remoto` = el proveedor CONFIRMÓ que quedó cancelado. Mercado Pago rechaza cancelar una orden que
 // la máquina ya está cobrando: en ese caso la tarjeta todavía puede pasar y el cobro NO se puede dar por cancelado.
 // TUU no ofrece cancelación remota.
-export async function cancelarCobro(term: Terminal, externalId: string): Promise<{ remoto: boolean }> {
-  if (term.proveedor === "tuu") return { remoto: false };
+// Sin llave de idempotencia fija: con una igual para siempre, Mercado Pago repetía la respuesta del primer intento (fallido, con la máquina cobrando)
+// y «Limpiar fila» seguía fallando aunque la máquina ya estuviera libre. El «Limpiar cola» del POS tampoco la manda y sí funciona.
+export async function cancelarCobro(term: Terminal, externalId: string): Promise<{ remoto: boolean; detalle?: string }> {
+  if (term.proveedor === "tuu") return { remoto: false, detalle: "TUU no permite cancelar a distancia" };
   try {
-    const res = await fetch(`https://api.mercadopago.com/v1/orders/${externalId}/cancel`, { method: "POST", headers: { Authorization: `Bearer ${term.token}`, "Content-Type": "application/json", "X-Idempotency-Key": `cancel-${externalId}` } });
-    return { remoto: res.ok };
-  } catch {
-    return { remoto: false };
+    const res = await fetch(`https://api.mercadopago.com/v1/orders/${externalId}/cancel`, { method: "POST", headers: { Authorization: `Bearer ${term.token}`, "Content-Type": "application/json" } });
+    if (res.ok) return { remoto: true };
+    const data: any = await res.json().catch(() => ({}));
+    const msg = String(data?.errors?.[0]?.message || data?.message || data?.error || "").slice(0, 160);
+    // Ya cancelada o vencida: la fila está limpia.
+    if (/already.*(cancel|expired)|cancel+ed|expired/i.test(msg) && !/cannot|can't|not.*cancel/i.test(msg)) return { remoto: true };
+    return { remoto: false, detalle: `Mercado Pago ${res.status}: ${msg}` };
+  } catch (e: any) {
+    return { remoto: false, detalle: `sin conexión: ${String(e?.message || e).slice(0, 80)}` };
   }
 }
 
 /** Intenta cerrar un cobro enviado a la máquina. «cancelado» y «rechazado» son seguros; «pagado» hay que registrarlo; «activo» sigue en la máquina. */
-export async function cerrarCobro(term: Terminal, externalId: string): Promise<{ resultado: "cancelado" | "pagado" | "rechazado" | "activo"; det?: Awaited<ReturnType<typeof consultarCobroDetalle>> }> {
+export async function cerrarCobro(term: Terminal, externalId: string): Promise<{ resultado: "cancelado" | "pagado" | "rechazado" | "activo"; det?: Awaited<ReturnType<typeof consultarCobroDetalle>>; motivo?: string }> {
   const antes = await consultarCobroDetalle(term, externalId);
   if (antes.estado === "approved") return { resultado: "pagado", det: antes };
   if (antes.estado === "rejected") return { resultado: "rechazado" };
   if (antes.estado === "cancelled") return { resultado: "cancelado" };
-  if ((await cancelarCobro(term, externalId)).remoto) return { resultado: "cancelado" };
+  const intento = await cancelarCobro(term, externalId);
+  if (intento.remoto) return { resultado: "cancelado" };
   const despues = await consultarCobroDetalle(term, externalId);
   if (despues.estado === "approved") return { resultado: "pagado", det: despues };
   if (despues.estado === "rejected") return { resultado: "rechazado" };
-  return { resultado: despues.estado === "cancelled" ? "cancelado" : "activo" };
+  return { resultado: despues.estado === "cancelled" ? "cancelado" : "activo", motivo: intento.detalle };
 }
 
 // ¿Algún profesional del negocio tiene máquina personal lista? (para avisar en Configuración si hay algo conectado)
