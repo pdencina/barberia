@@ -104,3 +104,6 @@ Cambios de datos hechos con OK de Nico: 2.138 clientes de Levels marcados como "
 - 2026-12-14 · Claude · `claude/totem-extra`: «¿Deseas agregar algo extra?» (bebidas + cosméticos). Consumibles = venta aparte del estudio; si la plata entró a quien arrienda, línea «Consumibles» en su libro.
 - Tótem: botón «Limpiar fila de POS» en la pantalla de la máquina y aviso al equipo a los 2 min. Sin SQL.
 - tsc y test-kiosk-* en pruebas OK; falta probar en tótem y máquina real.
+
+- 2026-12-17 · Claude · `claude/totem-limpiar-cola`: «Limpiar fila de POS» del tótem no cancelaba: cancelarCobro mandaba una llave de idempotencia fija (Mercado Pago repetía el primer fallo). Se quitó, igual que el «Limpiar cola» del POS.
+- Si aun falla, queda en auditoría `totem_cancelar_fallo` con la respuesta de Mercado Pago. Sin SQL; tsc OK, sin probar con máquina real.
