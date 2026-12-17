@@ -181,7 +181,7 @@ export function esCierreConversacion(texto: string): boolean {
   const n = norm(texto);
   if (!n || n.split(" ").length > 6) return false;
   if (ELOGIO.test(n)) return true;
-  return /^(ah |ya |ok |okey |bueno |bacan |genial |perfecto |super |filo )*(muchas )?(gracias|grax|gracia|chao|chau|adios|nos vemos|hasta luego|ya filo|filo|bacan|listo|ok|okey|ya po|nopo|nada)( po| nomas| no mas| igual| bro| hermano| amigo| gracias| por todo)*( chao| nos vemos| adios)?$/.test(n) && !/^(ya po|ok|okey|listo|bacan)$/.test(n);
+  return /^(ah |ya |ok |oki |okis |okey |okei |oka |dale |vale |bueno |bacan |genial |perfecto |super |filo |buena |excelente )*(muchas )?(gracias|grax|gracia|chao|chau|adios|nos vemos|hasta luego|ya filo|filo|bacan|listo|ok|okey|ya po|nopo|nada)( po| nomas| no mas| igual| bro| hermano| amigo| gracias| por todo)*( chao| nos vemos| adios)?$/.test(n) && !/^(ya po|ok|okey|listo|bacan)$/.test(n) || /^(oki+s?|okis+|okei|okey|oka|ok|vale|dale)( po| nomas| no mas)* (gracias|grax|muchas gracias)( po| nomas| igual| bro| amigo)*$/.test(n);
 }
 export const TEXTO_CIERRE = "¡De nada! Si necesitas algo más, escribe *menú*. ¡Que estés muy bien!";
 /** "sí", "dale", "ya po", "ok" sin una pregunta pendiente: no sabemos a qué dice que sí. */

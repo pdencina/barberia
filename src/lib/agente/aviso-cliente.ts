@@ -20,10 +20,12 @@ const CANCELO_TILDE = /(?:^|\s)(?:cancelé|anulé) (?:mi|la) (?:hora|cita|reserv
 const PEDIDO = /\b(por favor|porfa|porfavor|plis)\b/;
 const PAGO = /\b(abono|pago|pague|transfer\w*|luca\w*|plata|deposit\w*|monto|valor)\b/; // «cancelé» también es «pagué»
 const CAMINO = /\b(?:voy (?:en camino|saliendo|llegando|para alla)|estoy (?:afuera|llegando|en camino|abajo)|ya llegue|ando afuera)\b/;
+// «llego en 8 minutos», «voy a llegar en un rato»: aviso de llegada con plazo. Con una hora exacta («llego a las 7») puede ser un cambio: va a una persona.
+const LLEGO_EN = /\b(?:(?:ya )?(?:llego|llegare|llegamos|llegaremos|voy a llegar|estare llegando|casi llego)|llegando) (?:en|dentro de) (?:(?:unos|uno|un|\d{1,2}) ?)?(?:minutos?|mins?|rato|poquito|breve|nada)\b/;
 
 export function tipoDeAviso(texto: string): TipoAviso | null {
   if (typeof texto !== "string" || texto.length > 160) return null;
-  const t = normalizar(texto).replace(/[!¡¿?.,;:]+/g, " ").replace(/\s+/g, " ").trim();
+  const t = normalizar(texto).replace(/[!¡¿?.,;:]+/g, " ").replace(/\s+/g, " ").trim().replace(/^(?:(?:hola+|holi+s?|buenas|buenos dias|buenas tardes|buenas noches|hey|ola) )+/, "");
   if (PUERTA.test(t)) return "puerta";
   if (/[?¿]/.test(texto)) return null;
   if (PROBLEMA.test(t)) return "problema";
@@ -31,7 +33,7 @@ export function tipoDeAviso(texto: string): TipoAviso | null {
   if (PREGUNTA.test(t) || PEDIDO.test(t)) return null;
   if (AGENDO.test(t) || AGENDO_TILDE.test(texto)) return "agendo";
   if (CANCELO.test(t) || CANCELO_TILDE.test(texto)) return PAGO.test(t) ? null : "cancelo";
-  return CAMINO.test(t) ? "camino" : null;
+  return CAMINO.test(t) || LLEGO_EN.test(t) ? "camino" : null;
 }
 
 export async function responderAviso(texto: string, hoy: string, telefono: string, buscar?: BuscarCitas): Promise<string | null> {
