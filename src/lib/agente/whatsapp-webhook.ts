@@ -17,6 +17,7 @@ import { servicioPedido, introServicio } from "./servicio-profesional";
 import { responderServicioProfesional, type ServiciosPorProfesional } from "./servicio-profesional";
 import { dudaDeHorario, confirmarHorario, responderHorarioProfesional, type HorariosProfesionales } from "./horario-profesional";
 import { responderDisponibilidad, ahoraChile, sumar, textoDeFecha, type DependenciasDisponibilidad } from "./disponibilidad";
+import { horaAmPm } from "../hora-ampm";
 import { manejarAdmin, pideHorario, conAvisos, type OperacionesAdmin } from "./admin";
 import { manejarConsultaAdmin, botonesDeConsulta, esBotonDeConsulta, TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO, TEXTO_IMAGEN_CLIENTE, type OperacionesConsulta } from "./consultas";
 import type { Decision } from "./comprension";
@@ -313,6 +314,18 @@ export function crearManejadoresWebhook(config: {
                   }
                 } catch { /* no se pudo confirmar: sigue el camino normal */ }
               }
+              // Tocó «Confirmo mi cita» pero el recordatorio no quedó vinculado (p. ej. Meta no devolvió su identificador):
+              // no se deriva a una persona; se le agradece y se le muestra su hora si se encuentra por su número.
+              let confirmaSinVinculo: string | null = null;
+              if (tipo === "confirmar" && !res && deps.buscarCitas) {
+                try {
+                  const f = await deps.buscarCitas(n.tenantId,{ telefono: para });
+                  const hoyChile = ahoraChile(deps.ahora()).fecha;
+                  const lista = (f?.citas ?? []).slice(0,3).map((c) => `• *${c.profesional}*, ${textoDeFecha(c.fecha,hoyChile)} a las *${horaAmPm(c.hora)}*`).join("\n");
+                  const cod = typeof f?.codigo === "string" && /^[A-Za-z0-9]{3,12}$/.test(f.codigo.trim()) ? `\n\n*Tu código de reserva es: ${f.codigo.trim().toUpperCase()}*` : "";
+                  if (lista) confirmaSinVinculo = `¡Gracias por confirmar! 🙌 Tu hora:\n\n${lista}${cod}\n\n¡Te esperamos!`;
+                } catch { /* sin agenda: sigue el camino de siempre */ }
+              }
               if (res && (res.motivo === "ok" || res.motivo === "ya_estaba")) {
                 totals.acciones++;
                 let lineaCodigo = "";
@@ -321,6 +334,9 @@ export function crearManejadoresWebhook(config: {
                   try { const cod = (await deps.buscarCitas(n.tenantId,{ telefono: para }))?.codigo; if (typeof cod === "string" && /^[A-Za-z0-9]{3,12}$/.test(cod.trim())) lineaCodigo = `\n\n*Tu código de reserva es: ${cod.trim().toUpperCase()}*`; } catch { /* sin código: el mensaje sale igual */ }
                 }
                 await responder(tipo === "confirmar" || confirmoConSi ? `Tu cita está confirmada.${lineaCodigo}` : "Tu cita está cancelada.");
+              } else if (confirmaSinVinculo) {
+                totals.acciones++;
+                await responder(confirmaSinVinculo);
               } else if (res && res.motivo === "fuera_de_plazo" && tipo === "cancelar") {
                 // Faltan menos de 3 horas (o ya pasó): ya no se puede cancelar desde aquí.
                 totals.acciones++;
