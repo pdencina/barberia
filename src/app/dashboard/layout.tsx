@@ -19,6 +19,7 @@ import { SupportWidget } from "@/components/support/support-widget";
 import { PullToRefresh } from "@/components/layout/pull-to-refresh";
 import { GuiaPasos } from "@/components/layout/guia-pasos";
 import { OtiWidget } from "@/components/oti/oti-widget";
+import { SonidoAvisos } from "@/components/layout/sonido-avisos";
 import { isEmpresasEnabled } from "@/lib/empresas/flag";
 
 export default async function DashboardLayout({
@@ -107,6 +108,7 @@ export default async function DashboardLayout({
                 {children}
               </SuspendedGate>
             </ErrorBoundary>
+            {!isSuspended && <SonidoAvisos />}
             {!isSuspended && <PushNotificationPrompt />}
             <SupportWidget role={profile?.role || "barber"} />
             {!isSuspended && <OtiWidget />}
