@@ -15,12 +15,12 @@ export function Fiestas({ tema }: { tema: TemaTotem }) {
     const ajustar = () => { c.width = window.innerWidth; c.height = window.innerHeight; };
     ajustar(); window.addEventListener("resize", ajustar);
     const reducir = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const n = reducir ? 0 : 60;
-    const copos = Array.from({ length: n }, () => ({ x: Math.random(), y: Math.random(), r: 1.5 + Math.random() * 3, v: 0.5 + Math.random(), d: Math.random() * 6 }));
+    const n = reducir ? 0 : 22; // pocos copos: es un adorno, no una tormenta
+    const copos = Array.from({ length: n }, () => ({ x: Math.random(), y: Math.random(), r: 1 + Math.random() * 1.6, v: 0.35 + Math.random() * 0.6, d: Math.random() * 6 }));
     const color = tema === "navidad" ? "255,255,255" : "232,200,114";
     const bucle = () => {
       ctx.clearRect(0, 0, c.width, c.height);
-      ctx.fillStyle = `rgba(${color},0.7)`;
+      ctx.fillStyle = `rgba(${color},0.4)`;
       for (const f of copos) {
         f.y += (f.v * 1.2) / c.height * 60; f.d += 0.01; f.x += Math.sin(f.d) * 0.0004;
         if (f.y > 1.02) { f.y = -0.02; f.x = Math.random(); }
