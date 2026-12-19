@@ -24,6 +24,7 @@ export default function ConfiguracionTotemPage() {
   const [terminalListo, setTerminalListo] = useState(false);
   const [ventaAuto, setVentaAuto] = useState(true);
   const [pagoEfectivo, setPagoEfectivo] = useState(false);
+  const [tema, setTema] = useState("");
   const [modulos, setModulos] = useState(1);
   const [whatsapp, setWhatsapp] = useState("");
   const [web, setWeb] = useState("");
@@ -32,7 +33,7 @@ export default function ConfiguracionTotemPage() {
   useEffect(() => {
     fetch(`/api/settings/totem${tq}`).then((r) => r.json()).then((d) => {
       if (d.error) return;
-      setEnabled(!!d.enabled); setCodigo(d.codigo || ""); setInfo(d.info || []); setFaltaMigracion(!!d.falta_migracion); setDesbloqueado(d.desbloqueado !== false || !!d.falta_migracion); setPagoQr(!!d.pagoQr); setMpListo(!!d.mpListo); setPagoTerminal(!!d.pagoTerminal); setTerminalListo(!!d.terminalListo); setVentaAuto(d.ventaAuto !== false); setPagoEfectivo(!!d.pagoEfectivo); setModulos(Number(d.modulos) || 1); setWhatsapp(d.whatsapp || ""); setWeb(d.web || "");
+      setEnabled(!!d.enabled); setCodigo(d.codigo || ""); setInfo(d.info || []); setFaltaMigracion(!!d.falta_migracion); setDesbloqueado(d.desbloqueado !== false || !!d.falta_migracion); setPagoQr(!!d.pagoQr); setMpListo(!!d.mpListo); setPagoTerminal(!!d.pagoTerminal); setTerminalListo(!!d.terminalListo); setVentaAuto(d.ventaAuto !== false); setPagoEfectivo(!!d.pagoEfectivo); setTema(d.tema || ""); setModulos(Number(d.modulos) || 1); setWhatsapp(d.whatsapp || ""); setWeb(d.web || "");
     }).catch(() => {}).finally(() => setLoading(false));
   }, [tq]);
 
@@ -50,7 +51,7 @@ export default function ConfiguracionTotemPage() {
 
   const guardar = async () => {
     setSaving(true);
-    const res = await fetch("/api/settings/totem", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tenantId: tenant?.id, enabled, info, pagoQr, pagoTerminal, ventaAuto, pagoEfectivo, whatsapp, web, modulos }) });
+    const res = await fetch("/api/settings/totem", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tenantId: tenant?.id, enabled, info, pagoQr, pagoTerminal, ventaAuto, pagoEfectivo, tema, whatsapp, web, modulos }) });
     const d = await res.json().catch(() => ({}));
     setSaving(false);
     if (!res.ok) return showToast(d.error || "No se pudo guardar", "error");
@@ -87,6 +88,16 @@ export default function ConfiguracionTotemPage() {
             </span>
             <input type="checkbox" className="mt-1 h-5 w-5 flex-shrink-0" checked={ventaAuto} onChange={(e) => setVentaAuto(e.target.checked)} />
           </label>
+
+          <div className="rounded-2xl border border-gray-100 dark:border-white/10 bg-white dark:bg-brand-white p-4">
+            <span className="block font-bold text-brand-dark">Tema de fiestas</span>
+            <span className="mb-2 block text-xs text-brand-gray">Solo cambia la decoración del tótem (colores, guirnalda y nieve suave). No afecta cobros ni reservas. Para volver al tótem normal elige «Ninguno».</span>
+            <select className="w-full rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-brand-white p-3 text-sm" value={tema} onChange={(e) => setTema(e.target.value)}>
+              <option value="">Ninguno</option>
+              <option value="navidad">Navidad</option>
+              <option value="ano_nuevo">Año nuevo</option>
+            </select>
+          </div>
 
           <label className="flex items-start justify-between gap-3 rounded-2xl border border-gray-100 dark:border-white/10 bg-white dark:bg-brand-white p-4">
             <span>

@@ -4,6 +4,8 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Qr } from "@/components/totem/qr";
 import { mediosDelTotem } from "@/lib/totem-medios";
+import { Fiestas, textoFiestas, type TemaTotem } from "@/components/totem/fiestas";
+import "./fiestas.css";
 
 // Tótem de autoatención: pantalla HORIZONTAL táctil en el local (pensado para 1920x1080; todo escala con el tamaño de la pantalla).
 // Sin sesión: todo pasa por /api/totem/* con el código corto de la cita. Vuelve solo al inicio tras 60 s sin tocarlo.
@@ -12,7 +14,7 @@ import { mediosDelTotem } from "@/lib/totem-medios";
 type Pantalla = "cupon" | "efectivo" | "inicio" | "codigo" | "vincular" | "cita" | "pagoqr" | "pagoterm" | "nohora" | "reservar" | "pagar" | "productos" | "quien" | "pagoprod" | "servicios" | "upsell" | "otro" | "info" | "contacto" | "gracias";
 interface Cita { promo?: { codigo: string; descuento: number; pagos: string[] } | null; saldo?: number; barberId?: string | null; id: string; fecha?: string | null; hora: string; servicio: string; profesional: string; cliente: string; llego: boolean; completada?: boolean; code: string | null }
 interface Producto { id: string; name: string; price: number; category: string | null; cosmetico?: boolean }
-interface Info { pagoEfectivo?: boolean; modulos?: number; whatsapp?: string | null; web?: string | null; negocio: { name: string; logo_url: string | null }; reserva: string | null; reservaPantalla: string | null; productos: Producto[]; profesionales?: { id: string; name: string }[]; pagoQr?: boolean; pagoTerminal?: boolean; tarjetaElige?: boolean; info: { title: string; body: string }[] }
+interface Info { tema?: TemaTotem; pagoEfectivo?: boolean; modulos?: number; whatsapp?: string | null; web?: string | null; negocio: { name: string; logo_url: string | null }; reserva: string | null; reservaPantalla: string | null; productos: Producto[]; profesionales?: { id: string; name: string }[]; pagoQr?: boolean; pagoTerminal?: boolean; tarjetaElige?: boolean; info: { title: string; body: string }[] }
 
 // Caracteres del código que se confunden al leerlo: se le recuerdan al cliente solo los que escribió.
 const PARECIDOS: [string, string][] = [["G", "6"], ["B", "8"], ["S", "5"], ["Z", "2"]];
@@ -473,8 +475,8 @@ function Totem() {
   };
 
   const colorFondo = "bg-[#0A0A0A] text-white";
-  const boton = "tt-display flex w-full items-center justify-between gap-6 rounded-2xl border border-white/[0.12] bg-white/[0.04] px-8 py-5 text-left text-3xl font-semibold transition active:scale-[0.995] active:bg-white/[0.08]";
-  const principal = "tt-display w-full rounded-2xl bg-white px-8 py-6 text-center text-3xl font-semibold text-[#0A0A0A] transition active:bg-white/80 disabled:opacity-40";
+  const boton = "tt-boton tt-display flex w-full items-center justify-between gap-6 rounded-2xl border border-white/[0.12] bg-white/[0.04] px-8 py-5 text-left text-3xl font-semibold transition active:scale-[0.995] active:bg-white/[0.08]";
+  const principal = "tt-principal tt-display w-full rounded-2xl bg-white px-8 py-6 text-center text-3xl font-semibold text-[#0A0A0A] transition active:bg-white/80 disabled:opacity-40";
   const secundario = "w-full rounded-2xl border border-white/[0.12] bg-white/[0.04] px-8 py-5 text-center text-2xl font-bold active:bg-white/10";
   const aviso = "rounded-2xl bg-red-500/15 p-5 text-2xl text-red-300";
   const caja = "rounded-2xl border border-white/[0.12] bg-white/[0.04]";
@@ -540,8 +542,9 @@ function Totem() {
   const total = info.productos.reduce((s, p) => s + (carrito[p.id] || 0) * p.price, 0);
 
   return (
-    <div className="relative min-h-screen bg-[#0A0A0A]">
+    <div className="tt-raiz relative min-h-screen bg-[#0A0A0A]" data-tema={info.tema || undefined}>
     <Fondo />
+    <Fiestas tema={info.tema || null} />
     <main className={`${contenedor} select-none ${colorFondo.replace("bg-[#0A0A0A] ", "")}`} style={{ touchAction: "manipulation" }}>
       <header className="mb-6 flex items-center gap-6" onClick={() => {
         // Personal del local: 5 toques seguidos al nombre del negocio vuelven a pedir el código.
@@ -555,6 +558,7 @@ function Totem() {
           <img src={info.negocio.logo_url} alt={info.negocio.name} className="h-20 w-20 rounded-3xl bg-white object-contain p-2" />
         )}
         <p className="tt-mono text-lg uppercase tracking-[0.16em] text-white/60">{info.negocio.name}{(info.modulos || 1) > 1 && modulo ? ` · Módulo ${modulo}` : ""}</p>
+        {info.tema && <p className="tt-fiestas tt-mono ml-auto text-lg uppercase tracking-[0.16em]">· {textoFiestas(info.tema)} ·</p>}
       </header>
 
       {pantalla === "inicio" && (
