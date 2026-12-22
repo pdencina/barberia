@@ -22,7 +22,7 @@ export function Fiestas({ tema }: { tema: TemaTotem }) {
       ctx.clearRect(0, 0, c.width, c.height);
       ctx.fillStyle = `rgba(${color},0.4)`;
       for (const f of copos) {
-        f.y += (f.v * 1.2) / c.height * 60; f.d += 0.01; f.x += Math.sin(f.d) * 0.0004;
+        f.y += (f.v * 0.8) / c.height; // f.y va de 0 a 1: la velocidad es en píxeles por cuadro (caída lenta, unos 25 s) f.d += 0.01; f.x += Math.sin(f.d) * 0.0004;
         if (f.y > 1.02) { f.y = -0.02; f.x = Math.random(); }
         ctx.beginPath(); ctx.arc(f.x * c.width, f.y * c.height, f.r, 0, 7); ctx.fill();
       }
