@@ -7,6 +7,7 @@ import { Bell } from "lucide-react";
 import { useNotificationCenter } from "@/lib/use-notification-center";
 import { cn } from "@/lib/utils";
 import { noticeHref } from "@/lib/appt-link";
+import { ControlSonido } from "@/components/layout/control-sonido";
 
 interface Item { id: string; kind: string; title: string; body: string | null; url: string | null; requires_ack: boolean; read_at: string | null; ack_at: string | null; created_at: string }
 
@@ -66,6 +67,7 @@ export function NotificationBell({ className }: { className?: string }) {
               <p className="text-sm font-bold text-brand-dark">Avisos</p>
               {unread > 0 && <button onClick={markAll} className="text-xs font-semibold text-brand-blue hover:underline">Marcar todos como leídos</button>}
             </div>
+            <ControlSonido className="border-b border-gray-100 px-4 py-2" />
             {items === null ? (
               <p className="px-4 py-6 text-center text-sm text-brand-gray">Cargando…</p>
             ) : items.length === 0 ? (

@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/components/ui/toast";
 import { timeAgo } from "@/components/layout/notification-bell";
 import { cn } from "@/lib/utils";
+import { ControlSonido } from "@/components/layout/control-sonido";
 
 interface Item { id: string; kind: string; title: string; body: string | null; url: string | null; requires_ack: boolean; read_at: string | null; ack_at: string | null; created_by_name: string | null; created_at: string }
 interface Sent { groupId: string; title: string; body: string | null; requiresAck: boolean; createdAt: string; total: number; read: number; acked: number }
@@ -94,6 +95,12 @@ export default function AvisosPage() {
       <div>
         <h1 className="flex items-center gap-2 text-xl font-bold text-brand-dark md:text-2xl"><Bell className="h-6 w-6" /> Avisos</h1>
         <p className="text-sm text-brand-gray">Lo que te llega del negocio y del administrador.</p>
+      </div>
+
+      <div className="rounded-2xl border border-gray-100 bg-white p-3">
+        <p className="text-sm font-semibold text-brand-dark">Sonido de los avisos</p>
+        <p className="mb-2 text-xs text-brand-gray">Suena con la app abierta. Se guarda en este dispositivo: en el celular y en el PC se ajusta por separado.</p>
+        <ControlSonido />
       </div>
 
       {enabled === false && (
