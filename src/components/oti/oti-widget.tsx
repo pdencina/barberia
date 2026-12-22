@@ -494,7 +494,7 @@ export function OtiWidget() {
             style={arrastre
               ? { left: arrastre.x, top: arrastre.y, touchAction: "none", cursor: "grabbing" }
               : { [pos.lado]: 12, top: `calc(${Math.round(pos.y * 1000) / 10}% - ${TAM / 2}px)`, touchAction: "none" } as React.CSSProperties}
-            className={`fixed z-[65] h-14 w-14 select-none overflow-hidden rounded-full border-2 border-brand-blue bg-white shadow-lg shadow-black/25 ${arrastre ? "scale-110" : "transition-[top,left,right] duration-200"}`}>
+            className={`rb-flotante fixed z-[65] h-14 w-14 select-none overflow-hidden rounded-full border-2 border-brand-blue bg-white shadow-lg shadow-black/25 ${arrastre ? "scale-110" : "transition-[top,left,right] duration-200"}`}>
             <img src="/oti.webp" alt="Oti" draggable={false} className="pointer-events-none h-full w-full object-cover" />
           </button>
         </>

@@ -37,6 +37,14 @@ export async function GET(req: NextRequest) {
     console.error("[reminders] reuniones:", e);
   }
 
+  // Asesoría: reuniones de la próxima hora (aviso al negocio y al consultor).
+  try {
+    const { recordarReuniones } = await import("@/lib/asesoria/servidor");
+    await recordarReuniones(supabase);
+  } catch (e) {
+    console.error("[reminders] asesoría:", e);
+  }
+
   // Find appointments in the next 20-28 hours that haven't been reminded
   const now = new Date();
   const in20Hours = new Date(now.getTime() + 20 * 60 * 60 * 1000);

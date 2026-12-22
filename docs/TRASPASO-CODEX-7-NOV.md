@@ -110,3 +110,7 @@ Cambios de datos hechos con OK de Nico: 2.138 clientes de Levels marcados como "
 
 - 2026-12-19 · Claude · `claude/totem-tema-fiestas`: tema de fiestas del tótem (Navidad / Año nuevo) con selector en Configuración > Tótem; apagado por defecto. Migración 223 (kiosk_tema) aplicada en pruebas y producción.
 - Solo decoración (colores, guirnalda, nieve); no toca cobros. Visto en pruebas en local; falta verlo en el tótem real.
+
+- 2026-12-22 · Claude · `claude/asesoria-contable`: asesoría contable, legal y tributaria. El negocio chatea y reserva reuniones gratis de 20 min con ficha previa (`/dashboard/asesoria`); los consultores entran por `/login` a su portal (`/asesor`). Siempre se muestra como re-booking.
+- Migración 224 (tablas `advisor*`/`advisory_*`, RLS sin políticas, bucket privado `advisory-files`). Apagada por defecto; se enciende o se prueba con negocios piloto en Super Admin > Asesoría contable. El middleware bloquea al consultor en todo lo demás.
+- Probado: `scripts/test-asesoria.ts`, `scripts/test-asesoria-rutas.ts` (83 ok) y pantallas en local. Sin probar: correos y push reales, cron de recordatorios, `next build`, tema oscuro.

@@ -11,6 +11,7 @@ const PERMITIDAS = [
   "/dashboard/barberos",        // aquí se configuran el perfil y los horarios y breaks
   "/dashboard/servicios",       // crear servicios simples: nombre, descripción, imagen, precio y duración
   "/dashboard/vacaciones", "/dashboard/mi-perfil", "/dashboard/soporte", "/dashboard/avisos",
+  "/dashboard/asesoria",        // la asesoría contable y legal es para todos los planes
 ];
 // Configuración: solo la pantalla principal (datos del negocio, horario, apariencia y privacidad) y el plan; sus subpantallas son de otros planes.
 const EXACTAS = ["/dashboard/configuracion", "/dashboard/configuracion/facturacion"];

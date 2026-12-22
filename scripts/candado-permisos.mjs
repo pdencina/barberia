@@ -9,7 +9,7 @@ const { canAccessRoute } = await import("data:text/javascript;base64," + Buffer.
 
 const fallas = [];
 const privadas = ["/dashboard", "/dashboard/finanzas", "/dashboard/reportes", "/dashboard/comisiones", "/dashboard/arriendo",
-  "/dashboard/remuneraciones", "/dashboard/superadmin/tenants", "/dashboard/ocupacion", "/dashboard/demanda"];
+  "/dashboard/remuneraciones", "/dashboard/superadmin/tenants", "/dashboard/ocupacion", "/dashboard/demanda", "/dashboard/asesoria", "/dashboard/superadmin/asesoria"];
 for (const rol of ["receptionist", "barber", "client"]) for (const r of privadas) if (canAccessRoute(rol, r)) fallas.push(`El rol "${rol}" puede abrir ${r}`);
 
 const soloAdmin = ["dashboard", "dashboard/frecuencia", "dashboard/novedades", "comisiones", "arriendo", "reportes/comparison",

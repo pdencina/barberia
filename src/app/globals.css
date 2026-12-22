@@ -597,6 +597,10 @@ html.rb-app a[href^="/suscribirse"],
 html.rb-app .rb-hide-in-app {
   display: none !important;
 }
+/* Con un chat abierto a pantalla completa, los botones flotantes tapan el de enviar. */
+html.rb-chat-abierto .rb-flotante {
+  display: none;
+}
 
 /* Ventanas emergentes: si el contenido es más alto que la pantalla (celulares), la ventana se desliza y se llega a los botones de abajo.
    Antes quedaba cortada arriba y abajo. Se alinea arriba con margen automático: centrada si cabe, desde arriba si no. Respeta el notch. */

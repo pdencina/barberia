@@ -459,6 +459,14 @@ export const PANTALLAS: EntradaOti[] = [
     ruta: "/dashboard/soporte",
   },
   {
+    id: "asesoria",
+    titulo: "Asesoría contable y legal",
+    para: "Administrador",
+    claves: ["asesoria", "asesoria contable", "asesoria legal", "hablar con un contador", "duda tributaria", "duda de impuestos", "consulta legal"],
+    resumen: "En «Asesoría» le escribes por chat a un especialista o reservas 20 minutos gratis para resolver dudas contables, tributarias y legales. Si no la ves en el menú, todavía no está disponible para tu negocio.",
+    ruta: "/dashboard/asesoria",
+  },
+  {
     id: "bloquear",
     titulo: "Bloquear horas o un dia",
     para: "Recepcion, administrador y profesionales",

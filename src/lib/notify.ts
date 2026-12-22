@@ -13,7 +13,7 @@ export type NotifyKind =
   | "announcement" | "cash_problem" | "supply_request"
   | "cash_closed" | "cash_mismatch" | "deposit_conflict" | "kiosk_payment"
   | "vacation_request" | "vacation_decision" | "deposit_rejected"
-  | "whatsapp_attention";
+  | "whatsapp_attention" | "advisory";
 
 // `essential`: no se puede silenciar. `generic`: texto para pantalla bloqueada (sin nombres ni montos).
 export const NOTIFY_KINDS: Record<NotifyKind, { label: string; essential: boolean; generic: { title: string; body: string } }> = {
@@ -32,6 +32,7 @@ export const NOTIFY_KINDS: Record<NotifyKind, { label: string; essential: boolea
   vacation_request:    { label: "Solicitudes de vacaciones", essential: false, generic: { title: "Nueva solicitud de vacaciones", body: "Revísala en la app." } },
   vacation_decision:   { label: "Respuesta a tus vacaciones", essential: true, generic: { title: "Respondieron tu solicitud de vacaciones", body: "Abre la app para verla." } },
   whatsapp_attention:  { label: "Clientes de WhatsApp que necesitan atención", essential: true, generic: { title: "Un cliente necesita atención por WhatsApp", body: "Revisa las conversaciones." } },
+  advisory:            { label: "Asesoría contable y legal", essential: true, generic: { title: "Tienes novedades en Asesoría", body: "Abre la app para verlas." } },
   cash_mismatch:       { label: "Cierre de caja con diferencia", essential: true, generic: { title: "Una caja cerró con diferencia", body: "Revísala en la app." } },
 };
 

@@ -13,6 +13,7 @@ import { abrirPanelOti } from "@/lib/oti/visibilidad";
 import { useAuth } from "@/lib/auth-context";
 import { useTenant } from "@/lib/tenant-context";
 import { useNotificationCenter } from "@/lib/use-notification-center";
+import { useAsesoria } from "@/lib/asesoria/use-asesoria";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { Role } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
@@ -148,6 +149,7 @@ const sections: NavSection[] = [
       { name: "Publicidad", href: "/dashboard/origen-de-reservas", icon: Globe, minRole: "admin" },
       { name: "Música", href: "/dashboard/musica", icon: Music, minRole: "admin", onlyRoles: ["admin", "super_admin"] },
       { name: "Pagos", href: "/dashboard/pagos", icon: CreditCard, minRole: "admin", basicLocked: true, cap: "cobrosOnline" },
+      { name: "Asesoría", href: "/dashboard/asesoria", icon: Briefcase, minRole: "admin", onlyRoles: ["admin", "super_admin"] },
       { name: "Configuración", href: "/dashboard/configuracion", icon: Settings, minRole: "admin" },
       { name: "Plan y facturación", href: "/dashboard/configuracion/facturacion", icon: CreditCard, minRole: "admin" },
     ],
@@ -167,6 +169,7 @@ const sections: NavSection[] = [
       { name: "Empresas", href: "/dashboard/superadmin/tenants", icon: Building2, minRole: "super_admin" },
       { name: "Campañas", href: "/dashboard/superadmin/campanas", icon: TrendingUp, minRole: "super_admin" },
       { name: "Vendedores", href: "/dashboard/superadmin/vendedores", icon: Users, minRole: "super_admin" },
+      { name: "Asesoría contable", href: "/dashboard/superadmin/asesoria", icon: Briefcase, minRole: "super_admin" },
       { name: "Reuniones", href: "/dashboard/superadmin/reuniones", icon: CalendarDays, minRole: "super_admin" },
       { name: "Diseño de agenda", href: "/dashboard/superadmin/diseno-agenda", icon: Palette, minRole: "super_admin" },
       { name: "Auditoría", href: "/dashboard/superadmin/audit", icon: ShieldCheck, minRole: "super_admin" },
@@ -239,6 +242,7 @@ export function Sidebar({ userName, userRole, tenantName, isSoloBusiness }: Side
 
   // Use the server-provided role (reliable) over client-side auth (unreliable on Vercel)
   const effectiveRole = userRole || userAuthRole || "barber";
+  const asesoria = useAsesoria(effectiveRole === "admin" || (effectiveRole === "super_admin" && isOverriding));
 
   // Define what each role can see (explicit whitelist)
   const ROLE_MENU_ACCESS: Record<string, string[]> = {
@@ -270,6 +274,8 @@ export function Sidebar({ userName, userRole, tenantName, isSoloBusiness }: Side
     if (TEMP_HIDDEN_ROUTES.includes(item.href)) return null;
     // "Avisos" solo aparece si el negocio activó el centro de avisos.
     if (item.href === "/dashboard/avisos" && !notifCenter.enabled) return null;
+    // "Asesoría" solo aparece si re-booking la activó para este negocio.
+    if (item.href === "/dashboard/asesoria" && !asesoria.enabled) return null;
 
     // Seguridad/UX (Nico, 26-sep): "Super Admin" es un rol, no algo que se desbloquee
     // pagando un plan — antes, un admin/recepcion/profesional que no fuera super_admin
@@ -309,7 +315,8 @@ export function Sidebar({ userName, userRole, tenantName, isSoloBusiness }: Side
       ?.map(processItem)
       .filter((c): c is NavItem & { locked?: boolean } => c !== null);
 
-    return { ...item, locked, children: !esLite(overrideTenant?.plan) && children && children.length > 0 ? children : undefined };
+    const nombre = item.href === "/dashboard/asesoria" && asesoria.unread > 0 ? `${item.name} (${asesoria.unread})` : item.name;
+    return { ...item, name: nombre, locked, children: !esLite(overrideTenant?.plan) && children && children.length > 0 ? children : undefined };
   };
 
   // Super admin sin empresa elegida ("Viendo como" apagado): solo ve lo de la plataforma. Todo lo del negocio
