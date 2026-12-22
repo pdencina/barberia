@@ -29,6 +29,7 @@ import { textoDeFecha } from "@/lib/agente/disponibilidad";
 import { registrarChat, purgarChats, registraChats } from "@/lib/agente/chats";
 import { registrarInteresado, marcarPromociones } from "@/lib/agente/interesados";
 import { MARCA_MANUAL } from "@/lib/agente/chats-acceso";
+import { MARCA_TELEFONO, HORAS_SILENCIO_TELEFONO } from "@/lib/agente/eco-telefono";
 import { operacionesAprender } from "@/lib/agente/aprender-whatsapp-datos";
 import { sistemaComprension, leerDecision } from "@/lib/agente/comprension";
 import { resumenParaDueno } from "@/lib/agente/resumen-datos";
@@ -320,6 +321,16 @@ const handlers = () => crearManejadoresWebhook({
       pausado: async (tenantId, contactHash) => {
         const r = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).in("texto", [MARCA_PAUSA, MARCA_REANUDA]).order("created_at", { ascending: false }).limit(1);
         return !r.error && r.data?.[0]?.texto === MARCA_PAUSA;
+      },
+      anotarDesdeTelefono: async (tenantId, contactHash, telefono, texto) => {
+        // La marca se guarda siempre (con ella el agente se calla); el texto solo si el negocio guarda conversaciones.
+        const guarda = await registraChats(db, tenantId);
+        const r = await db.from("agent_chats").insert({ tenant_id: tenantId, contact_hash: contactHash, telefono: guarda ? telefono : null, direccion: "saliente", tipo: "texto", texto: MARCA_TELEFONO + (guarda ? texto : "") });
+        if (r.error) throw new Error("No se pudo anotar el mensaje del teléfono");
+      },
+      contestaDesdeTelefono: async (tenantId, contactHash) => {
+        const r = await db.from("agent_chats").select("id").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").like("texto", `${MARCA_TELEFONO.trim()}%`).gte("created_at", new Date(Date.now() - HORAS_SILENCIO_TELEFONO * 3600000).toISOString()).limit(1);
+        return !r.error && (r.data?.length ?? 0) > 0;
       },
       conversacionHumana: async (n, contactHash, horas = 12) => {
         const r = await db.from("agent_chats").select("id").eq("tenant_id", n.tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").like("texto", "[manual] %").gte("created_at", new Date(Date.now() - horas * 3600000).toISOString()).limit(1);

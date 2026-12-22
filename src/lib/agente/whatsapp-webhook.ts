@@ -25,6 +25,7 @@ import { respuestaDeAtraso, atrasoSobreElMargen, AVISO_ATRASO_LARGO } from "./at
 import { pideCambiar, cambiarPorChat, pideCancelar, cancelarPorChat, ofrecerCancelar, type OperacionesCancelar, type RespuestaCancelar } from "./cancelar-chat";
 import { paredSantiago } from "./recordatorios-whatsapp";
 import { TEXTO_COMPROBANTE } from "./pausa";
+import { extraerEcosTelefono } from "./eco-telefono";
 import { intencionDeDerivacion, esManipulacion, TEXTO_DERIVADO } from "./derivacion";
 import { origenesDelAviso, aceptaPromociones, TEXTO_ACEPTA_PROMOCIONES } from "./interesados";
 import { responderAviso, tipoDeAviso } from "./aviso-cliente";
@@ -98,6 +99,10 @@ export interface DependenciasWebhook {
   promociones?: (tenantId: string, telefono: string, estado: "acepta" | "baja") => Promise<void>;
   /** El dueño pausó al agente en este chat: no se responde. */
   pausado?: (tenantId: string, contactHash: string) => Promise<boolean>;
+  /** Coexistencia: anota lo que el negocio escribió desde la app del teléfono. */
+  anotarDesdeTelefono?: (tenantId: string, contactHash: string, telefono: string, texto: string) => Promise<void>;
+  /** ¿El negocio contestó hace poco desde el teléfono? Entonces el agente no habla en ese chat. */
+  contestaDesdeTelefono?: (tenantId: string, contactHash: string) => Promise<boolean>;
   /** ¿Lo último que se le envió fue la confirmación de su hora? null = no se sabe (sin registro de conversaciones). */
   ultimoEnvioEsConfirmacion?: (tenantId: string, contactHash: string) => Promise<boolean | null>;
   // Modo Avanzado (IA): última etapa, solo si todo lo anterior no pudo responder. null = lo ve una persona.
@@ -173,6 +178,15 @@ export function crearManejadoresWebhook(config: {
         }
         const messages = extraerMensajesEntrantes(payload,{sal:config.salHashes,resolverTenant:id=>businesses.get(id)?.tenantId ?? null});
         const origenes = origenesDelAviso(payload);
+        for (const eco of extraerEcosTelefono(payload)) {
+          if (!deps.anotarDesdeTelefono) break;
+          try {
+            const n = await deps.repo.negocio(eco.phoneNumberId);
+            if (!n || n.phoneNumberId !== eco.phoneNumberId || !n.enabled || n.tenantId === "ALL") { totals.omitidos++; continue; }
+            await deps.anotarDesdeTelefono(n.tenantId, hashContactoWhatsApp(config.salHashes, n.tenantId, eco.para), eco.para, eco.texto);
+            totals.procesados++;
+          } catch { totals.fallidos++; }
+        }
         for (const entry of messages) {
           const n = businesses.get(entry.persistible.phone_number_id)!;
           let key: string | null = null;
@@ -260,6 +274,11 @@ export function crearManejadoresWebhook(config: {
               }
             }
             // Chat pausado por el dueño: el agente no responde. Solo una imagen o documento se le avisa al dueño y se acusa recibo.
+            if (deps.contestaDesdeTelefono && tipo !== "no_quiero_mensajes") {
+              let conPersona = false;
+              try { conPersona = await deps.contestaDesdeTelefono(n.tenantId,p.remitenteHash); } catch { conPersona = false; }
+              if (conPersona) { await deps.repo.terminar(n.tenantId,key,"procesado"); totals.procesados++; continue; }
+            }
             if (deps.pausado && tipo !== "no_quiero_mensajes") {
               let enPausa = false;
               try { enPausa = await deps.pausado(n.tenantId,p.remitenteHash); } catch { enPausa = false; }
