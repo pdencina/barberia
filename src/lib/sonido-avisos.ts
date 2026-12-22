@@ -7,9 +7,15 @@ let audio: HTMLAudioElement | null = null;
 let ultimo = 0;
 let desbloqueado = false;
 
-const obtener = () => { if (!audio) { audio = new Audio(SONIDO_AVISO); audio.preload = "auto"; audio.volume = 0.9; } return audio; };
+const obtener = () => { if (!audio) { audio = new Audio(SONIDO_AVISO); audio.preload = "auto"; audio.volume = volumenAviso(); } return audio; };
 
 export const sonidoActivo = () => { try { return window.localStorage.getItem(CLAVE) !== "off"; } catch { return true; } };
+const CLAVE_VOL = "rb_volumen_avisos";
+// Volumen de 0 a 100 (por dispositivo). Por defecto 90.
+export const volumenAviso = (): number => { try { const v = Number(window.localStorage.getItem(CLAVE_VOL)); return window.localStorage.getItem(CLAVE_VOL) === null || !Number.isFinite(v) ? 0.9 : Math.min(1, Math.max(0, v / 100)); } catch { return 0.9; } };
+export const setVolumenAviso = (pct: number) => { try { window.localStorage.setItem(CLAVE_VOL, String(Math.round(Math.min(100, Math.max(0, pct))))); } catch {} if (audio) audio.volume = volumenAviso(); };
+// Suena una vez para que la persona oiga el volumen que dejó (ignora el silencio y el límite de 4 s).
+export function probarSonido() { try { const a = obtener(); a.volume = volumenAviso(); a.currentTime = 0; a.play().catch(() => {}); } catch {} }
 export const setSonidoActivo = (v: boolean) => { try { window.localStorage.setItem(CLAVE, v ? "on" : "off"); } catch {} };
 
 // Los navegadores solo dejan sonar después de que la persona toca la pantalla una vez: se prepara en el primer toque.
