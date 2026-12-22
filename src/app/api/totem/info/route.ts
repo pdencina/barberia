@@ -37,7 +37,11 @@ export async function GET(req: NextRequest) {
   // Pago en efectivo (migración 181; apagado por defecto).
   const { data: efe } = await supabase.from("tenants").select("kiosk_cash_enabled").eq("id", t.id).maybeSingle();
 
+  // Tema de fiestas (migración 223; vacío = tótem normal).
+  const { data: tm } = await supabase.from("tenants").select("kiosk_tema").eq("id", t.id).maybeSingle();
+
   return NextResponse.json({
+    tema: (tm as any)?.kiosk_tema || null,
     pagoEfectivo: !!(efe as any)?.kiosk_cash_enabled,
     modulos,
     whatsapp, web,

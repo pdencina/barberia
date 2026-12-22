@@ -107,3 +107,6 @@ Cambios de datos hechos con OK de Nico: 2.138 clientes de Levels marcados como "
 
 - 2026-12-17 · Claude · `claude/totem-limpiar-cola`: «Limpiar fila de POS» del tótem no cancelaba: cancelarCobro mandaba una llave de idempotencia fija (Mercado Pago repetía el primer fallo). Se quitó, igual que el «Limpiar cola» del POS.
 - Si aun falla, queda en auditoría `totem_cancelar_fallo` con la respuesta de Mercado Pago. Sin SQL; tsc OK, sin probar con máquina real.
+
+- 2026-12-19 · Claude · `claude/totem-tema-fiestas`: tema de fiestas del tótem (Navidad / Año nuevo) con selector en Configuración > Tótem; apagado por defecto. Migración 223 (kiosk_tema) aplicada en pruebas y producción.
+- Solo decoración (colores, guirnalda, nieve); no toca cobros. Visto en pruebas en local; falta verlo en el tótem real.
