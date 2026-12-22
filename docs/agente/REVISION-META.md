@@ -18,9 +18,10 @@ We use whatsapp_business_management to finish the Embedded Signup of each busine
 Cuenta de prueba: la creas tú y pegas el usuario y la clave directo en Meta (no en este archivo ni en el chat).
 
 ## Video (un video por permiso; grabar la pantalla)
-- Messaging: escribir desde un celular al número conectado y mostrar la respuesta y la conversación en Re-booking.
-- Management: entrar a Configuración → Conectar WhatsApp → completar la ventana de Meta → mostrar el número conectado.
-- Antes de grabar, el botón "Conectar WhatsApp" tiene que verse (variables en Vercel).
+No hace falta un número nuevo (guía de Meta, revisada el 22 dic 2026):
+- Messaging: enviar un mensaje desde Re-booking (número ya conectado) y mostrarlo llegando en WhatsApp, en el celular o en WhatsApp Web.
+- Management: crear una plantilla de mensaje desde Re-booking o desde el Administrador de WhatsApp.
+- No juntar los dos en un mismo video. Capturas de pantalla no sirven.
 
 ## Datos para "Tratamiento de datos" (confirmar antes de contestar)
 - Proveedores que procesan datos: Vercel (servidor), Supabase (base de datos), Anthropic (redacta respuestas con IA), Resend (correos).
