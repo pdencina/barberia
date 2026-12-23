@@ -19,8 +19,14 @@ self.addEventListener("push", (event) => {
     ],
   };
 
+  // Si la app está abierta (a la vista), avisa a la página para que suene el sonido de re-booking.
+  // (Cuando está cerrada, el sonido lo pone el sistema: la web no puede cambiarlo.)
+  const avisarPagina = clients.matchAll({ type: "window", includeUncontrolled: true }).then((lista) => {
+    for (const c of lista) c.postMessage({ type: "rb-sonido-aviso" });
+  });
+
   event.waitUntil(
-    self.registration.showNotification(data.title || "re-booking", options)
+    Promise.all([self.registration.showNotification(data.title || "re-booking", options), avisarPagina])
   );
 });
 

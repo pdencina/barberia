@@ -29,3 +29,12 @@ async function main() {
   console.log("avisos del cliente: OK");
 }
 main();
+
+// Aviso de llegada con plazo y cierre con "okis gracias" (17 dic).
+import { esCierreConversacion as _cierre } from "../src/lib/agente/menu";
+import { tipoDeAviso as _tipo } from "../src/lib/agente/aviso-cliente";
+for (const t of ["Holaa, llegó en 8 minutos 😅", "llego en 10 min", "Hola voy a llegar en un rato", "llegaré en 5 minutos"]) if (_tipo(t) !== "camino") throw new Error("aviso de llegada: " + t);
+for (const t of ["llego a las 7", "puedo llegar en 10 minutos?", "cuánto demoro en llegar"]) if (_tipo(t) === "camino") throw new Error("no es aviso: " + t);
+for (const t of ["Okis gracias", "Oki gracias", "ok gracias", "vale gracias"]) if (!_cierre(t)) throw new Error("cierre: " + t);
+for (const t of ["okis", "quiero una hora"]) if (_cierre(t)) throw new Error("no es cierre: " + t);
+console.log("OK aviso de llegada y cierre con gracias");

@@ -17,6 +17,7 @@ import { servicioPedido, introServicio } from "./servicio-profesional";
 import { responderServicioProfesional, type ServiciosPorProfesional } from "./servicio-profesional";
 import { dudaDeHorario, confirmarHorario, responderHorarioProfesional, type HorariosProfesionales } from "./horario-profesional";
 import { responderDisponibilidad, ahoraChile, sumar, textoDeFecha, type DependenciasDisponibilidad } from "./disponibilidad";
+import { horaAmPm } from "../hora-ampm";
 import { manejarAdmin, pideHorario, conAvisos, type OperacionesAdmin } from "./admin";
 import { manejarConsultaAdmin, botonesDeConsulta, esBotonDeConsulta, TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO, TEXTO_IMAGEN_CLIENTE, type OperacionesConsulta } from "./consultas";
 import type { Decision } from "./comprension";
@@ -26,6 +27,7 @@ import { pideCambiar, cambiarPorChat, pideCancelar, cancelarPorChat, ofrecerCanc
 import { paredSantiago } from "./recordatorios-whatsapp";
 import { TEXTO_COMPROBANTE } from "./pausa";
 import { extraerEcosTelefono } from "./eco-telefono";
+import { nombreTrasSuHora } from "./mensaje-suelto";
 import { intencionDeDerivacion, esManipulacion, TEXTO_DERIVADO } from "./derivacion";
 import { origenesDelAviso, aceptaPromociones, TEXTO_ACEPTA_PROMOCIONES } from "./interesados";
 import { responderAviso, tipoDeAviso } from "./aviso-cliente";
@@ -81,7 +83,7 @@ export interface DependenciasWebhook {
   /** Aprender por WhatsApp (aprender-whatsapp.ts): preguntas al dueño y lo que responde. */
   aprendizaje?: (tenantId: string) => OperacionesAprender;
   /** Lo último que el agente le dijo a este contacto (sin registro de conversaciones: null). */
-  ultimoMensajeAgente?: (tenantId: string, contactHash: string) => Promise<string | null>;
+  ultimoMensajeAgente?: (tenantId: string, contactHash: string, minutos?: number) => Promise<string | null>;
   /** Cuántas veces se le dijo "lo confirmo con el equipo" a este cliente en las últimas horas (para no repetir la misma frase). */
   derivacionesRecientes?: (tenantId: string, contactHash: string) => Promise<number>;
   /** Entender antes de responder (comprension.ts). Sin esto, o con el interruptor apagado, se responde como siempre. */
@@ -332,6 +334,18 @@ export function crearManejadoresWebhook(config: {
                   }
                 } catch { /* no se pudo confirmar: sigue el camino normal */ }
               }
+              // Tocó «Confirmo mi cita» pero el recordatorio no quedó vinculado (p. ej. Meta no devolvió su identificador):
+              // no se deriva a una persona; se le agradece y se le muestra su hora si se encuentra por su número.
+              let confirmaSinVinculo: string | null = null;
+              if (tipo === "confirmar" && !res && deps.buscarCitas) {
+                try {
+                  const f = await deps.buscarCitas(n.tenantId,{ telefono: para });
+                  const hoyChile = ahoraChile(deps.ahora()).fecha;
+                  const lista = (f?.citas ?? []).slice(0,3).map((c) => `• *${c.profesional}*, ${textoDeFecha(c.fecha,hoyChile)} a las *${horaAmPm(c.hora)}*`).join("\n");
+                  const cod = typeof f?.codigo === "string" && /^[A-Za-z0-9]{3,12}$/.test(f.codigo.trim()) ? `\n\n*Tu código de reserva es: ${f.codigo.trim().toUpperCase()}*` : "";
+                  if (lista) confirmaSinVinculo = `¡Gracias por confirmar! 🙌 Tu hora:\n\n${lista}${cod}\n\n¡Te esperamos!`;
+                } catch { /* sin agenda: sigue el camino de siempre */ }
+              }
               if (res && (res.motivo === "ok" || res.motivo === "ya_estaba")) {
                 totals.acciones++;
                 let lineaCodigo = "";
@@ -340,6 +354,9 @@ export function crearManejadoresWebhook(config: {
                   try { const cod = (await deps.buscarCitas(n.tenantId,{ telefono: para }))?.codigo; if (typeof cod === "string" && /^[A-Za-z0-9]{3,12}$/.test(cod.trim())) lineaCodigo = `\n\n*Tu código de reserva es: ${cod.trim().toUpperCase()}*`; } catch { /* sin código: el mensaje sale igual */ }
                 }
                 await responder(tipo === "confirmar" || confirmoConSi ? `Tu cita está confirmada.${lineaCodigo}` : "Tu cita está cancelada.");
+              } else if (confirmaSinVinculo) {
+                totals.acciones++;
+                await responder(confirmaSinVinculo);
               } else if (res && res.motivo === "fuera_de_plazo" && tipo === "cancelar") {
                 // Faltan menos de 3 horas (o ya pasó): ya no se puede cancelar desde aquí.
                 totals.acciones++;
@@ -412,6 +429,13 @@ export function crearManejadoresWebhook(config: {
                         respuestaFaq = mani; reiniciado = true;
                         await contar("respuestas_automaticas");
                       }
+                    }
+                    // Responde solo el nombre del profesional a la confirmación de su hora: se pregunta qué necesita, no se ofrecen horas.
+                    if (!reiniciado && tipo === "desconocido" && entradaTexto && !esBoton && deps.ultimoMensajeAgente && datosNegocio?.profesionales?.length) {
+                      try {
+                        const aclarar = nombreTrasSuHora(text,await deps.ultimoMensajeAgente(n.tenantId,p.remitenteHash,360),datosNegocio.profesionales);
+                        if (aclarar) { respuestaFaq = aclarar; reiniciado = true; await contar("respuestas_automaticas"); }
+                      } catch { /* sin historial: sigue el camino de siempre */ }
                     }
                     // "Quiero cambiar mi hora": el agente deja anotada la actual, ofrece otra y la cancela solo cuando la nueva queda creada.
                     if (!reiniciado && deps.cancelarChat && (tipo === "desconocido" || tipo === "modificar") && entradaTexto && !esBoton) {

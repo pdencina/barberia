@@ -21,6 +21,9 @@ async function main() {
   assert.match((await ofrecerCancelar(ahora, armar([cita("2026-12-05T06:00")]).ops))!.texto, /responde \*cancelar\*/);
   const tarde = (await ofrecerCancelar(ahora, armar([cita("2026-11-28T16:00")]).ops))!;
   assert.ok(tarde.avisar && /3 horas de anticipación/.test(tarde.texto) && /^Lamentamos que se te haya presentado un inconveniente/.test(tarde.texto) && /podría haber algún bloqueo/.test(tarde.texto) && !/se bloquear|habrá |infracci|inasistencia/.test(tarde.texto));
+  const ida = (await ofrecerCancelar(ahora, { ...armar([]).ops, pasadaHoy: async () => cita("2026-11-28T10:00") }))!;
+  assert.ok(ida.avisar && /Tu hora era/.test(ida.texto) && /3 horas de anticipación/.test(ida.texto));
+  assert.equal(await ofrecerCancelar(ahora, armar([]).ops), null);
   for (const t of ["quiero cambiar mi hora", "Hola buenas disculpe me surgio un imprevisto podria cambiar la hora para otro día?", "necesito reagendar", "modificar mi cita", "cambiar la reserva porfa", "cambiar hora 2"]) assert.ok(pideCambiar(t), t);
   for (const t of ["ya reagendé", "no quiero cambiar mi hora", "cuánto cuesta cambiar la hora", "quiero un cambio de look", "cancelar por favor"]) assert.equal(pideCambiar(t), null, t);
   const preparadas: string[] = [];

@@ -1,0 +1,9 @@
+/* Colores del tema de fiestas del tótem (solo si la raíz tiene data-tema). */
+.tt-raiz[data-tema="navidad"] { background: #07140F !important; box-shadow: inset 0 0 160px rgba(200, 50, 60, 0.22); }
+[data-tema="navidad"] .tt-principal { background: #C8323C !important; color: #fff !important; box-shadow: 0 8px 30px rgba(200, 50, 60, 0.35); }
+[data-tema="navidad"] .tt-boton { border-color: rgba(232, 200, 114, 0.28) !important; background: rgba(232, 200, 114, 0.05) !important; }
+[data-tema="navidad"] .tt-fiestas { color: #E8C872; }
+.tt-raiz[data-tema="ano_nuevo"] { background: #0B0B10 !important; box-shadow: inset 0 0 160px rgba(232, 200, 114, 0.14); }
+[data-tema="ano_nuevo"] .tt-principal { background: #E8C872 !important; color: #111 !important; box-shadow: 0 8px 30px rgba(232, 200, 114, 0.3); }
+[data-tema="ano_nuevo"] .tt-boton { border-color: rgba(232, 200, 114, 0.3) !important; }
+[data-tema="ano_nuevo"] .tt-fiestas { color: #E8C872; }
