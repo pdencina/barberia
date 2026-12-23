@@ -68,8 +68,8 @@ const handlers = () => crearManejadoresWebhook({
         return { texto: `Claro, te ayudo a cambiar tu hora 🙌\nHoy la tienes ${prof?.data?.name ? `con *${prof.data.name}* ` : ""}${textoDeFecha(String(cita.date).slice(0, 10), ahoraChile(Date.now()).fecha)} a las *${hhmm}*.\n\nDime qué día y hora prefieres (por ejemplo: «mañana a las 5» o «el viernes en la tarde») y con quién, y te busco horas disponibles. Apenas quede la nueva, cancelo la anterior.` };
       },
       aprendizaje: (tenantId) => operacionesAprender(db, tenantId),
-      ultimoMensajeAgente: async (tenantId, contactHash) => {
-        const r = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").neq("texto", "[cerrado]").gte("created_at", new Date(Date.now() - 30 * 60000).toISOString()).order("created_at", { ascending: false }).limit(1);
+      ultimoMensajeAgente: async (tenantId, contactHash, minutos = 30) => {
+        const r = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").neq("texto", "[cerrado]").gte("created_at", new Date(Date.now() - minutos * 60000).toISOString()).order("created_at", { ascending: false }).limit(1);
         return r.error || !r.data?.length ? null : String(r.data[0].texto);
       },
       derivacionesRecientes: async (tenantId, contactHash) => {
@@ -105,18 +105,23 @@ const handlers = () => crearManejadoresWebhook({
         const tenantId = negocio.tenantId, cola = telefono.replace(/\D/g, "").slice(-8);
         const uno = (x: any) => (Array.isArray(x) ? x[0] : x);
         const filas = new Map<string, any>();
-        return {
-          citas: async () => {
+        const buscar = async (pasadas: boolean) => {
             if (cola.length < 8) return [];
             const cl = await db.from("clients").select("id,name,phone").eq("tenant_id", tenantId).ilike("phone", `%${cola.split("").join("%")}%`).limit(50);
             if (cl.error) throw new Error("clientes");
             const mios = ((cl.data ?? []) as any[]).filter((c) => String(c.phone ?? "").replace(/\D/g, "").endsWith(cola));
             if (!mios.length) return [];
-            const r = await db.from("appointments").select("id,tenant_id,client_id,status,date,start_time,barber_id,deposit_paid_at,client:clients!client_id(name),barber:profiles!barber_id(name)")
-              .eq("tenant_id", tenantId).in("client_id", mios.map((c) => c.id)).in("status", ["scheduled", "confirmed"]).gte("start_time", paredSantiago(Date.now())).order("start_time", { ascending: true }).limit(6);
+            const base = db.from("appointments").select("id,tenant_id,client_id,status,date,start_time,barber_id,deposit_paid_at,client:clients!client_id(name),barber:profiles!barber_id(name)")
+              .eq("tenant_id", tenantId).in("client_id", mios.map((c) => c.id)).in("status", ["scheduled", "confirmed"]);
+            const ahora = paredSantiago(Date.now());
+            const r = await (pasadas ? base.gte("start_time", `${ahora.slice(0, 10)}T00:00`).lt("start_time", ahora).order("start_time", { ascending: false }).limit(1)
+              : base.gte("start_time", ahora).order("start_time", { ascending: true }).limit(6));
             if (r.error) throw new Error("agenda");
             return ((r.data ?? []) as any[]).map((a) => { filas.set(a.id, a); return { id: String(a.id), inicio: String(a.start_time), nombre: String(uno(a.client)?.name ?? "").split(" ")[0], profesional: String(uno(a.barber)?.name ?? "tu profesional"), conAbono: !!a.deposit_paid_at }; });
-          },
+        };
+        return {
+          citas: () => buscar(false),
+          pasadaHoy: async () => (await buscar(true))[0] ?? null,
           prepararCambio: async (cita) => {
             if (!contactHash || !filas.has(cita.id)) return false;
             // Para agendar la nueva sin volver a pedir datos (y cancelar la anterior) se necesitan correo y servicio.

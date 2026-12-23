@@ -11,6 +11,8 @@ export interface OperacionesCancelar {
   citas: () => Promise<CitaCancelable[]>;
   /** false = la cita cambió entre medio y no se tocó. */
   cancelar: (cita: CitaCancelable) => Promise<boolean>;
+  /** Hora de HOY que ya comenzó (para quien avisa tarde que no llega). */
+  pasadaHoy?: () => Promise<CitaCancelable | null>;
   /** Deja anotado que esta cita se reemplaza (se cancela sola cuando quede la nueva). false = faltan datos para hacerlo solo. */
   prepararCambio?: (cita: CitaCancelable) => Promise<boolean>;
 }
@@ -46,6 +48,9 @@ export async function cancelarPorChat(numero: number | null, ahoraPared: string,
  *  explica y se avisa. null = que siga el aviso de siempre. */
 export async function ofrecerCancelar(ahoraPared: string, ops: OperacionesCancelar): Promise<RespuestaCancelar | null> {
   const c = await ops.citas();
+  // Avisa cuando su hora de hoy ya pasó: igual se le reconoce y se le recuerda el plazo.
+  const pasada = c.length === 0 ? await ops.pasadaHoy?.() : null;
+  if (pasada) return { texto: `${EMPATIA}\n\nGracias por avisarnos. Tu hora era ${describir(pasada, ahoraPared.slice(0, 10))}; ya le aviso al equipo.\n\n${AVISO_PLAZO}`, avisar: "avisó que no llega cuando su hora ya había pasado" };
   if (c.length !== 1 || c[0].conAbono) return null;
   const hora = describir(c[0], ahoraPared.slice(0, 10));
   if (faltanHoras(c[0].inicio, ahoraPared) < HORAS_MIN_CANCELAR) return { texto: `${EMPATIA}\n\nGracias por avisarnos. Tu hora es ${hora}; ya le aviso al equipo.\n\n${AVISO_PLAZO}`, avisar: "no va a asistir y ya pasó el plazo" };
