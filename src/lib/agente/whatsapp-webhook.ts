@@ -26,6 +26,7 @@ import { respuestaDeAtraso, atrasoSobreElMargen, AVISO_ATRASO_LARGO } from "./at
 import { pideCambiar, cambiarPorChat, pideCancelar, cancelarPorChat, ofrecerCancelar, type OperacionesCancelar, type RespuestaCancelar } from "./cancelar-chat";
 import { paredSantiago } from "./recordatorios-whatsapp";
 import { TEXTO_COMPROBANTE } from "./pausa";
+import { nombreTrasSuHora } from "./mensaje-suelto";
 import { intencionDeDerivacion, esManipulacion, TEXTO_DERIVADO } from "./derivacion";
 import { origenesDelAviso, aceptaPromociones, TEXTO_ACEPTA_PROMOCIONES } from "./interesados";
 import { responderAviso, tipoDeAviso } from "./aviso-cliente";
@@ -81,7 +82,7 @@ export interface DependenciasWebhook {
   /** Aprender por WhatsApp (aprender-whatsapp.ts): preguntas al dueño y lo que responde. */
   aprendizaje?: (tenantId: string) => OperacionesAprender;
   /** Lo último que el agente le dijo a este contacto (sin registro de conversaciones: null). */
-  ultimoMensajeAgente?: (tenantId: string, contactHash: string) => Promise<string | null>;
+  ultimoMensajeAgente?: (tenantId: string, contactHash: string, minutos?: number) => Promise<string | null>;
   /** Cuántas veces se le dijo "lo confirmo con el equipo" a este cliente en las últimas horas (para no repetir la misma frase). */
   derivacionesRecientes?: (tenantId: string, contactHash: string) => Promise<number>;
   /** Entender antes de responder (comprension.ts). Sin esto, o con el interruptor apagado, se responde como siempre. */
@@ -409,6 +410,13 @@ export function crearManejadoresWebhook(config: {
                         respuestaFaq = mani; reiniciado = true;
                         await contar("respuestas_automaticas");
                       }
+                    }
+                    // Responde solo el nombre del profesional a la confirmación de su hora: se pregunta qué necesita, no se ofrecen horas.
+                    if (!reiniciado && tipo === "desconocido" && entradaTexto && !esBoton && deps.ultimoMensajeAgente && datosNegocio?.profesionales?.length) {
+                      try {
+                        const aclarar = nombreTrasSuHora(text,await deps.ultimoMensajeAgente(n.tenantId,p.remitenteHash,360),datosNegocio.profesionales);
+                        if (aclarar) { respuestaFaq = aclarar; reiniciado = true; await contar("respuestas_automaticas"); }
+                      } catch { /* sin historial: sigue el camino de siempre */ }
                     }
                     // "Quiero cambiar mi hora": el agente deja anotada la actual, ofrece otra y la cancela solo cuando la nueva queda creada.
                     if (!reiniciado && deps.cancelarChat && (tipo === "desconocido" || tipo === "modificar") && entradaTexto && !esBoton) {

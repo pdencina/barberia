@@ -3,6 +3,7 @@ import { createAdminSupabase } from "@/lib/supabase/server";
 import { verificarFirmaWebhook } from "@/lib/agente/webhook-firma";
 import { resolverDesafioWebhook } from "@/lib/agente/whatsapp-meta";
 import { extraerMensajesInstagram, hashContactoInstagram, responderInstagram, enviarTextoInstagram, usuarioInstagram, respuestaMenuInstagram, TEXTO_SIN_RESPUESTA_INSTAGRAM, yaDerivado } from "@/lib/agente/instagram";
+import { esPalabraSuelta, TEXTO_PEDIR_DETALLE } from "@/lib/agente/mensaje-suelto";
 import { crearRepositorioDatosNegocio } from "@/lib/agente/datos-negocio";
 import { registrarChat } from "@/lib/agente/chats";
 import { createHash } from "node:crypto";
@@ -82,6 +83,12 @@ export async function POST(req: NextRequest) {
       }
       // Ya derivado y sin respuesta útil (o pidiendo otra vez "otras consultas"): se queda callado, sin avisar de nuevo.
       if (derivadoAntes && (respuesta === null || derivar)) continue;
+      // Una palabra suelta que no se entiende: primero se pregunta; si tampoco así, pasa al equipo.
+      if (respuesta === null && !derivar && esPalabraSuelta(m.texto) && (ultimo.error || ultimo.data?.[0]?.texto !== TEXTO_PEDIR_DETALLE)) {
+        if (await enviarTextoInstagram({ cuentaId: m.cuentaId, para: m.remitenteId, texto: TEXTO_PEDIR_DETALLE }, { token, version: process.env.INSTAGRAM_API_VERSION || "v21.0", fetch: (u, o) => fetch(u, { ...o, signal: AbortSignal.timeout(5000) }) }))
+          await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "saliente", tipo: "texto", texto: TEXTO_PEDIR_DETALLE, ...canal });
+        continue;
+      }
       const texto = respuesta ?? TEXTO_SIN_RESPUESTA_INSTAGRAM;
       const ok = await enviarTextoInstagram({ cuentaId: m.cuentaId, para: m.remitenteId, texto }, { token, version: process.env.INSTAGRAM_API_VERSION || "v21.0", fetch: (u, o) => fetch(u, { ...o, signal: AbortSignal.timeout(5000) }) });
       if (ok) await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "saliente", tipo: "texto", texto, ...canal });
