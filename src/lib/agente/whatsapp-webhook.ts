@@ -410,6 +410,10 @@ export function crearManejadoresWebhook(config: {
                         const inscribe = quiereInscribirse(text);
                         if (deps.ia && !pideHumano(text)) { try { respuestaFaq = await conTiempoMaximo(deps.ia(n.tenantId,text,datosNegocio,p.remitenteHash,{ soloCurso: true }),26000); } catch { respuestaFaq = null; } }
                         if (inscribe) await avisar(`🔥 CURSO, quiere inscribirse: ${text}`);
+                        // Antes de pasarlo al equipo: si no está claro qué quiere, una pregunta corta.
+                        if (respuestaFaq === null && !inscribe && deps.comprender && !pideHumano(text)) {
+                          try { const d = await deps.comprender(n,p.remitenteHash,text); if (d?.tipo === "preguntar") respuestaFaq = d.pregunta; } catch { /* se deriva como siempre */ }
+                        }
                         if (respuestaFaq === null) {
                           const avisado = inscribe || await avisar(`CURSO: ${text}`);
                           respuestaFaq = avisado ? TEXTO_AL_CLIENTE : TEXTO_CURSO_PENDIENTE;

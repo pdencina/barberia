@@ -20,6 +20,7 @@ import { resumenDeTraspaso, resumenTraspasoActivo } from "@/lib/agente/traspaso-
 import { anotarTokens, sinTokens } from "@/lib/agente/tokens-negocio";
 import { armarSistema, cacheActivo, leerUso, lineaUso, lineaError } from "@/lib/agente/ia-cache";
 import { createAdminSupabase } from "@/lib/supabase/server";
+import { crearComprension } from "@/lib/agente/comprender-negocio";
 import { getResendClient } from "@/lib/resend-client";
 import { TEXTOS_DERIVADOS } from "@/lib/agente/derivacion";
 import { TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO, botonesDeConsulta, avisoDeConsulta, avisoDeImagen, sistemaRedactor, ORDEN_SABER_CHAT, MAX_PREGUNTA } from "@/lib/agente/consultas";
@@ -31,7 +32,6 @@ import { registrarInteresado, marcarPromociones } from "@/lib/agente/interesados
 import { MARCA_MANUAL } from "@/lib/agente/chats-acceso";
 import { MARCA_TELEFONO, HORAS_SILENCIO_TELEFONO } from "@/lib/agente/eco-telefono";
 import { operacionesAprender } from "@/lib/agente/aprender-whatsapp-datos";
-import { sistemaComprension, leerDecision } from "@/lib/agente/comprension";
 import { resumenParaDueno } from "@/lib/agente/resumen-datos";
 import { avisoDeAtencion } from "@/lib/agente/aviso-atencion";
 import { avisarDueno, conRespaldo, preguntaParaPlantilla, ventanaAbierta, PLANTILLA_CONSULTA, PLANTILLA_CONSULTA_TEXTO, IDIOMA_PLANTILLA_CONSULTA } from "@/lib/agente/aviso-dueno";
@@ -77,31 +77,7 @@ const handlers = () => crearManejadoresWebhook({
         const r = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").in("texto", [TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO, ...TEXTOS_DERIVADOS]).gte("created_at", new Date(Date.now() - 6 * 3600000).toISOString()).limit(5);
         return r.error ? 0 : (r.data?.length ?? 0);
       },
-      comprender: async (negocio, contactHash, texto) => {
-        const llave = process.env.ANTHROPIC_API_KEY, tenantId = negocio.tenantId;
-        if (!llave) return null;
-        const aj = await db.from("agent_whatsapp_settings").select("comprension").eq("tenant_id", tenantId).maybeSingle();
-        if (aj.error || aj.data?.comprension !== true) return null; // apagado o sin la migración 188
-        if (await sinTokens(db, tenantId)) return null; // tope de tokens del negocio (migración 202)
-        const [hilo, ctx, previo] = await Promise.all([
-          db.from("agent_chats").select("direccion,texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).gte("created_at", new Date(Date.now() - 2 * 3600000).toISOString()).order("created_at", { ascending: false }).limit(10),
-          db.from("agent_ai_context").select("contexto").eq("tenant_id", tenantId).maybeSingle(),
-          db.from("agent_comprension").select("preguntas,updated_at").eq("tenant_id", tenantId).eq("contact_hash", contactHash).maybeSingle(),
-        ]);
-        const seguidas = previo.data && Date.now() - Date.parse(previo.data.updated_at) < 30 * 60000 ? Number(previo.data.preguntas) : 0;
-        const lineas = ((hilo.data ?? []) as any[]).reverse().map((m) => `${m.direccion === "entrante" ? "CLIENTE" : "ASISTENTE"}: ${String(m.texto).replace(MARCA_MANUAL, "").replace(/[<>]/g, " ").slice(0, 300)}`);
-        const res = await fetch("https://api.anthropic.com/v1/messages", {
-          method: "POST", headers: { "x-api-key": llave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-          body: JSON.stringify({ model: MODELO_IA, max_tokens: 250, thinking: { type: "disabled" }, system: sistemaComprension(typeof ctx.data?.contexto === "string" ? ctx.data.contexto : ""), messages: [{ role: "user", content: `<conversacion>\n${lineas.join("\n")}\n</conversacion>\n<ultimo_mensaje>${texto.replace(/[<>]/g, " ").slice(0, 500)}</ultimo_mensaje>` }] }),
-          signal: AbortSignal.timeout(6000),
-        });
-        if (!res.ok) return null;
-        const j: any = await res.json().catch(() => null);
-        await anotarTokens(db, tenantId, j);
-        const d = leerDecision(j?.content?.find?.((b: any) => b?.type === "text")?.text, seguidas);
-        await db.from("agent_comprension").upsert({ tenant_id: tenantId, contact_hash: contactHash, preguntas: d.tipo === "preguntar" ? seguidas + 1 : 0, updated_at: new Date().toISOString() }, { onConflict: "tenant_id,contact_hash" });
-        return d;
-      },
+      comprender: (negocio, contactHash, texto) => crearComprension(db)(negocio.tenantId, contactHash, texto),
       cancelarChat: (negocio, telefono, contactHash) => {
         const tenantId = negocio.tenantId, cola = telefono.replace(/\D/g, "").slice(-8);
         const uno = (x: any) => (Array.isArray(x) ? x[0] : x);
