@@ -200,23 +200,44 @@ export async function consultarCobroDetalle(term: Terminal, externalId: string):
   }
 }
 
-// Cancela el cobro en la máquina. `remoto` = el proveedor CONFIRMÓ que quedó cancelado. Mercado Pago rechaza cancelar una orden que
-// la máquina ya está cobrando: en ese caso la tarjeta todavía puede pasar y el cobro NO se puede dar por cancelado.
-// TUU no ofrece cancelación remota.
-// Sin llave de idempotencia fija: con una igual para siempre, Mercado Pago repetía la respuesta del primer intento (fallido, con la máquina cobrando)
-// y «Limpiar fila» seguía fallando aunque la máquina ya estuviera libre. El «Limpiar cola» del POS tampoco la manda y sí funciona.
-export async function cancelarCobro(term: Terminal, externalId: string): Promise<{ remoto: boolean; detalle?: string }> {
+// Cabeceras para cancelar una orden de Mercado Pago Point. «X-Idempotency-Key» es OBLIGATORIA (sin ella responde 400) y debe ser distinta en cada
+// intento (con una fija, repetía la respuesta del primero). «x-allow-cancelable-status» permite cancelar una orden que YA está en la máquina.
+export function cabecerasCancelar(token: string, orderId: string, enMaquina = true): Record<string, string> {
+  return {
+    Authorization: `Bearer ${token}`, "Content-Type": "application/json",
+    "X-Idempotency-Key": `cancel-${orderId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    ...(enMaquina ? { "x-allow-cancelable-status": "at_terminal" } : {}),
+  };
+}
+
+// Cancela el cobro en la máquina. `remoto` = el proveedor CONFIRMÓ que quedó cancelado. Con la orden ya en la máquina, Mercado Pago responde 202
+// («pedido recibido»): todavía no está cancelada, así que `porConfirmar` avisa que hay que volver a consultarla. TUU no ofrece cancelación remota.
+export async function cancelarCobro(term: Terminal, externalId: string): Promise<{ remoto: boolean; porConfirmar?: boolean; detalle?: string }> {
   if (term.proveedor === "tuu") return { remoto: false, detalle: "TUU no permite cancelar a distancia" };
   try {
-    const res = await fetch(`https://api.mercadopago.com/v1/orders/${externalId}/cancel`, { method: "POST", headers: { Authorization: `Bearer ${term.token}`, "Content-Type": "application/json" } });
+    const res = await fetch(`https://api.mercadopago.com/v1/orders/${externalId}/cancel`, { method: "POST", headers: cabecerasCancelar(term.token!, externalId) });
+    if (res.status === 202) return { remoto: false, porConfirmar: true, detalle: "Mercado Pago recibió el pedido y la máquina no lo ha confirmado" };
     if (res.ok) return { remoto: true };
     const data: any = await res.json().catch(() => ({}));
-    const msg = String(data?.errors?.[0]?.message || data?.message || data?.error || "").slice(0, 160);
-    // Ya cancelada o vencida: la fila está limpia.
-    if (/already.*(cancel|expired)|cancel+ed|expired/i.test(msg) && !/cannot|can't|not.*cancel/i.test(msg)) return { remoto: true };
+    const err = data?.errors?.[0];
+    const msg = `${err?.code || ""} ${err?.message || data?.message || data?.error || ""}`.trim().slice(0, 160);
+    // Ya cancelada o vencida: la fila está limpia. («cannot_cancel_order» NO cuenta: la orden sigue viva.)
+    if (/already.?(cancel|expired)/i.test(msg)) return { remoto: true };
     return { remoto: false, detalle: `Mercado Pago ${res.status}: ${msg}` };
   } catch (e: any) {
     return { remoto: false, detalle: `sin conexión: ${String(e?.message || e).slice(0, 80)}` };
+  }
+}
+
+// Cobros abandonados (más de 3 minutos, hasta 30) que pueden seguir en la fila de la máquina y trabar el siguiente. Se intenta cancelarlos;
+// si alguno ya se pagó o no se puede cancelar, se deja tal cual (la revisión automática registra la venta si hubo pago).
+export async function limpiarAbandonados(supabase: any, term: Terminal, tenantId: string): Promise<void> {
+  if (term.proveedor !== "mercadopago") return;
+  const { data } = await supabase.from("kiosk_payments").select("id, external_id").eq("tenant_id", tenantId).eq("method", "terminal").eq("device", term.device).eq("status", "pending").not("external_id", "is", null)
+    .gte("created_at", new Date(Date.now() - 30 * 60_000).toISOString()).lt("created_at", new Date(Date.now() - 3 * 60_000).toISOString()).limit(3);
+  for (const p of (data || []) as any[]) {
+    const r = await cerrarCobro(term, p.external_id);
+    if (r.resultado === "cancelado" || r.resultado === "rechazado") await supabase.from("kiosk_payments").update({ status: "cancelled" }).eq("id", p.id).eq("status", "pending");
   }
 }
 
@@ -228,7 +249,12 @@ export async function cerrarCobro(term: Terminal, externalId: string): Promise<{
   if (antes.estado === "cancelled") return { resultado: "cancelado" };
   const intento = await cancelarCobro(term, externalId);
   if (intento.remoto) return { resultado: "cancelado" };
-  const despues = await consultarCobroDetalle(term, externalId);
+  let despues = await consultarCobroDetalle(term, externalId);
+  // Orden que ya estaba en la máquina: se espera unos segundos a que confirme.
+  for (let i = 0; intento.porConfirmar && despues.estado === "pending" && i < 4; i++) {
+    await new Promise((ok) => setTimeout(ok, 1500));
+    despues = await consultarCobroDetalle(term, externalId);
+  }
   if (despues.estado === "approved") return { resultado: "pagado", det: despues };
   if (despues.estado === "rejected") return { resultado: "rechazado" };
   return { resultado: despues.estado === "cancelled" ? "cancelado" : "activo", motivo: intento.detalle };

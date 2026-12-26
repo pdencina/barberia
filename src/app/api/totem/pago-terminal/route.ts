@@ -4,7 +4,7 @@ import { createAdminSupabase } from "@/lib/supabase/server";
 import { negocioDelTotem, normalizarCodigo, soloDiaDelTotem, primerNombre, demasiadosIntentos, ipDe, moduloDe } from "@/lib/totem";
 import { citasParaCobro, citasDeOtrasPersonas } from "@/lib/totem-citas";
 import { armarItemsProductos } from "@/lib/totem-producto";
-import { resolverTerminal, iniciarCobro, cerrarCobro } from "@/lib/totem-terminal";
+import { resolverTerminal, iniciarCobro, cerrarCobro, limpiarAbandonados } from "@/lib/totem-terminal";
 import { notify } from "@/lib/notify";
 
 // POST {codigo, appointmentId, code, tarjeta?: "debito"|"credito"}: manda el cobro del saldo de la cita a la MÁQUINA de tarjetas
@@ -64,6 +64,8 @@ export async function POST(req: NextRequest) {
     }
     await supabase.from("kiosk_payments").update({ status: "cancelled" }).eq("id", (p as any).id);
   }
+
+  await limpiarAbandonados(supabase, term, t.id);
 
   const fila = { ...(extraItems ? { items: extraItems } : {}), tenant_id: t.id, appointment_id: (a as any).id, ...(extraIds.length ? { appointment_ids: extraIds } : {}), ...(modulo > 0 ? { module: modulo } : {}), amount: s.saldo, method: "terminal", provider: term.proveedor, device: term.device };
   // card_type (migración 169) sirve para registrar si fue débito o crédito; si la migración aún no está, se crea igual sin él.

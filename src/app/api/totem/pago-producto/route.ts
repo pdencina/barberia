@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { negocioDelTotem, primerNombre, demasiadosIntentos, ipDe, moduloDe } from "@/lib/totem";
 import { armarCompraProductos, barberDeCobroProductos } from "@/lib/totem-producto";
-import { resolverTerminal, iniciarCobro, tokensMercadoPago } from "@/lib/totem-terminal";
+import { resolverTerminal, iniciarCobro, tokensMercadoPago, limpiarAbandonados } from "@/lib/totem-terminal";
 import { firmarNegocio } from "@/lib/deposit";
 import { notify } from "@/lib/notify";
 
@@ -34,6 +34,8 @@ export async function POST(req: NextRequest) {
     if (moduloDe(req) > 0) qOcupada = qOcupada.or(`module.is.null,module.neq.${moduloDe(req)}`);
     const { data: ocupada } = await qOcupada.limit(1).maybeSingle();
     if (ocupada) return NextResponse.json({ error: "La máquina está atendiendo a otra persona. Intenta en un momento." }, { status: 409 });
+
+    await limpiarAbandonados(supabase, term, t.id);
 
     const card_type = body.tarjeta === "credito" ? "credito" : "debito";
     let ins: any = await supabase.from("kiosk_payments").insert({ ...fila, method: "terminal", provider: term.proveedor, device: term.device, card_type }).select("id").single();

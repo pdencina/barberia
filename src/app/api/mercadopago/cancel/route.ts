@@ -1,3 +1,4 @@
+import { cabecerasCancelar } from "@/lib/totem-terminal";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, canAccessBarber } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/pos-access";
@@ -26,10 +27,7 @@ export async function POST(req: NextRequest) {
 
     const res = await fetch(`https://api.mercadopago.com/v1/orders/${orderId}/cancel`, {
       method: "POST",
-      headers: {
-        "Authorization": `Bearer ${accessToken}`,
-        "Content-Type": "application/json",
-      },
+      headers: cabecerasCancelar(accessToken, orderId),
     });
 
     const data = await res.json();
@@ -66,10 +64,7 @@ export async function POST(req: NextRequest) {
     if (!order.mp_payment_id) continue;
     const res = await fetch(`https://api.mercadopago.com/v1/orders/${order.mp_payment_id}/cancel`, {
       method: "POST",
-      headers: {
-        "Authorization": `Bearer ${accessToken}`,
-        "Content-Type": "application/json",
-      },
+      headers: cabecerasCancelar(accessToken, order.mp_payment_id),
     });
     const data = await res.json();
     results.push({ orderId: order.mp_payment_id, status: res.status, response: data });
