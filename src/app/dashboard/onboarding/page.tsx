@@ -7,13 +7,12 @@ import { useToast } from "@/components/ui/toast";
 import { Spinner, SpinnerInline } from "@/components/ui/spinner";
 import { compressImage } from "@/lib/image-compress";
 import { BUSINESS_CATEGORIES } from "@/lib/business-categories";
+import { BarraAvance, PasoBienvenida, PasoFinal } from "@/components/onboarding/bienvenida";
 import {
-  PartyPopper,
   Building2,
   Users,
   Scissors,
   Clock,
-  CheckCircle2,
   ArrowRight,
   ArrowLeft,
   Plus,
@@ -34,7 +33,6 @@ import {
 // paso actual se guarda en tenants.onboarding_step via /api/onboarding).
 const TOTAL_STEPS = 6;
 const dayNames = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
-const PASOS = ["Inicio", "Negocio", "Equipo", "Servicios", "Horarios", "Listo"];
 const DIAS_ORDEN = [1, 2, 3, 4, 5, 6, 0]; // la semana se muestra desde el lunes
 
 const CAMPO = "w-full rounded-xl border border-transparent bg-gray-100/80 dark:bg-white/5 px-4 py-3 text-sm text-brand-dark dark:text-gray-100 outline-none transition placeholder:text-gray-400 focus:border-brand-blue focus:bg-white dark:focus:bg-transparent focus:ring-4 focus:ring-brand-blue/10";
@@ -312,41 +310,13 @@ export default function OnboardingPage() {
     <div className="relative min-h-full overflow-hidden px-4 py-6 md:px-8 md:py-10">
       <div aria-hidden className="pointer-events-none absolute -top-40 left-1/2 h-[28rem] w-[46rem] -translate-x-1/2 rounded-full bg-brand-blue/10 blur-3xl" />
       <div className="relative mx-auto max-w-2xl">
-        {/* Progreso: un punto por paso */}
-        <ol className="mb-8 flex items-start" aria-label={`Paso ${step + 1} de ${TOTAL_STEPS}`}>
-          {PASOS.map((nombre, i) => (
-            <li key={nombre} className="relative flex flex-1 flex-col items-center gap-2" aria-current={i === step ? "step" : undefined}>
-              {i > 0 && <span aria-hidden className={`absolute right-1/2 top-4 h-0.5 w-full -translate-y-1/2 transition-colors duration-500 ${i <= step ? "bg-brand-blue" : "bg-gray-200 dark:bg-white/10"}`} />}
-              <span className={`relative z-10 flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold transition-all duration-300 ${i < step ? "bg-brand-blue text-white" : i === step ? "bg-brand-blue text-white ring-4 ring-brand-blue/20" : "border border-gray-200 bg-white text-gray-400 dark:border-white/10 dark:bg-brand-white"}`}>
-                {i < step ? <Check className="h-4 w-4" /> : i + 1}
-              </span>
-              <span className={`hidden text-[11px] font-semibold sm:block ${i === step ? "text-brand-dark dark:text-gray-100" : "text-brand-gray"}`}>{nombre}</span>
-            </li>
-          ))}
-        </ol>
+        <BarraAvance paso={step} />
 
-        <div key={step} className="animate-in fade-in slide-in-from-bottom-2 duration-300 rounded-3xl border border-gray-100 bg-white p-6 shadow-[0_24px_60px_-24px_rgba(15,23,42,0.18)] dark:border-white/10 dark:bg-brand-white md:p-10">
-          {step === 0 && (
-            <div className="py-4 text-center">
-              <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-3xl bg-gradient-to-br from-brand-blue to-teal-400 text-white shadow-lg shadow-brand-blue/30">
-                <PartyPopper className="h-9 w-9" />
-              </div>
-              <h1 className="text-balance text-3xl font-bold tracking-tight text-brand-dark dark:text-gray-100 md:text-4xl">Te damos la bienvenida, {tenant?.name}</h1>
-              <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-brand-gray">En pocos minutos dejas tu agenda lista para recibir reservas. Todo se puede cambiar después.</p>
-              <ul className="my-8 grid grid-cols-2 gap-3 text-left md:grid-cols-4">
-                {[{ I: Building2, t: "Tu negocio" }, { I: Users, t: "Tu equipo" }, { I: Scissors, t: "Servicios" }, { I: Clock, t: "Horarios" }].map(({ I, t }) => (
-                  <li key={t} className="rounded-2xl bg-gray-50 p-4 dark:bg-white/5">
-                    <I className="mb-2 h-5 w-5 text-brand-blue" />
-                    <span className="text-xs font-semibold text-brand-dark dark:text-gray-100">{t}</span>
-                  </li>
-                ))}
-              </ul>
-              <button onClick={goNext} className={PRINCIPAL}>Comenzar <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></button>
-            </div>
-          )}
+        <div key={step} className="animate-in fade-in slide-in-from-bottom-2 duration-300 overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-[0_24px_60px_-24px_rgba(15,23,42,0.18)] dark:border-white/10 dark:bg-brand-white">
+          {step === 0 && <PasoBienvenida negocio={tenant?.name} onComenzar={goNext} />}
 
           {step === 1 && (
-            <div>
+            <div className="p-6 md:p-10">
               <Titulo icono={Building2} titulo="Datos de tu negocio" texto="Es lo que verán tus clientes al reservar." />
               <div className="space-y-5">
                 <label className="flex cursor-pointer items-center gap-4 rounded-2xl border border-dashed border-gray-300 p-4 transition hover:border-brand-blue hover:bg-brand-blue/5 dark:border-white/15">
@@ -398,7 +368,7 @@ export default function OnboardingPage() {
           )}
 
           {step === 2 && (
-            <div>
+            <div className="p-6 md:p-10">
               <Titulo icono={Users} titulo="Tu equipo" texto="Agrega a quienes atienden. Puedes sumar más después desde Equipo." />
               {loadingTeam ? <SpinnerInline /> : (
                 <div className="mb-5 space-y-2">
@@ -428,7 +398,7 @@ export default function OnboardingPage() {
           )}
 
           {step === 3 && (
-            <div>
+            <div className="p-6 md:p-10">
               <Titulo icono={Scissors} titulo="Tus servicios" texto="Por ejemplo: corte, barba. Puedes agregar más después desde Servicios." />
               {loadingServices ? <SpinnerInline /> : (
                 <div className="mb-5 space-y-2">
@@ -452,7 +422,7 @@ export default function OnboardingPage() {
           )}
 
           {step === 4 && (
-            <div>
+            <div className="p-6 md:p-10">
               <Titulo icono={Clock} titulo="Horario de atención" texto="Apaga los días que no atiendes." />
               <div className="space-y-2">
                 {DIAS_ORDEN.map((d) => hours.find((h) => h.day_of_week === d)!).map((day) => (
@@ -476,16 +446,7 @@ export default function OnboardingPage() {
             </div>
           )}
 
-          {step === 5 && (
-            <div className="py-6 text-center">
-              <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 ring-8 ring-emerald-500/10">
-                <CheckCircle2 className="h-10 w-10" />
-              </div>
-              <h1 className="text-3xl font-bold tracking-tight text-brand-dark dark:text-gray-100">¡Todo listo!</h1>
-              <p className="mx-auto mb-8 mt-3 max-w-md text-sm leading-relaxed text-brand-gray">Ya configuraste lo básico de {tenant?.name}. Puedes seguir ajustando en Configuración, Equipo o Servicios cuando quieras.</p>
-              <button onClick={finish} disabled={saving} className={PRINCIPAL}>{saving ? "Entrando..." : "Ir a mi dashboard"} <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></button>
-            </div>
-          )}
+          {step === 5 && <PasoFinal negocio={tenant?.name} saving={saving} onFinalizar={finish} />}
         </div>
       </div>
     </div>
