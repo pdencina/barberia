@@ -30,4 +30,18 @@ t("un movimiento de madrugada no se pasa al día anterior", () => {
   assert.equal(toChileDateStr(original), "2026-11-04");
   assert.equal(toChileDateStr(moverFecha(original, "2026-10-01")), "2026-10-01");
 });
+
+// Movimiento nuevo con día y hora elegidos (diciembre: Chile es UTC-3).
+{
+  const { instanteMovimiento } = require("../src/lib/movimiento-fecha");
+  const assert = require("node:assert");
+  const ahora = new Date("2026-12-26T17:00:00Z");
+  assert.strictEqual(instanteMovimiento("2026-12-21", "20:30", ahora).iso, "2026-12-21T23:30:00.000Z");
+  assert.strictEqual(instanteMovimiento("2026-12-21", "", ahora).iso, "2026-12-21T17:00:00.000Z");
+  assert.strictEqual(instanteMovimiento("2026-12-26", "18:00", ahora).ok, false);
+  assert.strictEqual(instanteMovimiento("2026-12-27", "", ahora).ok, false);
+  assert.strictEqual(instanteMovimiento("2026-12-21", "25:00", ahora).ok, false);
+  console.log("OK fecha y hora al crear");
+}
+
 process.exit(fails ? 1 : 0);

@@ -1,3 +1,4 @@
+import { instanteMovimiento } from "@/lib/movimiento-fecha";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, getCurrentUserRoleAndTenant, isManagerLevel, resolveTenantForRequest } from "@/lib/supabase/server";
 import { validarMovimientoManual } from "@/lib/finanzas-validar";
@@ -151,12 +152,20 @@ export async function POST(req: NextRequest) {
     assigned_to: resolvedAssignedTo,
     barber_id: resolvedBarberId,
   };
-  const month = monthStart(accountingMonth) || monthStart(todayInChile());
+  // Fecha y hora elegidas al crear (hora de Chile). Sin ellas, el movimiento queda con el momento actual.
+  let createdAt: string | null = null;
+  if (body.date || body.time) {
+    const inst = instanteMovimiento(body.date, body.time);
+    if (!inst.ok) return NextResponse.json({ error: inst.error }, { status: 400 });
+    createdAt = inst.iso;
+  }
+  const month = monthStart(accountingMonth) || monthStart(String(body.date || todayInChile()).slice(0, 7));
   // Mes cerrado: no se registran movimientos manuales que correspondan a el (hay que reabrirlo).
   if (acc && month && (await isMonthClosed(supabase, resolvedTenantId, month))) {
     return NextResponse.json({ error: `El mes de ${monthLabelEs(month)} esta cerrado. Reabrelo en Cierre mensual para registrar este movimiento.` }, { status: 409 });
   }
-  const row = acc ? { ...base, accounting_month: month, created_by: userId } : base;
+  const conFecha = createdAt ? { ...base, created_at: createdAt } : base;
+  const row = acc ? { ...conFecha, accounting_month: month, created_by: userId } : conFecha;
 
   const { data: tx, error: txError } = await supabase
     .from("transactions")

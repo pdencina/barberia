@@ -67,6 +67,7 @@ const QUICK_RANGES = [
 const diasDeRango = (days: number) => (days === -1 ? Number(todayInChile().slice(8, 10)) - 1 : days);
 
 const emptyFormData = {
+  time: "",
   type: "income" as "income" | "expense",
   description: "",
   amount: "",
@@ -270,6 +271,8 @@ export default function FinanzasPage() {
           barberId: formData.assignedTo === "professional" ? formData.barberId || null : null,
           accountingMonth: formData.accountingMonth || todayInChile().slice(0, 7),
           ...(isEditing && formData.date && formData.date !== fechaOriginal ? { date: formData.date } : {}),
+          // Al crear: solo se manda si eligió otro día u otra hora.
+          ...(!isEditing && (formData.time || (formData.date && formData.date !== todayInChile())) ? { date: formData.date || todayInChile(), time: formData.time } : {}),
           tenantId: getActiveTenantId() || undefined,
         }),
       });
@@ -303,6 +306,7 @@ export default function FinanzasPage() {
       assignedTo: t.assigned_to || "",
       barberId: t.barber_id || "",
       accountingMonth: (t.accounting_month || "").slice(0, 7) || monthOf(t.created_at),
+      time: "",
       date: toChileDateStr(t.created_at),
     });
     setFechaOriginal(toChileDateStr(t.created_at));
@@ -629,6 +633,30 @@ export default function FinanzasPage() {
                   </select>
                 </div>
               </div>
+              {!editingId && (
+                <div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-brand-gray">Fecha</label>
+                      <input
+                        type="date"
+                        value={formData.date || todayInChile()}
+                        max={todayInChile()}
+                        onChange={(e) => {
+                          const nueva = e.target.value;
+                          setFormData({ ...formData, date: nueva, ...(nueva ? { accountingMonth: nueva.slice(0, 7) } : {}) });
+                        }}
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-brand-gray">Hora (opcional)</label>
+                      <input type="time" value={formData.time} onChange={(e) => setFormData({ ...formData, time: e.target.value })} className={inputClass} />
+                    </div>
+                  </div>
+                  <p className="mt-1 text-[11px] text-brand-gray">Si dejas la hora vacía queda la de ahora. El movimiento aparece en ese día en la caja y los reportes.</p>
+                </div>
+              )}
               {editingId && (
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-brand-gray">Fecha del movimiento</label>
