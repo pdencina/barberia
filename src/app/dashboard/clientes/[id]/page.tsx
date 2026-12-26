@@ -1,5 +1,6 @@
 "use client";
 
+import { numeroWhatsApp } from "@/lib/telefono-wa";
 import { useState, useEffect } from "react";
 import { useTenant } from "@/lib/tenant-context";
 import { useTotemActivo } from "@/lib/use-totem-activo";
@@ -244,9 +245,13 @@ export default function ClienteDetailPage() {
   const conVentas = !tenant?.plan || planPermite(tenant.plan, "ventas");   // sin Punto de Venta no hay compras que mostrar
   const conFichas = !tenant?.plan || planPermite(tenant.plan, "fichasCliente");
   const [limiteWa, setLimiteWa] = useState("");
+  const [avisoWa, setAvisoWa] = useState("");   // número incompleto o completado por nosotros
   const abrirWhatsApp = async () => {
-    const tel = String(client?.phone || "").replace(/\D/g, "");
-    if (!tel) return;
+    if (!client?.phone) return;
+    const wa = numeroWhatsApp(client.phone);
+    setAvisoWa(wa.aviso);
+    if (!wa.ok) return;
+    const tel = wa.numero;
     if (!lite) { window.open(`https://wa.me/${tel}`, "_blank", "noreferrer"); return; }
     const ventana = window.open("", "_blank");   // se abre ya (los navegadores bloquean ventanas abiertas después de esperar)
     try {
@@ -408,6 +413,8 @@ export default function ClienteDetailPage() {
           </div>
         </div>
       )}
+
+      {avisoWa && <p role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-900">{avisoWa}</p>}
 
       {limiteWa && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">

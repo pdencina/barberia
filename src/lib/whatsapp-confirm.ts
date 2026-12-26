@@ -157,6 +157,7 @@ export function buildConfirmWhatsAppUrl(
 ): string | null {
   const raw = String(input.phone || "").replace(/\D/g, "").replace(/^0/, "");
   if (!raw) return null;
-  const phone = raw.startsWith("56") ? raw : `56${raw}`;
+  // 8 dígitos: celular anotado sin el 9 inicial.
+  const phone = raw.startsWith("56") ? raw : raw.length === 8 ? `569${raw}` : `56${raw}`;
   return `https://wa.me/${phone}?text=${encodeURIComponent(renderWhatsAppMessage(input, cfg, opts))}`;
 }
