@@ -10,6 +10,8 @@ const ADV = "(?:(?:algo|un poco|un poquito|poquito|super|ultra|mega|re|muy|basta
 const AVISA = new RegExp([
   `\\b(?:voy|estoy|ando|vengo) ${ADV}(?:atrasad[oa]|tarde|retrasad[oa]|con (?:atraso|retraso))\\b`,
   `\\b(?:llego|llegare|voy a llegar|llegaria|llegamos) ${ADV}(?:tarde|atrasad[oa]|con (?:atraso|retraso))\\b`,
+  `\\b(?:atrasad[oa]|retrasad[oa]) (?:voy|estoy|ando)\\b`,
+  `\\btarde (?:voy a )?(?:llego|llegare|llegar)\\b`,
   `\\b(?:me atrase|me retrase|se me hizo tarde|voy (?:algo )?justo con la hora)\\b`,
   `\\b(?:llego|llegare|voy a llegar) (?:en )?(?:como )?(?:\\d{1,2}|unos|cinco|diez|quince) ?(?:min|mins|minutos)? (?:tarde|atrasad[oa]|mas tarde)\\b`,
 ].join("|"));
@@ -40,6 +42,8 @@ export function respuestaDeAtraso(texto: string, datos: DatosFaq | null): string
   if (!propia || typeof texto !== "string" || texto.length > 200) return null;
   const t = normalizar(texto).replace(/[!¡¿?.,;:]+/g, " ").replace(/\s+/g, " ").trim();
   if (PREGUNTA_MARGEN.test(t)) return `${propia.respuesta.trim()}\n\n${SI_NO_LLEGAS}`;
+  // "Vengo atrasado porque salí tarde del trabajo" sigue siendo un aviso de atraso.
+  if (AVISA.test(t) && !/\b(agendar|reservar|disponible|disponibilidad|ma[nñ]ana|semana|cancelar)\b/.test(t)) return propia.respuesta.trim();
   if (OTRA_COSA.test(t)) return null;
   if (AVISA.test(t)) return propia.respuesta.trim();
   // La frase del negocio que dice los minutos sirve de recordatorio corto.
