@@ -11,7 +11,7 @@ import { notify } from "@/lib/notify";
 import { crearIaNegocio } from "@/lib/agente/ia-negocio";
 import { crearComprension } from "@/lib/agente/comprender-negocio";
 import { esConsultable } from "@/lib/agente/whatsapp-webhook";
-import { esTextoCurso, textoCurso, textoResumenCurso, pideInfoCursoGeneral } from "@/lib/agente/menu";
+import { esTextoCurso, textoCurso, textoResumenCurso, pideInfoCursoGeneral, esAutorespuestaAjena } from "@/lib/agente/menu";
 import { tenantAlumnos as tenantCurso } from "@/lib/alumnos";
 import { extraerComentariosInstagram, pideCurso, publicacionEsDeCurso, leyendaPublicacion, textoPrivadoCurso, enviarPrivadoPorComentario, responderComentario, RESPUESTA_PUBLICA_CURSO, TITULO_RESUMEN_CURSO, type ComentarioInstagram } from "@/lib/agente/instagram-comentarios";
 import { tenantAlumnos } from "@/lib/alumnos";
@@ -64,6 +64,7 @@ export async function POST(req: NextRequest) {
       usuario = !previo.error && previo.data?.length ? String(previo.data[0].usuario) : await usuarioInstagram(m.remitenteId, apiIg);
       const canal = { canal: "instagram" as const, usuario, contactoId: m.remitenteId };
       await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "entrante", tipo: "texto", texto: m.texto, ...canal });
+      if (esAutorespuestaAjena(m.texto)) continue;
       // Si ya se avisó que una persona atenderá, el agente no repite el aviso: solo responde si tiene una respuesta real.
       const ultimo = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", hash).eq("direccion", "saliente").gte("created_at", new Date(Date.now() - 12 * 3600000).toISOString()).order("created_at", { ascending: false }).limit(1);
       const derivadoAntes = !ultimo.error && yaDerivado(ultimo.data?.[0]?.texto);

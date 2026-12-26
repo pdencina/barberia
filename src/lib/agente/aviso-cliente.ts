@@ -13,17 +13,22 @@ const PREGUNTA = /\b(saber|quisiera|queria|quiero|puedo|pueden|podria|necesito|c
 // Sin «ya» ni tilde, «reagende mi hora» o «cancele mi cita» son un pedido, no un aviso.
 // Algo pasa con una hora ya tomada: lo ve una persona (no es una búsqueda de horas).
 const PROBLEMA = /\b(?:tengo|tuve|hay) un (?:problema|inconveniente|error)\b.*\b(?:hora|cita|reserva)\b/;
-const NOASISTO = /\bno (?:podre|voy a poder|puedo|voy a) (?:asistir|ir\b)|\bno (?:podre|voy a poder) llegar\b|\b(?:deseo|quiero|necesito) (?:cancelar|anular)\b/;
+const NOASISTO = /\bno (?:podre|voy a poder|puedo|voy a) (?:asistir|ir\b)|\bno (?:podre|voy a poder) llegar\b|\bno (?:alcanzo|alcanzamos|voy a alcanzar|vamos a alcanzar) a llegar\b|\b(?:deseo|quiero|necesito) (?:cancelar|anular)\b/;
 const AGENDO = /\bya (?:re ?agende|agende|reserve|cambie (?:mi |la )?(?:hora|cita)|tome (?:otra|una) hora|pedi (?:otra|una) hora)\b/;
 const CANCELO = /\bya (?:cancele|anule)\b/;
 const AGENDO_TILDE = /(?:^|\s)(?:re ?agendé|cambié (?:mi |la )(?:hora|cita))(?=\s|$|[.,!])/i;
 const CANCELO_TILDE = /(?:^|\s)(?:cancelé|anulé) (?:mi|la) (?:hora|cita|reserva)/i;
 const PEDIDO = /\b(por favor|porfa|porfavor|plis)\b/;
 const PAGO = /\b(abono|pago|pague|transfer\w*|luca\w*|plata|deposit\w*|monto|valor)\b/; // «cancelé» también es «pagué»
+// Otras formas reales de avisar que ya están ahí: "estoy afuerita", "ya estoy acá", "en la puerta", "hola buen día llegamos".
+const EN_LA_PUERTA = "(?:estoy|estamos|ando) (?:aqui )?(?:afuer\\w*|en la puerta)|(?:ya )?(?:estoy|estamos) (?:aca|aqui)$|^(?:(?:buen dia|buenos dias|buenas tardes) )?llegamos$";
+const CAMINO_EXTRA = new RegExp(`\\b(?:voy de camino)\\b|${EN_LA_PUERTA}`);
+const YA_EXTRA = new RegExp(EN_LA_PUERTA);
 const CAMINO = /\b(?:voy (?:en camino|saliendo|llegando|para alla)|estoy (?:afuera|llegando|en camino|abajo)|ya llegue|ya llegamos|ya estamos (?:aqui|aca|afuera|abajo|en el local)|llegamos al (?:lugar|local)|ando afuera)\b/;
 const YA_LLEGO = /\b(?:ya llegue|ya llegamos|llegamos al (?:lugar|local)|ya estamos (?:aqui|aca|afuera|abajo|en el local)|(?:estoy|estamos|ando) (?:aqui )?(?:afuera|abajo))\b/;
 /** Ya está en el local (a veces se atiende a puertas cerradas): siempre se le avisa al dueño. */
-export const estaAfuera = (texto: string) => { const t = tipoDeAviso(texto); return t === "puerta" || (t === "camino" && YA_LLEGO.test(normalizar(texto))); };
+export const estaAfuera = (texto: string) => { const t = tipoDeAviso(texto); return t === "puerta" || (t === "camino" && llego(texto)); };
+function llego(texto: string): boolean { const t = normalizar(texto).replace(/[!¡¿?.,;:]+/g, " ").replace(/\s+/g, " ").trim().replace(/^(?:(?:hola+|holi+s?) )+/, ""); return YA_LLEGO.test(t) || YA_EXTRA.test(t); }
 // «llego en 8 minutos», «voy a llegar en un rato»: aviso de llegada con plazo. Con una hora exacta («llego a las 7») puede ser un cambio: va a una persona.
 const LLEGO_EN = /\b(?:(?:ya )?(?:llego|llegare|llegamos|llegaremos|voy a llegar|estare llegando|casi llego)|llegando) (?:en|dentro de) (?:(?:unos|uno|un|\d{1,2}) ?)?(?:minutos?|mins?|rato|poquito|breve|nada)\b/;
 
@@ -38,14 +43,14 @@ export function tipoDeAviso(texto: string): TipoAviso | null {
   if (PREGUNTA.test(t) || PEDIDO.test(t)) return null;
   if (AGENDO.test(t) || AGENDO_TILDE.test(texto)) return "agendo";
   if (CANCELO.test(t) || CANCELO_TILDE.test(texto)) return PAGO.test(t) ? null : "cancelo";
-  return CAMINO.test(t) || LLEGO_EN.test(t) ? "camino" : null;
+  return CAMINO.test(t) || CAMINO_EXTRA.test(t) || LLEGO_EN.test(t) ? "camino" : null;
 }
 
 export async function responderAviso(texto: string, hoy: string, telefono: string, buscar?: BuscarCitas): Promise<string | null> {
   const tipo = tipoDeAviso(texto);
   if (!tipo) return null;
   if (tipo === "puerta") return "¡Disculpa la espera! 🙏 Ya le avisé al equipo, vamos de inmediato.";
-  if (tipo === "camino" && YA_LLEGO.test(normalizar(texto))) return "¡Gracias por avisar! 🙌 Ya le avisé al equipo, vamos de inmediato.";
+  if (tipo === "camino" && llego(texto)) return "¡Gracias por avisar! 🙌 Ya le avisé al equipo, vamos de inmediato.";
   if (tipo === "mantengo") return "Perfecto, tu hora queda igual 🙌 ¡Te esperamos!";
   if (tipo === "camino") return "¡Gracias por avisar! 🙌 Te esperamos.";
   let citas: { profesional: string; fecha: string; hora: string }[] | null = null;

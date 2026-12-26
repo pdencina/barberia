@@ -4,7 +4,7 @@ import { multiPreguntaActivo, responderPartes } from "./multi-pregunta";
 import { responderFaq, normalizar, type DatosFaq } from "./faq-fija";
 const INTENCION_AGENDAR = /\b(agendar|agendame|agendarme|reservar|reservame|reserva|agenda|confirmo|quiero)\b/;
 import { conLlamadaAReservar } from "./cta";
-import { esTextoMenu, listaDeMenu, textoDerivacionTelefono, pideHumano, pideCambio, textoCambio, textoNoTexto, esCierreConversacion, textoDeCierre, esAfirmativoSuelto, TEXTO_AFIRMATIVO_SUELTO, esTextoCurso, textoResumenCurso, listaDeCurso, textoCurso, textoDeBoton, pideInfoCursoGeneral, TITULO_CURSO_SEGUIR } from "./menu";
+import { esTextoMenu, listaDeMenu, textoDerivacionTelefono, pideHumano, pideCambio, textoCambio, textoNoTexto, esCierreConversacion, textoDeCierre, esAfirmativoSuelto, TEXTO_AFIRMATIVO_SUELTO, esTextoCurso, textoResumenCurso, listaDeCurso, textoCurso, textoDeBoton, pideInfoCursoGeneral, TITULO_CURSO_SEGUIR, esAutorespuestaAjena } from "./menu";
 import { DEL_CURSO } from "./cta";
 import { enConversacionDeCurso, quiereInscribirse, TEXTO_CURSO_SI, TEXTO_CURSO_PENDIENTE, TEXTO_CURSO_NUMERO, esNumeroEnCurso } from "./curso";
 import { negocioConArchivos } from "./archivos";
@@ -296,6 +296,7 @@ export function crearManejadoresWebhook(config: {
                 await deps.repo.terminar(n.tenantId,key,"procesado"); totals.procesados++; continue;
               }
             }
+            if (typeof text === "string" && esAutorespuestaAjena(text)) { await deps.repo.terminar(n.tenantId,key,"procesado"); totals.procesados++; continue; }
             if (tipo === "no_quiero_mensajes") {
               await deps.repo.guardarBaja(n.tenantId,p.remitenteHash);
               try { await deps.promociones?.(n.tenantId,para,"baja"); } catch { /* extra */ }
