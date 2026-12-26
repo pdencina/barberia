@@ -7,13 +7,12 @@ import { useToast } from "@/components/ui/toast";
 import { Spinner, SpinnerInline } from "@/components/ui/spinner";
 import { compressImage } from "@/lib/image-compress";
 import { BUSINESS_CATEGORIES } from "@/lib/business-categories";
+import { BarraAvance, PasoBienvenida, PasoFinal } from "@/components/onboarding/bienvenida";
 import {
-  PartyPopper,
   Building2,
   Users,
   Scissors,
   Clock,
-  CheckCircle2,
   ArrowRight,
   ArrowLeft,
   Plus,
@@ -298,41 +297,15 @@ export default function OnboardingPage() {
 
   return (
     <div className="p-4 md:p-8 max-w-3xl mx-auto">
-      {/* Progreso */}
-      <div className="mb-6">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-semibold text-brand-gray">Paso {step + 1} de {TOTAL_STEPS}</span>
-        </div>
-        <div className="h-1.5 w-full bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
-          <div
-            className="h-full bg-brand-blue rounded-full transition-all duration-300"
-            style={{ width: `${((step + 1) / TOTAL_STEPS) * 100}%` }}
-          />
-        </div>
-      </div>
+      <BarraAvance paso={step} />
 
-      <div className="bg-white dark:bg-brand-white rounded-2xl border border-gray-100 dark:border-white/10 p-6 md:p-8">
+      <div className="overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-xl shadow-black/5 dark:border-white/10 dark:bg-brand-white">
         {/* Paso 0: Bienvenida */}
-        {step === 0 && (
-          <div className="text-center py-6">
-            <PartyPopper className="w-12 h-12 text-brand-blue mx-auto mb-4" />
-            <h1 className="text-2xl font-bold text-brand-dark mb-2">Bienvenido a re-booking, {tenant?.name}!</h1>
-            <p className="text-brand-gray text-sm max-w-md mx-auto mb-6">
-              Antes de empezar a recibir reservas, configuremos juntos los datos basicos de tu negocio.
-              Toma solo unos minutos y puedes editar todo despues desde Configuracion.
-            </p>
-            <button
-              onClick={goNext}
-              className="inline-flex items-center gap-2 bg-brand-blue text-white px-6 py-3 rounded-xl font-semibold hover:opacity-90"
-            >
-              Comenzar <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        )}
+        {step === 0 && <PasoBienvenida negocio={tenant?.name} onComenzar={goNext} />}
 
         {/* Paso 1: Datos del negocio */}
         {step === 1 && (
-          <div>
+          <div className="p-6 md:p-8">
             <div className="flex items-center gap-2 mb-5">
               <Building2 className="w-5 h-5 text-brand-blue" />
               <h2 className="text-lg font-bold text-brand-dark">Datos de tu negocio</h2>
@@ -411,7 +384,7 @@ export default function OnboardingPage() {
 
         {/* Paso 2: Equipo */}
         {step === 2 && (
-          <div>
+          <div className="p-6 md:p-8">
             <div className="flex items-center gap-2 mb-5">
               <Users className="w-5 h-5 text-brand-blue" />
               <h2 className="text-lg font-bold text-brand-dark">Tu equipo</h2>
@@ -471,7 +444,7 @@ export default function OnboardingPage() {
 
         {/* Paso 3: Servicios */}
         {step === 3 && (
-          <div>
+          <div className="p-6 md:p-8">
             <div className="flex items-center gap-2 mb-5">
               <Scissors className="w-5 h-5 text-brand-blue" />
               <h2 className="text-lg font-bold text-brand-dark">Tus servicios</h2>
@@ -533,7 +506,7 @@ export default function OnboardingPage() {
 
         {/* Paso 4: Horarios */}
         {step === 4 && (
-          <div>
+          <div className="p-6 md:p-8">
             <div className="flex items-center gap-2 mb-5">
               <Clock className="w-5 h-5 text-brand-blue" />
               <h2 className="text-lg font-bold text-brand-dark">Horario de atencion</h2>
@@ -575,23 +548,7 @@ export default function OnboardingPage() {
         )}
 
         {/* Paso 5: Final */}
-        {step === 5 && (
-          <div className="text-center py-6">
-            <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-4" />
-            <h1 className="text-2xl font-bold text-brand-dark mb-2">Todo listo!</h1>
-            <p className="text-brand-gray text-sm max-w-md mx-auto mb-6">
-              Ya configuraste lo basico de {tenant?.name}. Puedes seguir ajustando cualquier detalle desde
-              Configuracion, Equipo o Servicios cuando quieras.
-            </p>
-            <button
-              onClick={finish}
-              disabled={saving}
-              className="inline-flex items-center gap-2 bg-brand-blue text-white px-6 py-3 rounded-xl font-semibold hover:opacity-90 disabled:opacity-60"
-            >
-              {saving ? "Entrando..." : "Ir a mi dashboard"} <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        )}
+        {step === 5 && <PasoFinal negocio={tenant?.name} saving={saving} onFinalizar={finish} />}
       </div>
     </div>
   );
