@@ -6,7 +6,7 @@ import type { DatosFaq } from "./faq-fija";
 import { normalizar } from "./faq-fija";
 
 export const CLAVES_ATRASO = new Set(["aviso de atraso", "atraso", "atrasado", "llego tarde"]);
-const ADV = "(?:(?:algo|un poco|un poquito|poquito|super|muy|bastante|\\d{1,2} ?(?:min|mins|minutos)) )*";
+const ADV = "(?:(?:algo|un poco|un poquito|poquito|super|ultra|mega|re|muy|bastante|\\d{1,2} ?(?:min|mins|minutos)) )*";
 const AVISA = new RegExp([
   `\\b(?:voy|estoy|ando|vengo) ${ADV}(?:atrasad[oa]|tarde|retrasad[oa]|con (?:atraso|retraso))\\b`,
   `\\b(?:llego|llegare|voy a llegar|llegaria|llegamos) ${ADV}(?:tarde|atrasad[oa]|con (?:atraso|retraso))\\b`,

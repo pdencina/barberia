@@ -191,3 +191,6 @@ export function esAfirmativoSuelto(texto: string): boolean {
   return /^(si|sii+|sipo|dale|dale po|ya|ya po|ya dale|ok|okey|listo|bueno|claro|perfecto|vale)$/.test(n);
 }
 export const TEXTO_AFIRMATIVO_SUELTO = "¡Dale! ¿Te ayudo a reservar? Dime el día y la hora que te acomoda (por ejemplo «mañana a las 5») o toca *menú*.";
+
+/** Respuesta automática de otro negocio ("Gracias por comunicarte con…"): no es un cliente preguntando, se guarda y no se contesta. */
+export const esAutorespuestaAjena = (texto: string) => /^\W*(?:hola\W+)?gracias por (?:comunicar(?:te|se)|contactar(?:te|se|nos)?|escribirle a|comunicarte)\s+(?:con|a)\s+(?!estudio levels)/i.test(String(texto ?? ""));
