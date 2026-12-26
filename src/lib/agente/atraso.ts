@@ -13,6 +13,9 @@ const AVISA = new RegExp([
   `\\b(?:me atrase|me retrase|se me hizo tarde|voy (?:algo )?justo con la hora)\\b`,
   `\\b(?:llego|llegare|voy a llegar) (?:en )?(?:como )?(?:\\d{1,2}|unos|cinco|diez|quince) ?(?:min|mins|minutos)? (?:tarde|atrasad[oa]|mas tarde)\\b`,
 ].join("|"));
+/** Pregunta cuánto se le espera. */
+const PREGUNTA_MARGEN = /\b(?:(?:lo )?mas tarde que puedo llegar|cuanto (?:me )?(?:puedo|podria) (?:atrasar\w*|demorar\w*|llegar tarde)|cuanto (?:me )?(?:esperan|pueden esperar))\b/;
+export const SI_NO_LLEGAS = "Para otra ocasión: si no puedes venir, cancela con al menos 3 horas de anticipación. Si no llegas o no avisas y se repite, tu agenda podría quedar bloqueada.";
 /** Solo la causa ("el Uber se demoró"): se contesta corto. */
 const CAUSA = /\b(uber|didi|cabify|taxi|micro|bus|metro)\b.{0,25}\b(demor\w*|atras\w*)\b|\b(demor\w*|atras\w*)\b.{0,15}\b(uber|didi|cabify|taxi|micro|bus|metro)\b|\bhay (?:mucho |harto )?(?:taco|trafico)\b/;
 /** Hablan de buscar o cambiar una hora, no de la de ahora. */
@@ -36,6 +39,7 @@ export function respuestaDeAtraso(texto: string, datos: DatosFaq | null): string
   const propia = datos?.personalizadas?.find?.((p) => p && typeof p.respuesta === "string" && Array.isArray(p.claves) && p.claves.some((c) => CLAVES_ATRASO.has(normalizar(String(c)))));
   if (!propia || typeof texto !== "string" || texto.length > 200) return null;
   const t = normalizar(texto).replace(/[!¡¿?.,;:]+/g, " ").replace(/\s+/g, " ").trim();
+  if (PREGUNTA_MARGEN.test(t)) return `${propia.respuesta.trim()}\n\n${SI_NO_LLEGAS}`;
   if (OTRA_COSA.test(t)) return null;
   if (AVISA.test(t)) return propia.respuesta.trim();
   // La frase del negocio que dice los minutos sirve de recordatorio corto.

@@ -31,6 +31,7 @@ import { nombreTrasSuHora } from "./mensaje-suelto";
 import { intencionDeDerivacion, esManipulacion, TEXTO_DERIVADO } from "./derivacion";
 import { origenesDelAviso, aceptaPromociones, TEXTO_ACEPTA_PROMOCIONES } from "./interesados";
 import { responderAviso, tipoDeAviso } from "./aviso-cliente";
+import { pideAgregarCejas, agregarCejas, type OperacionesAgregar } from "./agregar-servicio";
 import { esPedidoGeneral, preguntaPreferencia, consultaDePreferencia } from "./pedir-hora";
 import { respuestaManicure, textoManicure, esTextoManicure, esRespuestaManicure, listaDeManicure, TITULO_MANICURE_SEGUIR } from "./manicure";
 import { fetchAllRows } from "../accounting";
@@ -89,6 +90,8 @@ export interface DependenciasWebhook {
   /** Entender antes de responder (comprension.ts). Sin esto, o con el interruptor apagado, se responde como siempre. */
   comprender?: (negocio: NegocioWebhook, contactHash: string, texto: string) => Promise<Decision | null>;
   /** Cancelar por pedido escrito ("cancelar por favor"). Sin esto lo ve el equipo. */
+  /** "Agrégame las cejas": cambia la hora ya tomada al servicio combinado del catálogo. */
+  agregarServicio?: (negocio: any, telefono: string) => OperacionesAgregar;
   cancelarChat?: (negocio: NegocioWebhook, telefono: string, contactHash?: string) => OperacionesCancelar;
   /** Citas próximas de un cliente por su correo o código de reserva. Sin esto no se responde "¿quedó agendada mi hora?". */
   buscarCitas?: (tenantId: string, id: Parameters<BuscarCitas>[0]) => ReturnType<BuscarCitas>;
@@ -436,6 +439,18 @@ export function crearManejadoresWebhook(config: {
                         const aclarar = nombreTrasSuHora(text,await deps.ultimoMensajeAgente(n.tenantId,p.remitenteHash,360),datosNegocio.profesionales);
                         if (aclarar) { respuestaFaq = aclarar; reiniciado = true; await contar("respuestas_automaticas"); }
                       } catch { /* sin historial: sigue el camino de siempre */ }
+                    }
+                    // "Agrégame las cejas" a una hora ya tomada: se cambia el servicio solo; con dudas, avisa al equipo.
+                    if (!reiniciado && deps.agregarServicio && entradaTexto && !esBoton && pideAgregarCejas(text)) {
+                      try {
+                        const enCurso = chat ? await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()) : null;
+                        const r = enCurso ? null : await agregarCejas(deps.agregarServicio(n,para));
+                        if (r) {
+                          respuestaFaq = r.texto; reiniciado = true;
+                          if (r.avisar && deps.consultas) { try { await deps.consultas.abrir(n,p.remitenteHash,para,`🚨 URGENTE, ${r.avisar}: ${text}`.slice(0,300),undefined,true); } catch { /* el aviso es un extra */ } }
+                          await contar("respuestas_automaticas");
+                        }
+                      } catch { /* agenda no disponible: sigue el camino de siempre */ }
                     }
                     // "Quiero cambiar mi hora": el agente deja anotada la actual, ofrece otra y la cancela solo cuando la nueva queda creada.
                     if (!reiniciado && deps.cancelarChat && (tipo === "desconocido" || tipo === "modificar") && entradaTexto && !esBoton) {

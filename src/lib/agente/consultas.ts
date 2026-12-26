@@ -68,7 +68,7 @@ export function botonesDeConsulta(texto: string): Boton[] | null {
     return texto.includes(SIN_GUARDAR) ? [enviar, manual] : [enviar, boton("aprobar", n, "Enviar y aprender"), manual];
   }
   if (texto.includes(PREGUNTA_GUARDAR)) { const n = /consulta #(\d+)/.exec(texto)?.[1]; return n ? [boton("guardar", n, "Sí, guardar"), boton("noguardar", n, "No guardar")] : null; }
-  const n = /^❓ \*Consulta #(\d+)\*/.exec(texto)?.[1];
+  const n = /^(?:❓|🚨) \*Consulta #(\d+)\*/.exec(texto)?.[1];
   return n ? [boton("sugerir", n, "Sugerir con IA"), boton("descartar", n, "Descartar")] : null;
 }
 
@@ -77,7 +77,9 @@ const CON_NUMERO = /^#?(\d{1,9})\s*[:.)\-]\s*([\s\S]+)$/;
 const DESCARTAR = /^(?:descartar|ignorar|no responder|nada|cerrar|listo|terminado)$/;
 
 export function avisoDeConsulta(c: { numero: number; pregunta: string; resumen?: string | null }): string {
-  return `❓ *Consulta #${c.numero}*\nUn cliente preguntó:\n«${limpiar(c.pregunta)}»\n${c.resumen ? `📋 ${limpiar(c.resumen)}\n` : ""}\nRespóndeme citando este mensaje, o escribe *${c.numero}: tu instrucción* (por ejemplo: «${c.numero}: dile que sí, sin costo»). Si no quieres responderla: *${c.numero}: descartar*.`;
+  const u = /^🚨 URGENTE, ([^:]+): ([\s\S]*)$/.exec(limpiar(c.pregunta));
+  const cabeza = u ? `🚨 *Consulta #${c.numero}* · URGENTE\n${u[1][0].toUpperCase()}${u[1].slice(1)}` : `❓ *Consulta #${c.numero}*`;
+  return `${cabeza}\n\n«${u ? u[2] : limpiar(c.pregunta)}»\n${c.resumen ? `\n📋 ${limpiar(c.resumen)}\n` : ""}\n👉 Responde este mensaje con lo que le digo.\n(o *${c.numero}: tu instrucción* · *${c.numero}: descartar*)`;
 }
 
 export function sistemaRedactor(contexto: string, negocio: string | null): string {
