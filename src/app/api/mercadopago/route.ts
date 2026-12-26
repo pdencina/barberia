@@ -1,3 +1,4 @@
+import { cabecerasCancelar } from "@/lib/totem-terminal";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, requireRole, canAccessBarber } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/pos-access";
@@ -210,7 +211,7 @@ export async function POST(req: NextRequest) {
       try {
         await fetch(`https://api.mercadopago.com/v1/orders/${order.mp_payment_id}/cancel`, {
           method: "POST",
-          headers: { "Authorization": `Bearer ${finalToken}`, "Content-Type": "application/json" },
+          headers: cabecerasCancelar(finalToken, order.mp_payment_id, false),
         });
       } catch {} // Ignore cancel errors (order might already be expired/cancelled)
       await supabase.from("mp_payment_intents").update({ status: "cancelled" }).eq("mp_payment_id", order.mp_payment_id);

@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
   if (body.cancelar) {
     const id = String(body.cancelar);
     if (!(await deLaMaquina(id))) return NextResponse.json({ error: "No autorizado" }, { status: 403 });
-    const r = await pedir(m.token, `/v1/orders/${encodeURIComponent(id)}/cancel`, { method: "POST", headers: { "X-Idempotency-Key": `cancel-${id}` } });
+    const r = await pedir(m.token, `/v1/orders/${encodeURIComponent(id)}/cancel`, { method: "POST", headers: { "X-Idempotency-Key": `cancel-${id}-${Date.now()}`, "x-allow-cancelable-status": "at_terminal" } });
     if (!r?.ok) return NextResponse.json({ error: "No se pudo cancelar desde aquí: cancélalo en la máquina." }, { status: 400 });
     await m.sb.from("mp_payment_intents").update({ status: "cancelled", updated_at: new Date().toISOString() }).eq("mp_payment_id", id);
     return NextResponse.json({ ok: true });

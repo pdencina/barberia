@@ -113,3 +113,6 @@ Cambios de datos hechos con OK de Nico: 2.138 clientes de Levels marcados como "
 
 - 2026-12-26 · Claude · `claude/totem-ano-nuevo`: diseño propio de Año nuevo en el tótem (confeti dorado, fuegos suaves, «Feliz 2027», sin guirnalda). Estudio Levels quedó con kiosk_tema=ano_nuevo en producción.
 - Solo decoración; visto en local contra pruebas (pantalla de inicio). Falta verlo en el tótem real.
+
+- 2026-12-26 · Claude · `claude/totem-cancelar-cabecera`: cancelar cobros en la máquina fallaba SIEMPRE desde ad4c659 (MP exige X-Idempotency-Key). Ahora va con llave única y `x-allow-cancelable-status: at_terminal`; 202 se confirma consultando.
+- Antes de un cobro nuevo se cancelan los abandonados (3-30 min) de esa máquina. test-totem-cancelar.ts OK; test-kiosk-terminal.ts tiene 10 fallas previas (desactualizado). No probado en máquina real.
