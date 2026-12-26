@@ -110,3 +110,6 @@ Cambios de datos hechos con OK de Nico: 2.138 clientes de Levels marcados como "
 
 - 2026-12-19 · Claude · `claude/totem-tema-fiestas`: tema de fiestas del tótem (Navidad / Año nuevo) con selector en Configuración > Tótem; apagado por defecto. Migración 223 (kiosk_tema) aplicada en pruebas y producción.
 - Solo decoración (colores, guirnalda, nieve); no toca cobros. Visto en pruebas en local; falta verlo en el tótem real.
+
+- 2026-12-26 · Claude · `claude/totem-ano-nuevo`: diseño propio de Año nuevo en el tótem (confeti dorado, fuegos suaves, «Feliz 2027», sin guirnalda). Estudio Levels quedó con kiosk_tema=ano_nuevo en producción.
+- Solo decoración; visto en local contra pruebas (pantalla de inicio). Falta verlo en el tótem real.

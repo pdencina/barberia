@@ -546,7 +546,7 @@ function Totem() {
     <Fondo />
     <Fiestas tema={info.tema || null} />
     <main className={`${contenedor} select-none ${colorFondo.replace("bg-[#0A0A0A] ", "")}`} style={{ touchAction: "manipulation" }}>
-      <header className={`mb-6 flex items-center gap-6 ${info.tema ? "mt-16" : ""}`} onClick={() => {
+      <header className={`mb-6 flex items-center gap-6 ${info.tema === "navidad" ? "mt-16" : ""}`} onClick={() => {
         // Personal del local: 5 toques seguidos al nombre del negocio vuelven a pedir el código.
         const n = tocesLogo + 1; setTocesLogo(n);
         setTimeout(() => setTocesLogo(0), 3000);
