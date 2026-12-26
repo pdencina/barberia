@@ -9,6 +9,7 @@ import { registrarChat } from "@/lib/agente/chats";
 import { createHash } from "node:crypto";
 import { notify } from "@/lib/notify";
 import { crearIaNegocio } from "@/lib/agente/ia-negocio";
+import { crearComprension } from "@/lib/agente/comprender-negocio";
 import { esConsultable } from "@/lib/agente/whatsapp-webhook";
 import { esTextoCurso, textoCurso, textoResumenCurso, pideInfoCursoGeneral } from "@/lib/agente/menu";
 import { tenantAlumnos as tenantCurso } from "@/lib/alumnos";
@@ -85,8 +86,17 @@ export async function POST(req: NextRequest) {
         else try { respuesta = await Promise.race([crearIaNegocio(db)(tenantId, m.texto, datos, hash, { soloCurso: true }), new Promise<null>((r) => setTimeout(() => r(null), 26000))]); } catch { respuesta = null; }
         if (respuesta === null) { respuesta = textoCurso(); avisarCurso = true; }
       }
+      // "Entender antes" (mismo interruptor de Mensajes): si no está claro qué quiere, pregunta; si no está a su alcance, lo ve una persona.
+      let paraPersona = false;
+      if (respuesta === null && menu === null && esConsultable(m.texto)) {
+        try {
+          const d = await crearComprension(db)(tenantId, hash, m.texto);
+          if (d?.tipo === "preguntar") respuesta = d.pregunta;
+          else if (d?.tipo === "persona") paraPersona = true;
+        } catch { /* se responde como siempre */ }
+      }
       // Sin respuesta fija: la misma IA de WhatsApp (contexto del negocio, memoria de la conversación, topes de uso).
-      if (respuesta === null && esConsultable(m.texto)) {
+      if (respuesta === null && !paraPersona && esConsultable(m.texto)) {
         try { respuesta = await Promise.race([crearIaNegocio(db)(tenantId, m.texto, datos, hash), new Promise<null>((r) => setTimeout(() => r(null), 26000))]); } catch { respuesta = null; }
       }
       // Ya derivado y sin respuesta útil (o pidiendo otra vez "otras consultas"): se queda callado, sin avisar de nuevo.
