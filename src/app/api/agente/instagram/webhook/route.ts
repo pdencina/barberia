@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { verificarFirmaWebhook } from "@/lib/agente/webhook-firma";
 import { resolverDesafioWebhook } from "@/lib/agente/whatsapp-meta";
-import { extraerMensajesInstagram, hashContactoInstagram, responderInstagram, enviarTextoInstagram, usuarioInstagram, respuestaMenuInstagram, TEXTO_SIN_RESPUESTA_INSTAGRAM, yaDerivado } from "@/lib/agente/instagram";
+import { extraerMensajesInstagram, hashContactoInstagram, responderInstagram, enviarTextoInstagram, usuarioInstagram, respuestaMenuInstagram, preguntaDeCurso, TEXTO_SIN_RESPUESTA_INSTAGRAM, yaDerivado } from "@/lib/agente/instagram";
 import { esPalabraSuelta, TEXTO_PEDIR_DETALLE } from "@/lib/agente/mensaje-suelto";
 import { crearRepositorioDatosNegocio } from "@/lib/agente/datos-negocio";
 import { registrarChat } from "@/lib/agente/chats";
@@ -10,7 +10,8 @@ import { createHash } from "node:crypto";
 import { notify } from "@/lib/notify";
 import { crearIaNegocio } from "@/lib/agente/ia-negocio";
 import { esConsultable } from "@/lib/agente/whatsapp-webhook";
-import { esTextoCurso } from "@/lib/agente/menu";
+import { esTextoCurso, textoCurso } from "@/lib/agente/menu";
+import { tenantAlumnos as tenantCurso } from "@/lib/alumnos";
 import { extraerComentariosInstagram, pideCurso, publicacionEsDeCurso, leyendaPublicacion, textoPrivadoCurso, enviarPrivadoPorComentario, responderComentario, RESPUESTA_PUBLICA_CURSO, TITULO_RESUMEN_CURSO, type ComentarioInstagram } from "@/lib/agente/instagram-comentarios";
 import { tenantAlumnos } from "@/lib/alumnos";
 
@@ -77,6 +78,12 @@ export async function POST(req: NextRequest) {
           try { respuesta = await Promise.race([crearIaNegocio(db)(tenantId, m.texto, datos, hash, { soloCurso: true }), new Promise<null>((r) => setTimeout(() => r(null), 26000))]); } catch { respuesta = null; }
         }
       }
+      // Pregunta directa del curso: se responde con la IA del curso; si no tiene el dato (p. ej. cupos), se muestran las opciones y se avisa al equipo.
+      let avisarCurso = false;
+      if (respuesta === null && menu === null && tenantId === tenantCurso() && preguntaDeCurso(m.texto)) {
+        try { respuesta = await Promise.race([crearIaNegocio(db)(tenantId, m.texto, datos, hash, { soloCurso: true }), new Promise<null>((r) => setTimeout(() => r(null), 26000))]); } catch { respuesta = null; }
+        if (respuesta === null) { respuesta = textoCurso(); avisarCurso = true; }
+      }
       // Sin respuesta fija: la misma IA de WhatsApp (contexto del negocio, memoria de la conversación, topes de uso).
       if (respuesta === null && esConsultable(m.texto)) {
         try { respuesta = await Promise.race([crearIaNegocio(db)(tenantId, m.texto, datos, hash), new Promise<null>((r) => setTimeout(() => r(null), 26000))]); } catch { respuesta = null; }
@@ -92,7 +99,7 @@ export async function POST(req: NextRequest) {
       const texto = respuesta ?? TEXTO_SIN_RESPUESTA_INSTAGRAM;
       const ok = await enviarTextoInstagram({ cuentaId: m.cuentaId, para: m.remitenteId, texto }, { token, version: process.env.INSTAGRAM_API_VERSION || "v21.0", fetch: (u, o) => fetch(u, { ...o, signal: AbortSignal.timeout(5000) }) });
       if (ok) await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "saliente", tipo: "texto", texto, ...canal });
-      if (respuesta === null || derivar) {
+      if (respuesta === null || derivar || avisarCurso) {
         await notify({ tenantId, kind: "whatsapp_attention", roles: ["admin"], title: "💬 Un cliente necesita atención por Instagram", body: `Preguntó: «${m.texto.replace(/\s+/g, " ").slice(0, 140)}». Respóndele desde Instagram.`, url: "/dashboard/whatsapp-chats" });
       }
     } catch (e) { console.error("[instagram] error", e instanceof Error ? e.message : "desconocido"); }
