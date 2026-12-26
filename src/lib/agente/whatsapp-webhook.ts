@@ -30,7 +30,7 @@ import { extraerEcosTelefono } from "./eco-telefono";
 import { nombreTrasSuHora } from "./mensaje-suelto";
 import { intencionDeDerivacion, esManipulacion, TEXTO_DERIVADO } from "./derivacion";
 import { origenesDelAviso, aceptaPromociones, TEXTO_ACEPTA_PROMOCIONES } from "./interesados";
-import { responderAviso, tipoDeAviso } from "./aviso-cliente";
+import { responderAviso, tipoDeAviso, estaAfuera } from "./aviso-cliente";
 import { pideAgregarCejas, agregarCejas, type OperacionesAgregar } from "./agregar-servicio";
 import { esPedidoGeneral, preguntaPreferencia, consultaDePreferencia } from "./pedir-hora";
 import { respuestaManicure, textoManicure, esTextoManicure, esRespuestaManicure, listaDeManicure, TITULO_MANICURE_SEGUIR } from "./manicure";
@@ -496,7 +496,8 @@ export function crearManejadoresWebhook(config: {
                             respuestaFaq = av; reiniciado = true;
                             if (chat) { try { await chat.borrarEstado(n.tenantId,p.remitenteHash); } catch { /* sin memoria */ } }
                             const urgencia = { puerta: "está afuera y no le abren", problema: "tiene un problema con su hora", noasisto: "no va a asistir o quiere cancelar" }[String(tipoDeAviso(text)) as "puerta"];
-                            if (urgencia && deps.consultas) { try { await deps.consultas.abrir(n,p.remitenteHash,para,`🚨 URGENTE, ${urgencia}: ${text}`.slice(0,300),undefined,true); } catch { /* el aviso es un extra */ } }
+                            const aviso = estaAfuera(text) ? "{cliente} está afuera, ya le avisé que vamos de inmediato" : urgencia;
+                            if (aviso && deps.consultas) { try { await deps.consultas.abrir(n,p.remitenteHash,para,`🚨 URGENTE, ${aviso}: ${text}`.slice(0,300),undefined,true); } catch { /* el aviso es un extra */ } }
                             await contar("respuestas_automaticas");
                           }
                         }

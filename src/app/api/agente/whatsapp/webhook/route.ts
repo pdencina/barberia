@@ -456,7 +456,15 @@ const handlers = () => crearManejadoresWebhook({
           },
           abrir: async (n: any, contactHash: string, telefono: string, pregunta: string, medio?: { tipo: "image" | "document"; id: string }, urgente?: boolean) => {
             const tenantId = n.tenantId as string, tel = String(telefono).replace(/\D/g, "");
-            const texto = pregunta.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_PREGUNTA);
+            let texto = pregunta.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_PREGUNTA);
+            // El aviso de "está afuera" lleva el nombre del cliente (o el final de su número si no está en la ficha).
+            if (texto.includes("{cliente}")) {
+              const cola = tel.slice(-8);
+              const cl = await db.from("clients").select("name,phone").eq("tenant_id", tenantId).ilike("phone", `%${cola.split("").join("%")}%`).limit(50);
+              const nombre = ((cl.data ?? []) as any[]).find((c) => String(c.phone ?? "").replace(/\D/g, "").endsWith(cola))?.name;
+              const quien = nombre ? String(nombre).replace(/[:{}]/g, "").trim() : `terminado en ${tel.slice(-4)}`;
+              texto = texto.replace("{cliente}", () => `el cliente ${quien}`);
+            }
             if (!texto || !/^[0-9]{8,15}$/.test(tel)) return false;
             // Aviso en la app (consulta nueva o imagen nueva), aunque el WhatsApp al dueño no se pueda entregar.
             const yaAbierta = await db.from("agent_consultas").select("id").eq("tenant_id", tenantId).eq("contact_hash", contactHash).gte("created_at", new Date(Date.now() - 48 * 3600000).toISOString()).limit(1).maybeSingle();
