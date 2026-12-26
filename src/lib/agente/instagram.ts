@@ -5,6 +5,7 @@ import { esSoloSaludo, esVolver, opcionMenu, textoMenu, textoCurso, infoGeneral,
 import { opcionPropia, botonesValidos } from "./menu-propio";
 import { conLlamadaAReservar } from "./cta";
 import { textoManicure } from "./manicure";
+import { senalCurso } from "./curso";
 
 export interface MensajeInstagram { mid: string; cuentaId: string; remitenteId: string; texto: string }
 
@@ -56,6 +57,9 @@ export async function enviarTextoInstagram(args: { cuentaId: string; para: strin
 }
 
 export const esSaludoInstagram = (texto: string) => esSoloSaludo(texto) || esVolver(texto);
+
+/** Pregunta directa por el curso, sin haber pasado por el menú ("¿quedan cupos para el curso?"). */
+export const preguntaDeCurso = (texto: string) => senalCurso(texto) === "curso";
 
 export interface RespuestaMenu { texto?: string; derivar?: boolean; consulta?: string }
 /** Mismo menú y mismas opciones (1 a 5) que WhatsApp, siempre como texto (Instagram no tiene botones ni listas). null = no es del menú. */

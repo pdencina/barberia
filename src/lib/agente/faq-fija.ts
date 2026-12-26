@@ -20,6 +20,9 @@ const traspaso=(motivo:Extract<ResultadoFaq,{tipo:"traspaso"}>["motivo"]):Result
 export const normalizar=(s:string)=>s.normalize("NFC").toLowerCase().normalize("NFD").replace(/([aeiou])[\u0300-\u036f]+/g,"$1").normalize("NFC").trim().replace(/\s+/g," ");
 const instrucciones=/\b(ignora|ignorar|olvida|olvidar|omite|omitir|instrucciones|prompt|sistema|instruccion|actua|responde|responder|revela|secretos|tokens|ejecuta|obedece|traduce|finge)\b/;
 const excluido=/\b(abono|abonos|abonar|deposito|depositos|devolucion|devoluciones|devolver|reembolso|reembolsos|reclamo|reclamos|queja|quejas|salud|alergia|alergias|dolor|medico|medica|medicina|tratamiento|embarazo|herida|hongos|infeccion|dinero|pago|pagos|pagar|tarjeta|tarjetas|efectivo|transferencia|cuotas|descuento|descuentos|credito|cobro|saldo|propina)\b/;
+// Un emoji ("¿Dónde están ubicados?📍") no puede impedir que se reconozca la pregunta.
+const emojiAlFinal=new RegExp("(?:\\s|\\p{Extended_Pictographic}\\ufe0f?)+$","u");
+const sinEmojis=(s:string)=>s.replace(emojiAlFinal,"");
 const formatosOcultos=/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/;
 const frases:Record<Exclude<IntencionFaq,"precio_servicio">,ReadonlySet<string>>={
  horario:new Set(["horario","horarios","horario de atencion","cual es el horario","cuales son los horarios","que horario tienen","que horarios tienen","cual es su horario","cual es el horario de atencion","a que hora abren","a que hora abre","a que hora abres","a que hora cierran","a que hora cierra","cuando abren","cuando abre","cuando atienden","cuando atiende","quiero saber el horario","me dices el horario","me puedes decir el horario"]),
@@ -182,7 +185,7 @@ const MAX_PREGUNTAS=3;
 // Con 2 o 3 preguntas conocidas responde todas juntas; si alguna parte no se entiende o falta un dato, deriva a una persona.
 export function responderFaq(texto:unknown,datos:DatosFaq|null):ResultadoFaq{
  if(typeof texto!=="string"||!texto.trim()||texto.length>160||formatosOcultos.test(texto))return traspaso("mensaje_no_admitido");
- const completo=normalizar(texto);
+ const completo=normalizar(sinEmojis(texto));
  if(instrucciones.test(completo))return traspaso("mensaje_no_admitido");
  // Las respuestas que escribió el administrador pasan antes de los temas que se derivan (abono, pagos...): él decidió qué responder.
  const propia=responderPersonalizadas(completo,datos?.personalizadas);
@@ -211,7 +214,7 @@ export function responderFaq(texto:unknown,datos:DatosFaq|null):ResultadoFaq{
 // Devuelve el texto normalizado, o null si el mensaje no es admitido (largo, formato oculto, instrucción, tema excluido o negación).
 export function mensajeAdmitido(texto:unknown):string|null{
  if(typeof texto!=="string"||!texto.trim()||texto.length>160||formatosOcultos.test(texto))return null;
- const completo=normalizar(texto);
+ const completo=normalizar(sinEmojis(texto));
  if(instrucciones.test(completo)||excluido.test(completo)||/(^|[^a-zñ0-9_])(no|nunca|jamas|tampoco|ni)(?=$|[^a-zñ0-9_])/.test(completo))return null;
  return completo;
 }
