@@ -2,10 +2,11 @@ import { norm } from "./texto";
 
 // Entiende pedidos como «cierra manana a Nicolas», «bloquea el 28 de octubre a Javier» o «cierra del 28 al 30 de octubre mi agenda».
 // Es una regla simple, no IA: si algo no se entiende con seguridad, devuelve que FALTA ese dato y Oti lo pregunta. Nunca adivina un profesional ni una fecha.
-export interface MiembroEquipo { id: string; name: string }
+// atiende === false: administra o recibe pero no atiende clientes; no entra en «todos los barberos».
+export interface MiembroEquipo { id: string; name: string; atiende?: boolean }
 export type PedidoBloqueo =
-  | { ok: true; profesional: MiembroEquipo; desde: string; hasta: string; dias: number }
-  | { ok: false; falta: "profesional" | "fecha" | "hasta" | "ambiguo" | "pasado" | "rango" | "largo"; candidatos?: MiembroEquipo[]; detalle?: string };
+  | { ok: true; profesional: MiembroEquipo; desde: string; hasta: string; dias: number; todos?: MiembroEquipo[] }
+  | { ok: false; falta: "profesional" | "fecha" | "hasta" | "ambiguo" | "pasado" | "rango" | "largo" | "horas"; candidatos?: MiembroEquipo[]; detalle?: string };
 
 export const MAX_DIAS_BLOQUEO = 120;
 const DAY = 86400000;
@@ -65,18 +66,23 @@ const YA_DICHO_PREGUNTA = /^(como|donde|cual|cuales|que|por que|quien)\b/;
 const VERBO = /\b(cierr\w*|cerrar|bloque\w*|ausent\w*|dia libre|libre|no (?:voy a )?(?:atiendo|atender|trabajo|trabajar|estare|puedo atender))\b/;
 const OTRO_TEMA = /\b(caja|mes|mensual|ventas?|sesion|cuenta|boleta|factura)\b/;
 
+const TODOS = /\b((a )?todos( los| mis)? (barberos|profesionales|estilistas)|todas( las)? (barberas|profesionales|agendas)|(a|de) los (barberos|profesionales)|las agendas|todo el (equipo|local|personal)|a todos)\b/;
+const CON_HORA = /\b(a las|desde las|hasta las|de las|despues de las|antes de las|\d{1,2}:\d{2}|\d{1,2} ?(hrs?|horas|pm|am))\b/;
+
 // null = no parece un pedido de bloqueo (va a la ayuda). Si lo parece, devuelve el pedido completo o lo que falta.
 export function entenderBloqueo(texto: string, hoy: string, equipo: MiembroEquipo[], yoId?: string | null): PedidoBloqueo | null {
   const t = norm(texto);
   if (!VERBO.test(t) || OTRO_TEMA.test(t) || YA_DICHO_PREGUNTA.test(t)) return null;
   const fs = fechas(t, hoy);
   const adelante = /\b(de aqui en adelante|en adelante|desde ahora|para siempre|indefinid\w*)\b/.test(t);
+  const esTodos = TODOS.test(t);
   const porDias = t.match(/\bpor (\d{1,3}) dias?\b/);
-  if (fs.length === 0 && !adelante && !porDias && !/\b(dia|dias|completo|agenda)\b/.test(t)) return null;
+  if (fs.length === 0 && !adelante && !porDias && !esTodos && !/\b(dia|dias|completo|agenda)\b/.test(t)) return null;
 
   // Profesional
   let prof: MiembroEquipo | null = null;
   if (/\b(mi agenda|mi propia agenda|a mi|yo)\b/.test(t) && yoId) prof = equipo.find((m) => m.id === yoId) ?? null;
+  let todos: MiembroEquipo[] | undefined;
   if (!prof) {
     const hallados = equipo.filter((m) => {
       const n = norm(m.name);
@@ -85,8 +91,21 @@ export function entenderBloqueo(texto: string, hoy: string, equipo: MiembroEquip
       const primero = n.split(" ")[0];
       return primero.length >= 3 && new RegExp(`\\b${primero}\\b`).test(t);
     });
-    if (hallados.length > 1) return { ok: false, falta: "ambiguo", candidatos: hallados };
-    prof = hallados[0] ?? (equipo.length === 1 ? equipo[0] : null);
+    const salvo = /\b(menos|excepto|salvo)\b/.test(t);
+    if (esTodos && (hallados.length === 0 || salvo)) {
+      todos = equipo.filter((m) => m.atiende !== false && !hallados.some((h) => h.id === m.id));
+      // «menos X» con un nombre que no calza: no se adivina a quién dejar fuera.
+      if (salvo && hallados.length === 0) return { ok: false, falta: "profesional" };
+      if (todos.length) prof = { id: "todos", name: "todos los profesionales" };
+      // Desde aquí solo se cierran días completos: con varios a la vez no se adivina una hora.
+      if (CON_HORA.test(t)) return { ok: false, falta: "horas" };
+    } else {
+      // Si escribió el nombre completo de uno solo, es ese (aunque el primer nombre se repita).
+      const completos = hallados.filter((m) => ` ${t} `.includes(` ${norm(m.name)} `));
+      if (hallados.length > 1 && completos.length === 1) hallados.splice(0, hallados.length, completos[0]);
+      if (hallados.length > 1) return { ok: false, falta: "ambiguo", candidatos: hallados };
+      prof = hallados[0] ?? (equipo.length === 1 ? equipo[0] : null);
+    }
   }
   if (!prof) return { ok: false, falta: "profesional" };
 
@@ -121,7 +140,23 @@ export function entenderBloqueo(texto: string, hoy: string, equipo: MiembroEquip
   if (ms(hasta!) < ms(desde!)) return { ok: false, falta: "rango" };
   const dias = Math.round((ms(hasta!) - ms(desde!)) / DAY) + 1;
   if (dias > MAX_DIAS_BLOQUEO) return { ok: false, falta: "largo", detalle: String(dias) };
-  return { ok: true, profesional: prof, desde: desde!, hasta: hasta!, dias };
+  return { ok: true, profesional: prof, desde: desde!, hasta: hasta!, dias, ...(todos ? { todos } : {}) };
+}
+
+// La respuesta a una pregunta de Oti («¿de quién?», «¿qué día?») se junta con lo que ya había pedido la persona.
+// Devuelve null si la respuesta no parece completar ese pedido (entonces se trata como un mensaje nuevo).
+export function completarBloqueo(pendiente: string, respuesta: string, hoy: string, equipo: MiembroEquipo[], yoId?: string | null): { texto: string; pedido: PedidoBloqueo } | null {
+  const solo = norm(respuesta);
+  if (!solo || solo.split(" ").length > 10 || YA_DICHO_PREGUNTA.test(solo)) return null;
+  // Cambió de tema (ventas, gastos, abrir un día…): no es la respuesta a la pregunta de Oti.
+  if (OTRO_TEMA.test(solo) || /\b(cuant\w*|vend\w+|gast\w+|abr\w+|nota\w*|quita\w*|borra\w*|elimina\w*)\b/.test(solo)) return null;
+  if (entenderBloqueo(respuesta, hoy, equipo, yoId)?.ok) return null; // ya es un pedido completo
+  const extra = /^(todos|todas)$/.test(solo) ? "a todos" : /^(yo|la mia|mia|mi)$/.test(solo) ? "mi agenda" : respuesta;
+  const nombra = equipo.some((m) => new RegExp(`\\b${norm(m.name).split(" ")[0]}\\b`).test(solo));
+  if (!nombra && extra === respuesta && !fechas(solo, hoy).length && !TODOS.test(solo) && !/\b(mi agenda|hasta|por \d+ dias?|menos|excepto)\b/.test(solo)) return null;
+  const texto = `${pendiente} ${extra}`;
+  const pedido = entenderBloqueo(texto, hoy, equipo, yoId);
+  return pedido ? { texto, pedido } : null;
 }
 
 // Para mostrar: «martes 28 de octubre» (sin zona horaria: la fecha ya es de Chile).

@@ -9,7 +9,8 @@ import { todayInChile } from "@/lib/utils";
 import { SUPPORT_AREAS } from "@/lib/support";
 import { buscarAyuda } from "@/lib/oti/buscar";
 import { entenderQuitarBloqueo } from "@/lib/oti/quitar-bloqueo";
-import { entenderBloqueo, etiquetaFecha, type MiembroEquipo, type PedidoBloqueo } from "@/lib/oti/bloqueo";
+import { TEMAS, MAX_INTENTOS, type TemaOti } from "@/lib/oti/guia";
+import { completarBloqueo, entenderBloqueo, etiquetaFecha, type MiembroEquipo, type PedidoBloqueo } from "@/lib/oti/bloqueo";
 import { CATALOGO, type EntradaOti } from "@/lib/oti/catalogo";
 import { norm } from "@/lib/oti/texto";
 import { PIDE_DIAGNOSTICO } from "@/lib/oti/diagnostico";
@@ -32,7 +33,7 @@ type Mensaje =
   | { de: "oti"; tipo: "personal"; mov: MovimientoPersonal; estado: "pendiente" | "hecho" | "cancelado"; destino?: "personal" | "negocio"; medio?: string }
   | { de: "oti"; tipo: "nota"; texto: string; dia: number | null; estado: "pendiente" | "hecho" | "cancelado" }
   | { de: "oti"; tipo: "borrarNota"; notas: NotaOti[]; sel?: string; estado: "pendiente" | "hecho" | "cancelado" }
-  | { de: "oti"; tipo: "opciones"; opciones: { texto: string; ayuda?: EntradaOti; relleno?: string; soporte?: string }[] };
+  | { de: "oti"; tipo: "opciones"; opciones: { texto: string; ayuda?: EntradaOti; relleno?: string; soporte?: string; tema?: TemaOti }[] };
 
 const formatCLP = (n: number) => `$${Math.round(n).toLocaleString("es-CL")}`;
 // Atajos genéricos: al tocarlos se escribe la frase en la caja de texto (no se envía) para que la persona la complete.
@@ -57,10 +58,11 @@ const falta = (r: Extract<PedidoBloqueo, { ok: false }>): string => {
   switch (r.falta) {
     case "profesional": return "¿Para qué profesional? Escribe su nombre, por ejemplo: «cierra mañana a [nombre]», o «cierra mañana mi agenda» si es la tuya.";
     case "ambiguo": return `Hay más de un profesional con ese nombre (${(r.candidatos || []).map((c) => c.name).join(", ")}). Escribe el nombre completo.`;
-    case "fecha": return "¿Qué día? Por ejemplo: «mañana», «el domingo», «el 30 de octubre» o «del 28 al 30 de octubre».";
+    case "fecha": return "¿Qué día? Escribe el pedido completo, por ejemplo: «cierra a todos los barberos el 30 de octubre» o «cierra mañana mi agenda».";
     case "hasta": return "¿Hasta cuándo? Por ejemplo: «hasta el 15 de noviembre».";
     case "pasado": return "Esa fecha ya pasó. Dime una fecha de hoy en adelante.";
     case "rango": return "No entendí el rango de fechas. Prueba: «del 28 al 30 de octubre».";
+    case "horas": return "A todos a la vez solo puedo cerrarles días completos. Para cerrar unas horas, usa el Calendario.";
     case "largo": return "Es un período muy largo para hacerlo desde aquí (máximo 120 días). Dime un período más corto.";
   }
 };
@@ -79,6 +81,9 @@ export function OtiWidget() {
   const [ocupado, setOcupado] = useState(false);
   const [soporte, setSoporte] = useState<{ pregunta: string } | null>(null);
   const [faltaMonto, setFaltaMonto] = useState<string | null>(null); // frase de gasto a la que le falta el monto
+  // Conversación en curso: lo que falta para cerrar una agenda, o lo que Oti todavía no entiende.
+  const [cierrePendiente, setCierrePendiente] = useState<string | null>(null);
+  const [duda, setDuda] = useState<{ texto: string; tema: string; intentos: number } | null>(null);
   const fin = useRef<HTMLDivElement>(null);
   const campo = useRef<HTMLInputElement>(null);
   const r = effectiveRole || role;
@@ -103,7 +108,7 @@ export function OtiWidget() {
     const guardables = msgs.slice(1).filter((m) => m.tipo === "texto" || (m.tipo === "personal" && m.estado !== "pendiente")).slice(-40);
     try { localStorage.setItem(claveHistorial, JSON.stringify(guardables)); } catch {}
   }, [msgs, claveHistorial, historialListo]);
-  const borrarHistorial = () => { setMsgs([SALUDO]); setSoporte(null); setFaltaMonto(null); if (claveHistorial) { try { localStorage.removeItem(claveHistorial); } catch {} } };
+  const borrarHistorial = () => { setMsgs([SALUDO]); setSoporte(null); setFaltaMonto(null); setCierrePendiente(null); setDuda(null); if (claveHistorial) { try { localStorage.removeItem(claveHistorial); } catch {} } };
 
   // ---- Burbuja flotante (como la de Messenger): se arrastra, se pega al borde y se oculta soltándola sobre la «X» de abajo. ----
   const visible = useOtiVisible();
@@ -216,7 +221,7 @@ export function OtiWidget() {
     try {
       const res = await fetch("/api/barberos", { cache: "no-store" });
       const d = await res.json();
-      const lista: MiembroEquipo[] = Array.isArray(d) ? d.filter((m: any) => m?.id && m?.name).map((m: any) => ({ id: m.id, name: m.name })) : [];
+      const lista: MiembroEquipo[] = Array.isArray(d) ? d.filter((m: any) => m?.id && m?.name).map((m: any) => ({ id: m.id, name: m.name, atiende: m.role === "barber" || !!m.also_attends_clients })) : [];
       setEquipo(lista);
       return lista;
     } catch { setEquipo([]); return []; }
@@ -230,6 +235,13 @@ export function OtiWidget() {
     setMsgs((m) => [...m, { de: "yo", tipo: "texto", texto: pregunta }]);
     setOcupado(true);
     try {
+      // -5) ¿Es la respuesta a lo que Oti preguntó para cerrar una agenda?
+      if (cierrePendiente && user?.id) {
+        const sigue = completarBloqueo(cierrePendiente, pregunta, todayInChile(), await cargarEquipo(), user.id);
+        if (sigue) { responderCierre(sigue.pedido, sigue.texto); return; }
+        setCierrePendiente(null);
+      }
+
       // -4) Dia extra: «abre el domingo 6», «necesito agendar este domingo». Va primero para entenderlo a la primera.
       if (/\b(extra\w*|especial\w*|abr\w+|habilit\w+|activ\w+|apertur\w+|agend\w+|reserv\w+|atend\w+|atiend\w+|trabaj\w+|hora)\b/.test(norm(pregunta))) {
         const extra = entenderDiaExtra(pregunta, todayInChile(), await cargarEquipo(), user?.id);
@@ -355,26 +367,62 @@ export function OtiWidget() {
       // 1) ¿Es un pedido de cerrar dias?
       const pedido = entenderBloqueo(pregunta, todayInChile(), eq, user.id);
       if (pedido) {
-        // Un profesional solo puede cerrar su propia agenda; recepcion, administrador y super admin pueden cerrar la de cualquiera de su negocio.
-        if (pedido.ok && r === "barber" && pedido.profesional.id !== user.id) setMsgs((m) => [...m, { de: "oti", tipo: "texto", texto: "Con tu cuenta solo puedes cerrar tu propia agenda. Pídele a recepción o al administrador que cierre la de otro profesional." }]);
-        else if (pedido.ok) setMsgs((m) => [...m, { de: "oti", tipo: "confirmar", pedido, estado: "pendiente" }]);
-        else setMsgs((m) => [...m, { de: "oti", tipo: "texto", texto: falta(pedido) }]);
+        responderCierre(pedido, pregunta);
         return;
       }
       // 2) Ayuda
       const res = buscarAyuda(pregunta);
       if (res.length > 0) {
+        setDuda(null);
         setMsgs((m) => [...m, { de: "oti", tipo: "ayuda", entrada: res[0].entrada }]);
         return;
       }
-      // 3) No se
-      // Sin coincidencia clara: ofrece opciones parecidas, un ejemplo para cerrar días y el reporte a soporte.
-      const parecidas = buscarAyuda(pregunta, CATALOGO, 3, 2);
-      const opciones: Extract<Mensaje, { tipo: "opciones" }>["opciones"] = parecidas.map((x) => ({ texto: x.entrada.titulo, ayuda: x.entrada }));
-      if (PARECE_CIERRE.test(norm(pregunta)) || /\b(agenda|dia|dias)\b/.test(norm(pregunta))) opciones.push({ texto: "Cerrar días de un profesional", relleno: "Cierra mañana mi agenda" });
-      opciones.push({ texto: "Avisar a soporte", soporte: pregunta });
-      setMsgs((m) => [...m, { de: "oti", tipo: "texto", texto: "No estoy seguro de haber entendido. ¿Quisiste decir alguna de estas?" }, { de: "oti", tipo: "opciones", opciones }]);
+      // 3) No se: en vez de rendirse, pregunta y junta las respuestas.
+      if (duda) {
+        const junto = `${duda.texto}. ${pregunta}`;
+        const hallado = buscarAyuda(`${duda.tema} ${junto}`, CATALOGO, 4, 3);
+        const intentos = duda.intentos + 1;
+        if (intentos >= MAX_INTENTOS || !hallado.length) {
+          setDuda(intentos >= MAX_INTENTOS ? null : { ...duda, texto: junto, intentos });
+          setMsgs((m) => [...m, { de: "oti", tipo: "texto", texto: intentos >= MAX_INTENTOS
+              ? "Todavía no logro ayudarte con esto. Lo mejor es que lo vea una persona: toca el botón y el reporte ya va con todo lo que me contaste."
+              : "Cuéntame un poco más: ¿en qué pantalla estás, qué quieres lograr y qué pasó cuando lo intentaste?" },
+            ...(intentos >= MAX_INTENTOS ? [{ de: "oti" as const, tipo: "soporte" as const, pregunta: junto }] : [])]);
+          return;
+        }
+        setDuda({ ...duda, texto: junto, intentos });
+        setMsgs((m) => [...m, { de: "oti", tipo: "texto", texto: "¿Es alguna de estas? Si no, dame otro detalle." },
+          { de: "oti", tipo: "opciones", opciones: hallado.map((x) => ({ texto: x.entrada.titulo, ayuda: x.entrada })) }]);
+        return;
+      }
+      setDuda({ texto: pregunta, tema: "", intentos: 0 });
+      const opciones: Extract<Mensaje, { tipo: "opciones" }>["opciones"] = buscarAyuda(pregunta, CATALOGO, 2, 2).map((x) => ({ texto: x.entrada.titulo, ayuda: x.entrada }));
+      if (PARECE_CIERRE.test(norm(pregunta))) opciones.push({ texto: "Cerrar días de la agenda", relleno: "Cierra mañana mi agenda" });
+      opciones.push(...TEMAS.map((t) => ({ texto: t.texto, tema: t })));
+      setMsgs((m) => [...m, { de: "oti", tipo: "texto", texto: "Quiero ayudarte, pero todavía no lo entiendo. ¿Sobre qué es?" }, { de: "oti", tipo: "opciones", opciones }]);
     } finally { setOcupado(false); }
+  };
+
+  // Muestra la confirmación o pregunta lo que falta, y recuerda el pedido para juntarlo con la respuesta.
+  const responderCierre = (pedido: PedidoBloqueo, texto: string) => {
+    const dice = (t: string) => setMsgs((m) => [...m, { de: "oti", tipo: "texto", texto: t }]);
+    setDuda(null);
+    setCierrePendiente(!pedido.ok && ["profesional", "ambiguo", "fecha", "hasta"].includes(pedido.falta) ? texto : null);
+    // Un profesional solo puede cerrar su propia agenda; recepción, administrador y super admin pueden cerrar la de cualquiera de su negocio.
+    if (!pedido.ok) dice(falta(pedido));
+    else if (r === "barber" && (pedido.todos || pedido.profesional.id !== user?.id)) dice("Con tu cuenta solo puedes cerrar tu propia agenda. Pídele a recepción o al administrador que cierre la de otro profesional.");
+    else setMsgs((m) => [...m, { de: "oti", tipo: "confirmar", pedido, estado: "pendiente" }]);
+  };
+
+  // Eligió un tema: se muestran las cosas más comunes de ese tema y se sigue preguntando.
+  const elegirTema = (t: TemaOti) => {
+    setDuda((d) => ({ texto: d?.texto || "", tema: t.busqueda, intentos: 0 }));
+    const hallado = t.busqueda ? buscarAyuda(`${t.busqueda} ${duda?.texto || ""}`, CATALOGO, 4, 1) : [];
+    const opciones: Extract<Mensaje, { tipo: "opciones" }>["opciones"] = hallado.map((x) => ({ texto: x.entrada.titulo, ayuda: x.entrada }));
+    if (t.id === "agenda") opciones.unshift({ texto: "Cerrar días de la agenda", relleno: "Cierra mañana mi agenda" });
+    setMsgs((m) => [...m, { de: "yo", tipo: "texto", texto: t.texto },
+      { de: "oti", tipo: "texto", texto: opciones.length ? "¿Qué quieres hacer? Elige una o escríbeme qué necesitas lograr." : "Cuéntame qué necesitas lograr y qué pasó cuando lo intentaste." },
+      ...(opciones.length ? [{ de: "oti" as const, tipo: "opciones" as const, opciones }] : [])]);
   };
 
   const mostrarAyuda = (entrada: EntradaOti) => setMsgs((m) => [...m, { de: "yo", tipo: "texto", texto: entrada.titulo }, { de: "oti", tipo: "ayuda", entrada }]);
@@ -452,8 +500,29 @@ export function OtiWidget() {
     finally { setOcupado(false); }
   };
 
+  // «Todos los barberos»: un bloqueo por profesional. Se informa quién quedó y quién no.
+  const confirmarTodos = async (i: number, pedido: Extract<PedidoBloqueo, { ok: true }>) => {
+    const hechos: string[] = [], fallidos: string[] = [];
+    for (const p of pedido.todos || []) {
+      try {
+        const res = await fetch("/api/barber/blocks", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ barberId: p.id, date: pedido.desde, allDay: true, reason: "Cerrado desde Oti", ...(pedido.dias > 1 ? { repeat: { freq: "daily", until: pedido.hasta } } : {}) }),
+        });
+        (res.ok ? hechos : fallidos).push(p.name);
+      } catch { fallidos.push(p.name); }
+    }
+    const texto = [
+      hechos.length ? `Listo. Cerré ${pedido.dias === 1 ? "ese día" : `esos ${pedido.dias} días`} a: ${hechos.join(", ")}. Las citas que ya estaban agendadas no se cancelan: revísalas en el Calendario.` : "",
+      fallidos.length ? `No pude cerrar a: ${fallidos.join(", ")}. Inténtalo de a uno o desde el Calendario.` : "",
+    ].filter(Boolean).join("\n");
+    setMsgs((m) => m.map((x, k) => (k === i && x.tipo === "confirmar" ? { ...x, estado: hechos.length ? ("hecho" as const) : ("cancelado" as const) } : x)).concat([{ de: "oti", tipo: "texto", texto }]));
+    try { window.dispatchEvent(new Event("bloqueos-changed")); } catch {}
+  };
+
   const confirmar = async (i: number, pedido: Extract<PedidoBloqueo, { ok: true }>) => {
     setOcupado(true);
+    if (pedido.todos) { await confirmarTodos(i, pedido); setOcupado(false); return; }
     try {
       const res = await fetch("/api/barber/blocks", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -645,7 +714,7 @@ export function OtiWidget() {
                   <div key={i} className="max-w-[92%] space-y-2 rounded-2xl border border-brand-blue/30 bg-white px-3 py-3 text-sm dark:bg-gray-900">
                     <p className="font-bold text-brand-dark dark:text-gray-100">¿Confirmas?</p>
                     <p className="text-brand-dark dark:text-gray-200">
-                      Voy a cerrar la agenda de <b>{m.pedido.profesional.name}</b>{" "}
+                      {m.pedido.todos ? <>Voy a cerrar la agenda de <b>{m.pedido.todos.length} profesionales</b> ({m.pedido.todos.map((p) => p.name).join(", ")})</> : <>Voy a cerrar la agenda de <b>{m.pedido.profesional.name}</b></>}{" "}
                       {m.pedido.dias === 1 ? <>el <b>{etiquetaFecha(m.pedido.desde)}</b> (día completo).</> : <>desde el <b>{etiquetaFecha(m.pedido.desde)}</b> hasta el <b>{etiquetaFecha(m.pedido.hasta)}</b> ({m.pedido.dias} días completos).</>}
                     </p>
                     {m.estado === "pendiente" ? (
@@ -660,7 +729,7 @@ export function OtiWidget() {
                   <div key={i} className="flex flex-col items-start gap-2">
                     {m.opciones.map((o, k) => (
                       <button key={k} type="button" disabled={ocupado}
-                        onClick={() => { if (o.ayuda) mostrarAyuda(o.ayuda); else if (o.relleno) setTexto(o.relleno); else if (o.soporte) setSoporte({ pregunta: o.soporte }); }}
+                        onClick={() => { if (o.tema) elegirTema(o.tema); else if (o.ayuda) { setDuda(null); mostrarAyuda(o.ayuda); } else if (o.relleno) setTexto(o.relleno); else if (o.soporte) setSoporte({ pregunta: o.soporte }); }}
                         className="rounded-xl border border-brand-blue/40 px-3 py-1.5 text-left text-xs font-semibold text-brand-blue">{o.soporte ? "🛟 " : ""}{o.texto}</button>
                     ))}
                   </div>
