@@ -5,7 +5,8 @@ import { textoDeFecha } from "./disponibilidad";
 import { horaAmPm } from "../hora-ampm";
 import type { BuscarCitas } from "./mi-cita";
 
-export type TipoAviso = "agendo" | "cancelo" | "camino" | "puerta" | "problema" | "noasisto";
+export type TipoAviso = "agendo" | "cancelo" | "camino" | "puerta" | "problema" | "noasisto" | "mantengo";
+const MANTENGO = /^no (?:quiero|voy a|necesito|deseo) (?:cancelar|anular)(?: (?:mi|la) (?:hora|cita|reserva))?(?: gracias)?$/;
 // Está en el local y no le abren: es urgente, aunque venga como pregunta.
 const PUERTA = /\b(no sale nadie|nadie sale|no me (?:abren|abre nadie)|nadie (?:me )?(?:abre|atiende la puerta|contesta (?:la puerta|el timbre))|no abren la puerta)\b/;
 const PREGUNTA = /\b(saber|quisiera|queria|quiero|puedo|pueden|podria|necesito|como|cuando|donde|cual|que hora|correo|mail|codigo|confirmacion|no me|no se|no pude|no puedo|tienen|tiene|hay)\b/;
@@ -27,6 +28,7 @@ export function tipoDeAviso(texto: string): TipoAviso | null {
   if (typeof texto !== "string" || texto.length > 160) return null;
   const t = normalizar(texto).replace(/[!¡¿?.,;:]+/g, " ").replace(/\s+/g, " ").trim().replace(/^(?:(?:hola+|holi+s?|buenas|buenos dias|buenas tardes|buenas noches|hey|ola) )+/, "");
   if (PUERTA.test(t)) return "puerta";
+  if (MANTENGO.test(t)) return "mantengo";
   if (/[?¿]/.test(texto)) return null;
   if (PROBLEMA.test(t)) return "problema";
   if (NOASISTO.test(t) && !PAGO.test(t)) return "noasisto";
@@ -40,6 +42,7 @@ export async function responderAviso(texto: string, hoy: string, telefono: strin
   const tipo = tipoDeAviso(texto);
   if (!tipo) return null;
   if (tipo === "puerta") return "¡Disculpa la espera! 🙏 Le estoy avisando al equipo ahora para que te abran.";
+  if (tipo === "mantengo") return "Perfecto, tu hora queda igual 🙌 ¡Te esperamos!";
   if (tipo === "camino") return "¡Gracias por avisar! 🙌 Te esperamos.";
   let citas: { profesional: string; fecha: string; hora: string }[] | null = null;
   if (buscar) { try { citas = (await buscar({ telefono }))?.citas ?? []; } catch { citas = null; } }

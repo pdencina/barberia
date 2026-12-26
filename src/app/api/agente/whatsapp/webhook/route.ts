@@ -142,6 +142,41 @@ const handlers = () => crearManejadoresWebhook({
           },
         };
       },
+      agregarServicio: (negocio, telefono) => {
+        const tenantId = negocio.tenantId, cola = telefono.replace(/\D/g, "").slice(-8);
+        const uno = (x: any) => (Array.isArray(x) ? x[0] : x);
+        const filas = new Map<string, any>();
+        return {
+          citas: async () => {
+            if (cola.length < 8) return [];
+            const cl = await db.from("clients").select("id,phone").eq("tenant_id", tenantId).ilike("phone", `%${cola.split("").join("%")}%`).limit(50);
+            if (cl.error) throw new Error("clientes");
+            const ids = ((cl.data ?? []) as any[]).filter((c) => String(c.phone ?? "").replace(/\D/g, "").endsWith(cola)).map((c) => c.id);
+            if (!ids.length) return [];
+            const r = await db.from("appointments").select("id,barber_id,start_time,end_time,deposit_paid_at,services:appointment_services(id,service:services(name))")
+              .eq("tenant_id", tenantId).in("client_id", ids).in("status", ["scheduled", "confirmed"]).gte("start_time", paredSantiago(Date.now())).order("start_time", { ascending: true }).limit(3);
+            if (r.error) throw new Error("agenda");
+            return ((r.data ?? []) as any[]).map((a) => { filas.set(String(a.id), a); return { id: String(a.id), servicios: (a.services ?? []).map((s: any) => String(uno(s.service)?.name ?? "")), minutos: Math.round((Date.parse(a.end_time) - Date.parse(a.start_time)) / 60000), conAbono: !!a.deposit_paid_at }; });
+          },
+          catalogo: async (citaId) => {
+            const a = filas.get(citaId);
+            const [s, b] = await Promise.all([
+              db.from("services").select("id,name,price,duration").eq("tenant_id", tenantId).eq("active", true),
+              db.from("barber_services").select("service_id,custom_price,custom_duration,active").eq("barber_id", a?.barber_id),
+            ]);
+            if (s.error || b.error) throw new Error("catálogo");
+            const propios = new Map(((b.data ?? []) as any[]).map((x) => [x.service_id, x]));
+            return ((s.data ?? []) as any[]).filter((x) => (propios.size ? propios.get(x.id)?.active === true : true))
+              .map((x) => ({ id: String(x.id), nombre: String(x.name), precio: Number(propios.get(x.id)?.custom_price ?? x.price), duracion: Number(propios.get(x.id)?.custom_duration ?? x.duration) }));
+          },
+          cambiar: async (citaId, servicio) => {
+            const fila = uno(filas.get(citaId)?.services);
+            if (!fila?.id) return false;
+            const up = await db.from("appointment_services").update({ service_id: servicio.id, price: servicio.precio }).eq("id", fila.id).eq("appointment_id", citaId).select("id");
+            return !up.error && (up.data?.length ?? 0) === 1;
+          },
+        };
+      },
       datosDelNegocio: crearRepositorioDatosNegocio(db).datosDelNegocio,
       horasLibres: async (profesionalId, fecha, duracionMin) => {
         const res = await disponibilidadPublica(new Request(`https://interno.invalid/api/public/availability?barberId=${encodeURIComponent(profesionalId)}&date=${fecha}&duration=${duracionMin}`) as any);

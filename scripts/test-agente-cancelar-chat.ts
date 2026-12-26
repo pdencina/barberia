@@ -11,7 +11,7 @@ async function main() {
   let a = armar([cita("2026-12-05T06:00:00+00:00")]);
   assert.match((await cancelarPorChat(null, ahora, a.ops)).texto, /Cancelé tu hora/); assert.equal(a.hechas.length, 1);
   a = armar([cita("2026-11-28T17:00")]);
-  let r = await cancelarPorChat(null, ahora, a.ops); assert.ok(r.avisar && /menos de 3 horas/.test(r.texto)); assert.equal(a.hechas.length, 0);
+  let r = await cancelarPorChat(null, ahora, a.ops); assert.ok(!r.avisar && /menos de 3 horas/.test(r.texto) && /bloqueada/.test(r.texto)); assert.equal(a.hechas.length, 1);
   a = armar([cita("2026-12-05T06:00", { conAbono: true })]); assert.ok((await cancelarPorChat(null, ahora, a.ops)).avisar); assert.equal(a.hechas.length, 0);
   a = armar([cita("2026-12-01T10:00"), cita("2026-12-05T06:00")]);
   assert.match((await cancelarPorChat(null, ahora, a.ops)).texto, /cancelar 1/); assert.equal(a.hechas.length, 0);
@@ -19,8 +19,9 @@ async function main() {
   assert.ok((await cancelarPorChat(null, ahora, armar([]).ops)).avisar);
   assert.ok((await cancelarPorChat(null, ahora, armar([cita("2026-12-05T06:00")], false).ops)).avisar);
   assert.match((await ofrecerCancelar(ahora, armar([cita("2026-12-05T06:00")]).ops))!.texto, /responde \*cancelar\*/);
-  const tarde = (await ofrecerCancelar(ahora, armar([cita("2026-11-28T16:00")]).ops))!;
-  assert.ok(tarde.avisar && /3 horas de anticipación/.test(tarde.texto) && /^Lamentamos que se te haya presentado un inconveniente/.test(tarde.texto) && /podría haber algún bloqueo/.test(tarde.texto) && !/se bloquear|habrá |infracci|inasistencia/.test(tarde.texto));
+  const t2 = armar([cita("2026-11-28T16:00")]);
+  const tarde = (await ofrecerCancelar(ahora, t2.ops))!;
+  assert.ok(!tarde.avisar && t2.hechas.length === 1 && /Cancelé tu hora/.test(tarde.texto) && /bloqueada/.test(tarde.texto));
   const ida = (await ofrecerCancelar(ahora, { ...armar([]).ops, pasadaHoy: async () => cita("2026-11-28T10:00") }))!;
   assert.ok(ida.avisar && /Tu hora era/.test(ida.texto) && /3 horas de anticipación/.test(ida.texto));
   assert.equal(await ofrecerCancelar(ahora, armar([]).ops), null);
