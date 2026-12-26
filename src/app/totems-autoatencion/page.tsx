@@ -558,7 +558,7 @@ function Totem() {
           <img src={info.negocio.logo_url} alt={info.negocio.name} className="h-20 w-20 rounded-3xl bg-white object-contain p-2" />
         )}
         <p className="tt-mono text-lg uppercase tracking-[0.16em] text-white/60">{info.negocio.name}{(info.modulos || 1) > 1 && modulo ? ` · Módulo ${modulo}` : ""}</p>
-        {info.tema && <p className="tt-fiestas tt-mono ml-auto text-lg uppercase tracking-[0.16em]">· {textoFiestas(info.tema)} ·</p>}
+        {info.tema && <p className={`tt-fiestas tt-mono ml-auto uppercase tracking-[0.16em] ${info.tema === "ano_nuevo" ? "tt-display text-4xl font-bold" : "text-lg"}`}>· {textoFiestas(info.tema)} ·</p>}
       </header>
 
       {pantalla === "inicio" && (
