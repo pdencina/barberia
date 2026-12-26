@@ -20,7 +20,8 @@ const AGENDO_TILDE = /(?:^|\s)(?:re ?agendé|cambié (?:mi |la )(?:hora|cita))(?
 const CANCELO_TILDE = /(?:^|\s)(?:cancelé|anulé) (?:mi|la) (?:hora|cita|reserva)/i;
 const PEDIDO = /\b(por favor|porfa|porfavor|plis)\b/;
 const PAGO = /\b(abono|pago|pague|transfer\w*|luca\w*|plata|deposit\w*|monto|valor)\b/; // «cancelé» también es «pagué»
-const CAMINO = /\b(?:voy (?:en camino|saliendo|llegando|para alla)|estoy (?:afuera|llegando|en camino|abajo)|ya llegue|ando afuera)\b/;
+const CAMINO = /\b(?:voy (?:en camino|saliendo|llegando|para alla)|estoy (?:afuera|llegando|en camino|abajo)|ya llegue|ya llegamos|ya estamos (?:aqui|aca|afuera|abajo|en el local)|llegamos al (?:lugar|local)|ando afuera)\b/;
+const YA_LLEGO = /\b(?:ya llegue|ya llegamos|llegamos al (?:lugar|local)|ya estamos (?:aqui|aca|en el local))\b/;
 // «llego en 8 minutos», «voy a llegar en un rato»: aviso de llegada con plazo. Con una hora exacta («llego a las 7») puede ser un cambio: va a una persona.
 const LLEGO_EN = /\b(?:(?:ya )?(?:llego|llegare|llegamos|llegaremos|voy a llegar|estare llegando|casi llego)|llegando) (?:en|dentro de) (?:(?:unos|uno|un|\d{1,2}) ?)?(?:minutos?|mins?|rato|poquito|breve|nada)\b/;
 
@@ -43,6 +44,7 @@ export async function responderAviso(texto: string, hoy: string, telefono: strin
   if (!tipo) return null;
   if (tipo === "puerta") return "¡Disculpa la espera! 🙏 Le estoy avisando al equipo ahora para que te abran.";
   if (tipo === "mantengo") return "Perfecto, tu hora queda igual 🙌 ¡Te esperamos!";
+  if (tipo === "camino" && YA_LLEGO.test(normalizar(texto))) return "¡Genial, ya llegaste! 🙌 Tu profesional te atiende a tu hora.";
   if (tipo === "camino") return "¡Gracias por avisar! 🙌 Te esperamos.";
   let citas: { profesional: string; fecha: string; hora: string }[] | null = null;
   if (buscar) { try { citas = (await buscar({ telefono }))?.citas ?? []; } catch { citas = null; } }
