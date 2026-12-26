@@ -13,13 +13,13 @@ export interface OperacionesAgregar {
   cambiar: (citaId: string, servicio: ServicioCatalogo) => Promise<boolean>;
 }
 
-const PIDE = /\b(?:agreg\w+|anad\w+|sumar\w*|sumen|incluir\w*|incluye\w*|incluyan|ponme|hacer\w* tambien|tambien (?:quiero|quisiera|me gustaria)|cambiar (?:el |mi )?(?:corte|servicio))\b/;
+const PIDE = /\b(?:agreg\w+|anad\w+|sumar\w*|sumen|incluir\w*|incluye\w*|incluyan|ponme|hacer\w* tambien|tambien (?:quiero|quisiera|me gustaria)|cambiar (?:el |mi )?(?:modelo de )?(?:corte|servicio)|cejas? tambien)\b/;
 const NO = /\b(?:cuanto|precio|valor|sale|cuesta|no quiero|sin cejas|barba)\b/;
 
 export function pideAgregarCejas(texto: string): boolean {
   if (typeof texto !== "string" || texto.length > 220) return false;
   const t = normalizar(texto).replace(/ñ/g, "n").replace(/[!¡¿?.,;:]+/g, " ").replace(/\s+/g, " ").trim();
-  return /\bcejas\b/.test(t) && PIDE.test(t) && !NO.test(t);
+  return /\bcejas?\b/.test(t) && PIDE.test(t) && !NO.test(t);
 }
 
 const nombre = (s: string) => normalizar(s).replace(/\s*\+\s*/g, "+").replace(/\s+/g, " ").trim();
