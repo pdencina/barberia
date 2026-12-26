@@ -398,7 +398,8 @@ export function crearManejadoresWebhook(config: {
                       const avisar = async (motivo: string) => { if (!deps.consultas) return false; try { return await deps.consultas.abrir(n,p.remitenteHash,para,motivo.slice(0,300)); } catch { return false; } };
                       const op = opcionMenu(text), video = enlacesPedidos(text,datosNegocio?.negocio.linkReserva);
                       const archivo = deps.archivos && text.split(/\s+/).filter(Boolean).length <= 10 ? (deps.archivos.pedidos(text,datosNegocio?.negocio.linkReserva) as any[])[0] : undefined;
-                      if (op === 2 || esSoloSaludo(text) || (pideInfoCursoGeneral(text) && /\b(info\w*|saber|conocer|detalles?)\b/.test(normalizar(text)))) respuestaFaq = textoCurso();
+                      if (op === 2 || esSoloSaludo(text)) respuestaFaq = textoCurso();
+                      else if (pideInfoCursoGeneral(text) && /\b(info\w*|saber|conocer|detalles?)\b/.test(normalizar(text))) respuestaFaq = textoResumenCurso();
                       else if (/^(info|informacion|mas info|mas informacion)$/.test(normalizar(text).replace(/[^a-z ]/g," ").replace(/\s+/g," ").trim())) respuestaFaq = textoResumenCurso();
                       else if (op !== 5 && esNumeroEnCurso(text)) respuestaFaq = TEXTO_CURSO_NUMERO;
                       else if (video.length > 0) respuestaFaq = video[0];
@@ -580,7 +581,7 @@ export function crearManejadoresWebhook(config: {
                       else if (propia?.tipo === "reservar") { consulta = CONSULTA_POR_OPCION[1]; desdeMenu = true; }
                       else if (op === 4) { respuestaFaq = (deps.derivarAlTelefono && textoDerivacionTelefono(datosNegocio,"Perfecto, para otras consultas te atiende una persona del equipo.")) || RESPUESTA_OTRAS; derivarChat = true; }
                       else if (op === 3 && infoGeneral(datosNegocio)) { const info = infoGeneral(datosNegocio) as string; respuestaFaq = deps.conCta ? conLlamadaAReservar(info,datosNegocio?.negocio.linkReserva) : info; await contar("respuestas_automaticas"); }
-                      else if (op === 2 || (op === null && pideInfoCursoGeneral(text))) { respuestaFaq = textoCurso(); await contar("respuestas_automaticas"); }
+                      else if (op === 2 || (op === null && pideInfoCursoGeneral(text))) { respuestaFaq = op === 2 ? textoCurso() : textoResumenCurso(); await contar("respuestas_automaticas"); }
                       else if (op === 5) { respuestaFaq = textoManicure(); await contar("respuestas_automaticas"); } // sin reserva en curso, el 5 del menú es Manicure
                       else if (op !== null) {
                         // "1. Deseo reservar" cuando ya vio horas: se le pregunta con quién, en vez de repetir la misma lista.

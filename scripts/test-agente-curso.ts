@@ -48,7 +48,7 @@ import { crearManejadoresWebhook } from "../src/lib/agente/whatsapp-webhook";
     await h.POST(new Request("https://t.invalid/w", { method: "POST", body: b, headers: { "x-hub-signature-256": `sha256=${createHmac("sha256", "s").update(b).digest("hex")}` } }));
     return enviados.slice(antes).join("\n");
   };
-  assert.ok((await decir("info del curso")).includes("Sobre el curso"));
+  assert.ok((await decir("info del curso")).includes("CURSO DE BARBERÍA INICIAL"));
   for (const t of ["cuanto vale?", "que dias y a que hora?", "mi hijo tiene 12, puede?", "puedo cancelar con tarjeta?", "tienen cupo para enero?"]) assert.equal(await decir(t), "RESPUESTA DEL CURSO", t);
   assert.ok((await decir("hola")).includes("Sobre el curso"));
   await decir("quiero inscribirme"); assert.ok(consultas.some((c) => c.includes("quiere inscribirse")));
