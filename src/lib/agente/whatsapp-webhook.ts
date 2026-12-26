@@ -6,7 +6,7 @@ const INTENCION_AGENDAR = /\b(agendar|agendame|agendarme|reservar|reservame|rese
 import { conLlamadaAReservar } from "./cta";
 import { esTextoMenu, listaDeMenu, textoDerivacionTelefono, pideHumano, pideCambio, textoCambio, textoNoTexto, esCierreConversacion, textoDeCierre, esAfirmativoSuelto, TEXTO_AFIRMATIVO_SUELTO, esTextoCurso, textoResumenCurso, listaDeCurso, textoCurso, textoDeBoton, pideInfoCursoGeneral, TITULO_CURSO_SEGUIR } from "./menu";
 import { DEL_CURSO } from "./cta";
-import { enConversacionDeCurso, quiereInscribirse, TEXTO_CURSO_SI, TEXTO_CURSO_PENDIENTE } from "./curso";
+import { enConversacionDeCurso, quiereInscribirse, TEXTO_CURSO_SI, TEXTO_CURSO_PENDIENTE, TEXTO_CURSO_NUMERO, esNumeroEnCurso } from "./curso";
 import { negocioConArchivos } from "./archivos";
 import { enlacesPedidos } from "./archivos";
 import { opcionMenu, esSaludo, esSoloSaludo, esVolver, esConsultaLarga, textoMenu, infoGeneral, CONSULTA_POR_OPCION, RESPUESTA_OTRAS } from "./menu";
@@ -30,7 +30,7 @@ import { extraerEcosTelefono } from "./eco-telefono";
 import { nombreTrasSuHora } from "./mensaje-suelto";
 import { intencionDeDerivacion, esManipulacion, TEXTO_DERIVADO } from "./derivacion";
 import { origenesDelAviso, aceptaPromociones, TEXTO_ACEPTA_PROMOCIONES } from "./interesados";
-import { responderAviso, tipoDeAviso } from "./aviso-cliente";
+import { responderAviso, tipoDeAviso, estaAfuera } from "./aviso-cliente";
 import { pideAgregarCejas, agregarCejas, type OperacionesAgregar } from "./agregar-servicio";
 import { esPedidoGeneral, preguntaPreferencia, consultaDePreferencia } from "./pedir-hora";
 import { respuestaManicure, textoManicure, esTextoManicure, esRespuestaManicure, listaDeManicure, TITULO_MANICURE_SEGUIR } from "./manicure";
@@ -400,7 +400,7 @@ export function crearManejadoresWebhook(config: {
                       const archivo = deps.archivos && text.split(/\s+/).filter(Boolean).length <= 10 ? (deps.archivos.pedidos(text,datosNegocio?.negocio.linkReserva) as any[])[0] : undefined;
                       if (op === 2 || esSoloSaludo(text) || (pideInfoCursoGeneral(text) && /\b(info\w*|saber|conocer|detalles?)\b/.test(normalizar(text)))) respuestaFaq = textoCurso();
                       else if (/^(info|informacion|mas info|mas informacion)$/.test(normalizar(text).replace(/[^a-z ]/g," ").replace(/\s+/g," ").trim())) respuestaFaq = textoResumenCurso();
-                      else if (op === 4) respuestaFaq = "Perfecto. Escribe tu consulta sobre el curso en un solo mensaje y te respondemos por aquí.";
+                      else if (op !== 5 && esNumeroEnCurso(text)) respuestaFaq = TEXTO_CURSO_NUMERO;
                       else if (video.length > 0) respuestaFaq = video[0];
                       else if (typeof archivo?.caption === "string") respuestaFaq = archivo.caption;
                       else if (esCierreConversacion(text)) respuestaFaq = textoDeCierre(text);
@@ -496,7 +496,8 @@ export function crearManejadoresWebhook(config: {
                             respuestaFaq = av; reiniciado = true;
                             if (chat) { try { await chat.borrarEstado(n.tenantId,p.remitenteHash); } catch { /* sin memoria */ } }
                             const urgencia = { puerta: "está afuera y no le abren", problema: "tiene un problema con su hora", noasisto: "no va a asistir o quiere cancelar" }[String(tipoDeAviso(text)) as "puerta"];
-                            if (urgencia && deps.consultas) { try { await deps.consultas.abrir(n,p.remitenteHash,para,`🚨 URGENTE, ${urgencia}: ${text}`.slice(0,300),undefined,true); } catch { /* el aviso es un extra */ } }
+                            const aviso = estaAfuera(text) ? "{cliente} está afuera, ya le avisé que vamos de inmediato" : urgencia;
+                            if (aviso && deps.consultas) { try { await deps.consultas.abrir(n,p.remitenteHash,para,`🚨 URGENTE, ${aviso}: ${text}`.slice(0,300),undefined,true); } catch { /* el aviso es un extra */ } }
                             await contar("respuestas_automaticas");
                           }
                         }
