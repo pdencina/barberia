@@ -7,3 +7,6 @@
 [data-tema="ano_nuevo"] .tt-principal { background: #E8C872 !important; color: #111 !important; box-shadow: 0 8px 30px rgba(232, 200, 114, 0.3); }
 [data-tema="ano_nuevo"] .tt-boton { border-color: rgba(232, 200, 114, 0.3) !important; }
 [data-tema="ano_nuevo"] .tt-fiestas { color: #E8C872; }
+.tt-brillo { background: linear-gradient(100deg, #E8C872 30%, #FFF4CC 50%, #E8C872 70%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: ttBrillo 4s linear infinite; }
+@keyframes ttBrillo { from { background-position: 120% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .tt-brillo { animation: none; } }

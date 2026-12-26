@@ -546,7 +546,7 @@ function Totem() {
     <Fondo />
     <Fiestas tema={info.tema || null} />
     <main className={`${contenedor} select-none ${colorFondo.replace("bg-[#0A0A0A] ", "")}`} style={{ touchAction: "manipulation" }}>
-      <header className={`mb-6 flex items-center gap-6 ${info.tema ? "mt-16" : ""}`} onClick={() => {
+      <header className={`relative z-10 mb-6 flex items-center gap-6 ${info.tema === "navidad" ? "mt-16" : ""}`} onClick={() => {
         // Personal del local: 5 toques seguidos al nombre del negocio vuelven a pedir el código.
         const n = tocesLogo + 1; setTocesLogo(n);
         setTimeout(() => setTocesLogo(0), 3000);
@@ -558,13 +558,15 @@ function Totem() {
           <img src={info.negocio.logo_url} alt={info.negocio.name} className="h-20 w-20 rounded-3xl bg-white object-contain p-2" />
         )}
         <p className="tt-mono text-lg uppercase tracking-[0.16em] text-white/60">{info.negocio.name}{(info.modulos || 1) > 1 && modulo ? ` · Módulo ${modulo}` : ""}</p>
-        {info.tema && <p className="tt-fiestas tt-mono ml-auto text-lg uppercase tracking-[0.16em]">· {textoFiestas(info.tema)} ·</p>}
+        {info.tema && !(info.tema === "ano_nuevo" && pantalla === "inicio") && <p className={`tt-fiestas tt-mono ml-auto uppercase tracking-[0.16em] ${info.tema === "ano_nuevo" ? "tt-display text-4xl font-bold" : "text-lg"}`}>· {textoFiestas(info.tema)} ·</p>}
       </header>
 
       {pantalla === "inicio" && (
         <section className="grid flex-1 items-center gap-x-20 gap-y-8 md:grid-cols-[1fr_1.1fr]">
           <div>
-            <p className="tt-mono mb-4 text-lg uppercase tracking-[0.16em] text-white/60">Autoatención</p>
+            {info.tema === "ano_nuevo"
+              ? <p className="tt-display tt-brillo mb-4 text-7xl font-bold leading-tight">¡Feliz 2027!</p>
+              : <p className="tt-mono mb-4 text-lg uppercase tracking-[0.16em] text-white/60">Autoatención</p>}
             <h1 className="tt-display text-8xl font-semibold leading-[1.02] tracking-tight">Bienvenido.</h1>
             <p className="tt-display mt-5 text-5xl font-medium leading-tight text-white/60">¿Cómo te podemos ayudar?</p>
           </div>
