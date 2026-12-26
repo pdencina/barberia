@@ -131,8 +131,9 @@ const PIDE_INFO_CURSO = /\b(info|informacion|saber|conocer|detalles?|del curso|s
 /** "información del curso", "quiero saber del curso", "del curso": pide el curso en general (sin una pregunta concreta). */
 export function pideInfoCursoGeneral(texto: string): boolean {
   const n = normalizar(texto).replace(/[!¡¿?.,]+/g, " ").replace(/\s+/g, " ").trim();
-  const w = n.split(" ").filter(Boolean);
-  return w.length >= 2 && w.length <= 7 && /\bcurso\b/.test(n) && PIDE_INFO_CURSO.test(n) && !/\b(precio|cuesta|cuanto|valor|malla|temario|video|fecha|cuando|horario|donde|cupo|abono|certificad\w*|edad|requisito\w*)\b/.test(n);
+  // El saludo no cuenta: "Hola, quiero información sobre el curso de barbería" es la misma pregunta.
+  const w = n.replace(/^(?:(?:hola|holi|buenas|buenos dias|buen dia|buenas tardes|buenas noches) )+/, "").split(" ").filter(Boolean);
+  return w.length >= 2 && w.length <= 12 && /\bcurso\b/.test(n) && PIDE_INFO_CURSO.test(n) && !/\b(precio|cuesta|cuanto|valor|malla|temario|video|fecha|cuando|horario|donde|cupo|abono|certificad\w*|edad|requisito\w*)\b/.test(n);
 }
 
 /** Piloto con número aparte: cuando una persona debe intervenir, el cliente va al número real del negocio (donde sí hay quien responda).

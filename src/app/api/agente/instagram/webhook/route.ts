@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { notify } from "@/lib/notify";
 import { crearIaNegocio } from "@/lib/agente/ia-negocio";
 import { esConsultable } from "@/lib/agente/whatsapp-webhook";
-import { esTextoCurso, textoCurso } from "@/lib/agente/menu";
+import { esTextoCurso, textoCurso, textoResumenCurso, pideInfoCursoGeneral } from "@/lib/agente/menu";
 import { tenantAlumnos as tenantCurso } from "@/lib/alumnos";
 import { extraerComentariosInstagram, pideCurso, publicacionEsDeCurso, leyendaPublicacion, textoPrivadoCurso, enviarPrivadoPorComentario, responderComentario, RESPUESTA_PUBLICA_CURSO, TITULO_RESUMEN_CURSO, type ComentarioInstagram } from "@/lib/agente/instagram-comentarios";
 import { tenantAlumnos } from "@/lib/alumnos";
@@ -81,7 +81,8 @@ export async function POST(req: NextRequest) {
       // Pregunta directa del curso: se responde con la IA del curso; si no tiene el dato (p. ej. cupos), se muestran las opciones y se avisa al equipo.
       let avisarCurso = false;
       if (respuesta === null && menu === null && tenantId === tenantCurso() && preguntaDeCurso(m.texto)) {
-        try { respuesta = await Promise.race([crearIaNegocio(db)(tenantId, m.texto, datos, hash, { soloCurso: true }), new Promise<null>((r) => setTimeout(() => r(null), 26000))]); } catch { respuesta = null; }
+        if (pideInfoCursoGeneral(m.texto)) respuesta = textoResumenCurso().replace("📄 Te dejo también la *MALLA* del curso en PDF 👇\n\n", "");
+        else try { respuesta = await Promise.race([crearIaNegocio(db)(tenantId, m.texto, datos, hash, { soloCurso: true }), new Promise<null>((r) => setTimeout(() => r(null), 26000))]); } catch { respuesta = null; }
         if (respuesta === null) { respuesta = textoCurso(); avisarCurso = true; }
       }
       // Sin respuesta fija: la misma IA de WhatsApp (contexto del negocio, memoria de la conversación, topes de uso).
