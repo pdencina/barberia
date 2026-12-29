@@ -1,5 +1,5 @@
 # Cómo conectan otros negocios su agente con su WhatsApp (29 dic 2026)
-Leída completa: la página oficial de Meta sobre coexistencia. Lo demás viene de resúmenes de búsqueda de los centros de ayuda: sirve de guía, pero no se abrió página por página.
+Páginas abiertas: las de Meta (coexistencia, precios y alta de clientes), Wati, respond.io, SendPulse y AgendaPro. ManyChat bloquea la lectura automática: lo suyo, y lo de Fresha y Booksy, viene de resúmenes de búsqueda.
 
 ## En simple
 Casi todos hacen lo mismo: el dueño aprieta **Conectar**, entra con su Facebook (o escanea un QR), confirma en su app WhatsApp Business y queda con **el mismo número en el celular y en el agente** («coexistencia»). No se cambia de número ni se compra un chip.
@@ -15,14 +15,25 @@ Casi todos hacen lo mismo: el dueño aprieta **Conectar**, entra con su Facebook
 **Qué se pierde:** listas de difusión (quedan de solo lectura), mensajes temporales, fotos de una sola vista y ubicación en vivo en chats de a dos. WhatsApp Web se desvincula y hay que volver a vincularlo. Los grupos siguen en el celular, pero el agente no los ve.
 
 ## Cómo lo hace cada producto
-| Producto | Pasos | Si alguien responde desde el celular | Costo y quién paga a Meta | Ojo |
+| Producto | Pasos y requisitos | Si alguien responde desde el celular | Costo y quién paga a Meta | Ojo |
 |---|---|---|---|---|
-| [ManyChat](https://help.manychat.com/hc/en-us/articles/19006109300508-Connect-your-WhatsApp-number-to-Manychat-with-Coexistence-BETA) | Ajustes, WhatsApp, Conectar, código en la app | En su [comunidad](https://community.manychat.com/general-q-a-43/automation-not-stopping-in-whatsapp-coexistence-mode-7914) reportan que el bot **no** se detiene; solo si se responde desde ManyChat | No confirmado | Piden revisar las respuestas automáticas de la app: chocan con el bot |
-| [Wati](https://support.wati.io/en/articles/11822421-how-to-connect-your-whatsapp-number-to-wati-via-whatsapp-coexistence-coex) | 5 pasos y un QR; pregunta si traer los chats | No confirmado | No confirmado | Puede perderse la insignia de verificación pagada de la app |
-| [respond.io](https://respond.io/help/whatsapp/whatsapp-coexistence) | Agregar canal, Conectar app, entrar con Facebook | No confirmado | Lo de la app sigue gratis; quién paga la API, no confirmado | Hay que abrir la app al menos cada 14 días o se desconecta |
-| [SendPulse](https://sendpulse.com/knowledge-base/chatbot/whatsapp/coexistence) | Conectar WhatsApp en «Manage bots» | No confirmado | Paga el negocio por lo que se manda por la API, [aparte del plan](https://sendpulse.com/pricing/messengers) | Cierra WhatsApp Web en los demás equipos |
-| [Fresha](https://www.fresha.com/for-business/features/ai-concierge) y [Booksy](https://biz.booksy.com/en-us/features/ai-receptionist) | Mantienen el número; Booksy (beta) desvía **llamadas** | No aplica | No confirmado | No encontramos un paso a paso para WhatsApp |
-| AgendaPro | No encontramos documentación pública | | | |
+| [ManyChat](https://help.manychat.com/hc/en-us/articles/19006109300508) (sin abrir) | Ajustes, WhatsApp, Conectar, código en la app | En su [comunidad](https://community.manychat.com/general-q-a-43/automation-not-stopping-in-whatsapp-coexistence-mode-7914) reportan que el bot **no** se detiene | ManyChat lo cobra de la billetera del cliente, sin recargo (según su ayuda, por resumen) | Hay que apagar las respuestas automáticas de la app |
+| [Wati](https://support.wati.io/en/articles/11822421) (dic 2026) | 6 a 9 pasos. Portafolio de Meta y app 2.24.17 | No lo dice | Wati factura los mensajes; pide **no** poner tarjeta directa en Meta | Los grupos no se sincronizan; abrir la app cada 14 días |
+| [respond.io](https://respond.io/help/whatsapp/whatsapp-coexistence) | 4 pasos. Meta revisa antigüedad y calidad de la cuenta | El mensaje aparece, pero no activa automatizaciones | Lo de la app no paga WhatsApp; esos contactos sí cuentan para el plan | No trae contactos ni historial; abrir la app cada 14 días |
+| [SendPulse](https://sendpulse.com/knowledge-base/chatbot/whatsapp/coexistence) (oct 2026) | Unas 6 pantallas con QR, desde un computador | Aparece en SendPulse; no dice si el bot se calla | SendPulse cobra según su tarifa | Llamadas, catálogo y grupos solo en la app; se cierran los demás equipos |
+| [AgendaPro](https://agendapro.com/es/ia-para-agendar-citas) | «Conecta tu WhatsApp»; no publica los pasos | No lo dice | No lo dice | Solo hay páginas comerciales |
+| [Fresha](https://www.fresha.com/for-business/features/ai-concierge) y [Booksy](https://biz.booksy.com/en-us/features/ai-receptionist) (sin abrir) | Booksy (beta) desvía **llamadas** | No aplica | No confirmado | Sin paso a paso para WhatsApp |
+
+Ninguno publica cuántos minutos demora la conexión completa.
+
+## Cuánto cobra Meta (cambió el 1 de octubre de 2026)
+Fuente: [precios de Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing) y [mensajes sin plantilla](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/non-template-messages/).
+1. Las respuestas normales del agente («mensajes de servicio») **ya no son gratis**: cada número tiene **1.000 entregadas gratis al mes** y desde ahí Meta cobra cada una, al mismo precio que un mensaje de utilidad.
+2. Las plantillas de utilidad (recordatorios) se cobran siempre, también dentro de las 24 horas. Antes ahí eran gratis.
+3. **Sin tarjeta cargada en Meta, al pasar las 1.000 gratis las respuestas dejan de llegar.**
+4. Quien escribe desde un anuncio a WhatsApp abre una ventana sin cobro de hasta 7 días desde que el negocio responde.
+5. Cada negocio conectado debe [agregar su tarjeta](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-customers-as-a-tech-provider) en WhatsApp Manager > Agregar método de pago. Es el último paso y lo hace el negocio.
+6. Chile tiene tarifa propia en pesos. El monto no lo pudimos confirmar: está en un archivo para descargar en la página de precios. El 1 de enero de 2027 hay tarifas nuevas.
 
 ## Qué conviene para re-booking
 1. **Coexistencia con el número de siempre**, y que la cuenta y la tarjeta de Meta sean del negocio (ya decidido: Nico nunca paga lo de otro).
@@ -38,6 +49,8 @@ Casi todos hacen lo mismo: el dueño aprieta **Conectar**, entra con su Facebook
 2. En Vercel: `NEXT_PUBLIC_META_APP_ID`, `NEXT_PUBLIC_META_ES_CONFIG_ID` y `NEXT_PUBLIC_META_ES_COEXISTENCIA=1`.
 3. Confirmar en Meta la suscripción a `history`, `smb_app_state_sync`, `smb_message_echoes` y `account_update`.
 4. Probar la ventana con la versión 4 (hoy el botón pide la configuración antigua y Meta la corre como v4).
-5. Avisos antes de conectar (punto 4 de arriba) y detectar si el número se desconectó.
+5. Detectar si el número se desconectó: Meta avisa por `account_update` con `PARTNER_REMOVED` (por ejemplo, tras unos 14 días sin abrir la app). Hoy re-booking no lo lee.
 6. Plantillas de recordatorio y confirmación en la cuenta de cada negocio.
-7. No confirmado: si Chile tiene alguna restricción y en qué paso el negocio agrega su tarjeta. Se ve en la primera prueba real.
+7. Que el agente parta apagado al conectar: hoy queda encendido, porque el traspaso de chats anteriores lo necesita. El botón ahora lo avisa.
+
+**Hecho el 29 dic:** los avisos antes de conectar y el paso de la tarjeta ya salen en el botón y en Preguntas del agente > «Empezar». Las páginas de Meta que leímos no excluyen a Chile. El botón ya manda los valores que muestra el ejemplo oficial de coexistencia.

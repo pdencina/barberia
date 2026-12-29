@@ -9,6 +9,21 @@ const VERSION = process.env.NEXT_PUBLIC_META_GRAPH_VERSION || "v25.0";
 
 declare global { interface Window { FB?: any; fbAsyncInit?: () => void } }
 
+// Lo que exige Meta y lo que cambia al conectar (fuentes en docs/agente/INVESTIGACION-CONECTAR-WHATSAPP.md).
+const ANTES = COEXISTENCIA ? [
+  "Usa la app WhatsApp Business actualizada en el celular (no el WhatsApp normal) y tenlo a mano.",
+  "Hazlo desde un computador, con el Facebook que administra tu negocio.",
+  "Apaga el saludo y el mensaje de ausencia de la app: responderían dos veces.",
+  "Al conectar, el agente empieza a responder de inmediato.",
+  "WhatsApp Web se cierra (lo vuelves a vincular) y las listas de difusión quedan solo para leer.",
+  "Abre la app al menos una vez cada 14 días o Meta la desconecta.",
+  "Agrega tu tarjeta en Meta: los mensajes se cobran a tu negocio.",
+] : [
+  "Hazlo desde un computador, con el Facebook que administra tu negocio.",
+  "Al conectar, el agente empieza a responder de inmediato.",
+  "Agrega tu tarjeta en Meta: los mensajes se cobran a tu negocio.",
+];
+
 function cargarSdk(): Promise<void> {
   return new Promise((ok) => {
     if (window.FB) return ok();
@@ -58,7 +73,7 @@ export default function ConectarWhatsapp({ alTerminar }: { alTerminar?: () => vo
         const r = await fetch("/api/agente/conectar-whatsapp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, phoneNumberId, wabaId, reemplazar: confirmar.current }) });
         const j = await r.json().catch(() => ({}));
         setOcupado(false);
-        setEstado(r.ok ? { ok: true, t: "¡Listo! WhatsApp conectado." } : { ok: false, t: j.error || "No se pudo conectar" });
+        setEstado(r.ok ? { ok: true, t: "¡Listo! WhatsApp conectado. Falta un paso: agrega tu tarjeta en Meta para que no se corten las respuestas." } : { ok: false, t: j.error || "No se pudo conectar" });
         if (r.ok) alTerminar?.();
       }, 1500);
     }, { config_id: CONFIG_ID, response_type: "code", override_default_response_type: true, extras: { setup: {}, featureType: COEXISTENCIA ? "whatsapp_business_app_onboarding" : "", sessionInfoVersion: "3" } });
@@ -68,6 +83,13 @@ export default function ConectarWhatsapp({ alTerminar }: { alTerminar?: () => vo
     <div className="rounded-xl border border-gray-100 dark:border-white/10 bg-white dark:bg-brand-white px-4 py-3 space-y-2">
       <p className="text-sm font-semibold">Conecta tu WhatsApp</p>
       <p className="text-xs text-brand-gray">Con tu número de siempre.</p>
+      <details className="text-xs text-brand-gray">
+        <summary className="cursor-pointer font-semibold text-brand-blue">Antes de conectar</summary>
+        <ol className="mt-1.5 list-decimal space-y-1 pl-4">
+          {ANTES.map((x) => <li key={x}>{x}</li>)}
+        </ol>
+        <p className="mt-1.5">Deja todo listo y prueba el agente en <a href="/dashboard/whatsapp-preguntas" className="font-semibold text-brand-blue">Preguntas del agente</a>.</p>
+      </details>
       <button onClick={conectar} disabled={ocupado} className="rounded-full bg-[#25D366] px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-60">{ocupado ? "Conectando..." : "Conectar WhatsApp"}</button>
       {estado && <p className={`text-xs ${estado.ok ? "text-green-600" : "text-red-500"}`}>{estado.t}</p>}
     </div>
