@@ -1,3 +1,4 @@
+import { enviarSeguimientosCurso } from "@/lib/agente/seguimiento-curso";
 import { tokenDeNegocio } from "@/lib/agente/token-meta";
 import { enviarSeguimientos } from "@/lib/agente/seguimiento-reserva";
 import { enviarAprendizajeDiario } from "@/lib/agente/aprender-diario";
@@ -117,6 +118,8 @@ export async function GET(req: Request) {
     catch (e) { console.error("[agente] avisos de confirmación:", e instanceof Error ? e.message : "error"); }
     try { await enviarSeguimientos(createAdminSupabase()); }
     catch (e) { console.error("[agente] seguimiento de reservas:", e instanceof Error ? e.message : "error"); }
+    try { await enviarSeguimientosCurso(createAdminSupabase()); }
+    catch (e) { console.error("[agente] seguimiento del curso:", e instanceof Error ? e.message : "error"); }
     try { await enviarAprendizajeDiario(createAdminSupabase()); }
     catch (e) { console.error("[agente] aprendizaje diario:", e instanceof Error ? e.message : "error"); }
   }

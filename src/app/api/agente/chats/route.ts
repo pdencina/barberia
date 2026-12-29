@@ -1,3 +1,4 @@
+import { negocioConArchivos } from "@/lib/agente/archivos";
 import { fichaDelContacto } from "@/lib/agente/ficha";
 import { esMarcaPausa, MARCA_PAUSA } from "@/lib/agente/pausa";
 import { NextRequest, NextResponse } from "next/server";
@@ -23,12 +24,14 @@ export async function GET(req: NextRequest) {
   const c = await contextoChats(req); if ("error" in c) return c.error;
   const db = createAdminSupabase();
   const ajuste = (columna: string) => db.from("agent_whatsapp_settings").select(columna).eq("tenant_id", c.tenantId).maybeSingle() as unknown as Promise<any>;
-  const [, ajustes, comp, cer, seg] = await Promise.all([purgarChats(db), ajuste("registrar_chats"), ajuste("comprension"), ajuste("cerebro"), ajuste("seguimiento_reservas")]);
+  const [, ajustes, comp, cer, seg, segCurso, negocio] = await Promise.all([purgarChats(db), ajuste("registrar_chats"), ajuste("comprension"), ajuste("cerebro"), ajuste("seguimiento_reservas"), ajuste("seguimiento_curso"), db.from("tenants").select("slug").eq("id", c.tenantId).maybeSingle()]);
   if (ajustes.error && falta(ajustes.error)) return NextResponse.json({ error: "Falta aplicar la migración 020" }, { status: 409 });
   const registrando = ajustes.data?.registrar_chats === true;
   const comprension = comp.error ? null : comp.data?.comprension === true; // null = falta la migración 188
   const cerebro = cer.error ? null : cer.data?.cerebro === true; // null = falta la migración 225
   const seguimiento = seg.error ? null : seg.data?.seguimiento_reservas === true; // null = falta la migración 226
+  // Solo para el negocio que tiene curso cargado; null = no lo tiene, o falta la migración 227.
+  const seguimientoCurso = segCurso.error || !negocioConArchivos(`https://www.re-booking.cl/b/${negocio.data?.slug ?? ""}`) ? null : segCurso.data?.seguimiento_curso === true;
   const contacto = req.nextUrl.searchParams.get("contacto");
   if (contacto) {
     if (!/^[a-f0-9]{16,128}$/.test(contacto)) return NextResponse.json({ error: "Conversación no válida" }, { status: 400 });
@@ -86,7 +89,7 @@ export async function GET(req: NextRequest) {
   const conversaciones = lista.map((g) => ({ ...g,
     espera: duenos.has(String(g.telefono)) ? null : esperaDe(porContacto.get(g.contacto) ?? [], motivos.get(g.contacto)),
     ultimoCliente: (porContacto.get(g.contacto) ?? []).find((m) => m.direccion === "entrante")?.created_at ?? null, pausado: pausados.has(g.contacto), porConfirmar: g.telefono ? (porConfirmar.get(g.telefono) ?? null) : null, etiquetas: duenos.has(String(g.telefono)) ? [] : etiquetasDe(porContacto.get(g.contacto) ?? [], abiertas.has(g.contacto), ahora, dia), ultimo: { texto: String(g.ultimo.texto).slice(0, 140), direccion: g.ultimo.direccion, created_at: g.ultimo.created_at }, cliente: g.telefono ? (nombres.get(g.telefono) ?? nombres.get(g.telefono.replace(/^56/, "")) ?? null) : null }));
-  return NextResponse.json({ registrando, comprension, cerebro, seguimiento, iaAgotada: await sinTokens(db, c.tenantId), dias: DIAS_CONSERVAR_CHATS, conversaciones, resumen });
+  return NextResponse.json({ registrando, comprension, cerebro, seguimiento, seguimientoCurso, iaAgotada: await sinTokens(db, c.tenantId), dias: DIAS_CONSERVAR_CHATS, conversaciones, resumen });
 }
 
 // Enciende o apaga el guardado de conversaciones del negocio.
@@ -110,6 +113,12 @@ export async function PATCH(req: NextRequest) {
     if (u.error) return falta(u.error) ? NextResponse.json({ error: "Falta aplicar la migración 226" }, { status: 409 }) : NextResponse.json({ error: "No se pudo guardar" }, { status: 500 });
     if (!u.data) return NextResponse.json({ error: "El agente de WhatsApp no está activado en este negocio" }, { status: 404 });
     return NextResponse.json({ seguimiento: body.seguimiento });
+  }
+  if (typeof body?.seguimientoCurso === "boolean") {
+    const u = await createAdminSupabase().from("agent_whatsapp_settings").update({ seguimiento_curso: body.seguimientoCurso }).eq("tenant_id", c.tenantId).select("tenant_id").maybeSingle();
+    if (u.error) return falta(u.error) ? NextResponse.json({ error: "Falta aplicar la migración 227" }, { status: 409 }) : NextResponse.json({ error: "No se pudo guardar" }, { status: 500 });
+    if (!u.data) return NextResponse.json({ error: "El agente de WhatsApp no está activado en este negocio" }, { status: 404 });
+    return NextResponse.json({ seguimientoCurso: body.seguimientoCurso });
   }
   if (typeof body?.registrar !== "boolean") return NextResponse.json({ error: "Indica registrar: true o false" }, { status: 400 });
   const r = await createAdminSupabase().from("agent_whatsapp_settings").update({ registrar_chats: body.registrar }).eq("tenant_id", c.tenantId).select("tenant_id").maybeSingle();
