@@ -12,7 +12,7 @@ export const PROPOSITO_RECORDATORIO_CITA = "recordatorio-cita-v1";
 /** El segundo mensaje ("no has respondido"): responder citándolo vale igual que la confirmación. */
 export const PROPOSITO_AVISO_CANCELACION = "aviso-cancelacion-v1";
 export type MotivoAccionCita = "ok" | "ya_estaba" | "fuera_de_plazo" | "estado_no_permitido" | "no_encontrada";
-export interface ResultadoAccionCita { motivo: MotivoAccionCita }
+export interface ResultadoAccionCita { motivo: MotivoAccionCita; /** Qué hora se confirmó o canceló, para decírselo al cliente. */ cuando?: { fecha: string; hora: string } }
 // Contexto resuelto por el servidor después de autenticar al remitente. Nunca usar ids del texto recibido.
 export interface ContextoAccionCita { tenantId: string; clienteId: string; referenciaRecordatorio: string }
 export interface CitaAccion {
@@ -34,6 +34,7 @@ export class MigracionAccionesCitaPendiente extends Error {
   constructor() { super("Falta aplicar la migración 005"); }
 }
 const resultado = (motivo: MotivoAccionCita): ResultadoAccionCita => ({ motivo });
+const hecho = (motivo: MotivoAccionCita, c: CitaAccion): ResultadoAccionCita => ({ motivo, cuando: { fecha: String(c.date).slice(0, 10), hora: String(c.start_time).slice(11, 16) } });
 const propia = (c: CitaAccion | null, contexto: ContextoAccionCita): c is CitaAccion =>
   !!c && c.tenant_id === contexto.tenantId && c.client_id === contexto.clienteId;
 
@@ -65,7 +66,7 @@ async function ejecutar(contexto: ContextoAccionCita, deps: DependenciasAcciones
   if (!propia(cita, contexto)) return resultado("no_encontrada");
   const restante = anticipacion(cita, deps.ahora());
   if (!Number.isFinite(restante) || restante <= 0) return resultado("fuera_de_plazo");
-  if (cita.status === destino) return resultado("ya_estaba");
+  if (cita.status === destino) return hecho("ya_estaba", cita);
   if (cita.status !== "scheduled" && !(destino === "cancelled" && cita.status === "confirmed")) return resultado("estado_no_permitido");
   if (destino === "cancelled" && restante < HORAS_MIN_CANCELAR * 60 * 60 * 1000) return resultado("fuera_de_plazo");
   if (!await deps.repo.transicionar(cita, destino)) {
@@ -73,7 +74,7 @@ async function ejecutar(contexto: ContextoAccionCita, deps: DependenciasAcciones
     return resultado(propia(actual, contexto) && actual.id === cita.id && actual.status === destino ? "ya_estaba" : "estado_no_permitido");
   }
   if (destino === "cancelled") await avisoCancelacion(cita, deps);
-  return resultado("ok");
+  return hecho("ok", cita);
 }
 export function confirmarCitaPropia(contexto: ContextoAccionCita, deps: DependenciasAccionesCita): Promise<ResultadoAccionCita> {
   return ejecutar(contexto, deps, "confirmed");

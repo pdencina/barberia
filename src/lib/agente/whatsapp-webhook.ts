@@ -369,7 +369,9 @@ export function crearManejadoresWebhook(config: {
                 if ((tipo === "confirmar" || confirmoConSi) && deps.buscarCitas) {
                   try { const cod = (await deps.buscarCitas(n.tenantId,{ telefono: para }))?.codigo; if (typeof cod === "string" && /^[A-Za-z0-9]{3,12}$/.test(cod.trim())) lineaCodigo = `\n\n*Tu código de reserva es: ${cod.trim().toUpperCase()}*`; } catch { /* sin código: el mensaje sale igual */ }
                 }
-                await responder(tipo === "confirmar" || confirmoConSi ? `Tu cita está confirmada.${lineaCodigo}` : "Tu cita está cancelada.");
+                // Con dos horas reservadas hay que decir cuál quedó confirmada o cancelada.
+                const c = res.cuando, cual = c ? `\n📅 ${textoDeFecha(c.fecha,ahoraChile(deps.ahora()).fecha)} a las *${horaAmPm(c.hora)}*` : "";
+                await responder(tipo === "confirmar" || confirmoConSi ? `Tu cita está confirmada.${cual}${lineaCodigo}` : `Tu cita está cancelada.${cual}`);
               } else if (confirmaSinVinculo) {
                 totals.acciones++;
                 await responder(confirmaSinVinculo);
