@@ -2,9 +2,9 @@
 
 import { CanalIcono } from "@/components/canal-icono";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MessageCircle, ArrowLeft, Bot, UserRound, RefreshCw, Send, Sparkles, Image as ImagenIcono, Pause, Play, Maximize2, Minimize2, GraduationCap, Paperclip, Search, Settings2, CheckCheck, ExternalLink } from "lucide-react";
+import { MessageCircle, ArrowLeft, Bot, UserRound, RefreshCw, Send, Sparkles, Image as ImagenIcono, Pause, Play, Maximize2, Minimize2, GraduationCap, Paperclip, Search, Settings2, CheckCheck, ExternalLink, Megaphone } from "lucide-react";
 import { esMarcaPausa, estaPausado, medioDeTexto } from "@/lib/agente/pausa";
-import { opcionesEnviadas, pasaFiltro, textoTocado, type FiltroBandeja, type TemaChat } from "@/lib/agente/bandeja";
+import { agruparPorAnuncio, opcionesEnviadas, ordenarBandeja, pasaFiltro, textoTocado, type FiltroBandeja, type Publicidad, type TemaChat } from "@/lib/agente/bandeja";
 import { Panel } from "@/components/ui/premium";
 import { AprenderPanel } from "@/components/whatsapp/aprender-panel";
 import { ProbarAgente } from "@/components/whatsapp/probar-agente";
@@ -19,10 +19,10 @@ const ETIQUETAS: { clave: Etiqueta; titulo: string; corto: string; color: string
 ];
 type Filtro = FiltroBandeja | "confuso";
 const FILTROS: { clave: Filtro; titulo: string }[] = [
-  { clave: "persona", titulo: "Te necesitan" }, { clave: "conversaciones", titulo: "Conversaciones" }, { clave: "curso", titulo: "Curso" }, { clave: "cita", titulo: "Citas" },
+  { clave: "persona", titulo: "Te necesitan" }, { clave: "conversaciones", titulo: "Conversaciones" }, { clave: "publicidad", titulo: "Publicidad" }, { clave: "curso", titulo: "Curso" }, { clave: "cita", titulo: "Citas" },
   { clave: "confuso", titulo: "No entendidas" }, { clave: "confirmaciones", titulo: "Solo confirmaciones" },
 ];
-interface Conv { tema?: TemaChat; soloConfirmacion?: boolean; caliente?: boolean; espera?: { motivo: string; desde: string; urgente: boolean } | null; ultimoCliente?: string | null; canal?: "whatsapp" | "instagram"; usuario?: string | null; pausado?: boolean; porConfirmar?: string | null; etiquetas?: Etiqueta[]; contacto: string; telefono: string | null; cliente: string | null; total: number; entrantes: number; ultimo: { texto: string; direccion: "entrante" | "saliente"; created_at: string } }
+interface Conv { publicidad?: Publicidad | null; tema?: TemaChat; soloConfirmacion?: boolean; caliente?: boolean; espera?: { motivo: string; desde: string; urgente: boolean } | null; ultimoCliente?: string | null; canal?: "whatsapp" | "instagram"; usuario?: string | null; pausado?: boolean; porConfirmar?: string | null; etiquetas?: Etiqueta[]; contacto: string; telefono: string | null; cliente: string | null; total: number; entrantes: number; ultimo: { texto: string; direccion: "entrante" | "saliente"; created_at: string } }
 interface Ficha { cliente: string | null; proximas: { inicio: string; profesional: string; estado: string }[]; ultima?: { inicio: string; profesional: string; estado: string } | null; interesado: { tema: string; primeraVez: string; origen: string | null; mensajes: number } | null }
 interface Msg { id: string; direccion: "entrante" | "saliente"; tipo: string; texto: string; created_at: string }
 
@@ -35,8 +35,6 @@ const cuando = (inicio: string) => { const [d, h] = inicio.split("T"); const [y,
 const TEMAS_FICHA: Record<string, string> = { curso: "el curso", barberia: "la barbería", otro: "información general" };
 const VENTANA_MS = 24 * 3600000; // WhatsApp e Instagram solo dejan responder hasta 24 h después del último mensaje del cliente
 const sinTildes = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-/** Primero los que esperan a una persona: lo urgente, quien quiere inscribirse al curso y, después, quien lleva más tiempo esperando. */
-const ordenar = (l: Conv[]) => { const e = (c: Conv) => (c.etiquetas?.includes("persona") ? (c.espera?.urgente ? 0 : c.caliente ? 1 : 2) : 3); return [...l].sort((a, b) => e(a) - e(b) || (e(a) < 3 ? (a.espera?.desde ?? "").localeCompare(b.espera?.desde ?? "") : 0)); };
 const hace = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); return m < 1 ? "ahora" : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.floor(m / 60)} h` : `hace ${Math.floor(m / 1440)} d`; };
 
 export default function WhatsappChatsPage() {
@@ -85,6 +83,8 @@ export default function WhatsappChatsPage() {
   const ultimoCliente = [...mensajes].reverse().find((m) => m.direccion === "entrante")?.created_at ?? vigente?.ultimoCliente ?? null;
   const puedeEscribir = !ultimoCliente || Date.now() - Date.parse(ultimoCliente) < VENTANA_MS;
   const pausadoAhora = mensajes.length ? estaPausado([...mensajes].reverse()) : !!elegida?.pausado;
+
+  const verTodos = () => { setElegida(null); setFiltro("conversaciones"); setCanalFiltro("todos"); setBuscar(""); };
 
   const cargar = useCallback(async () => {
     const r = await fetch(`/api/agente/chats${todo.current ? "?todo=1" : ""}`, { cache: "no-store" }); const j = await r.json().catch(() => ({}));
@@ -239,6 +239,27 @@ export default function WhatsappChatsPage() {
     setComprension(!!j.comprension);
   }
 
+  const visibles = ordenarBandeja(convs ?? []).filter((c) => (!buscar.trim() || sinTildes(nombreConv(c)).includes(sinTildes(buscar.trim())) || (/\d{3}/.test(buscar) && (c.telefono ?? "").includes(buscar.replace(/\D/g, "")))) && (!!buscar.trim() || enFiltro(c, filtro)) && (canalFiltro === "todos" || (c.canal ?? "whatsapp") === canalFiltro));
+  const filaConv = (c: Conv) => (
+      <div key={c.contacto}>
+      <button onClick={() => setElegida(c)} className={`w-full rounded-xl border px-3 py-2 text-left transition-colors ${elegida?.contacto === c.contacto ? "border-brand-blue bg-brand-blue/5" : "border-gray-100 hover:border-brand-blue/40 dark:border-white/10"}`}>
+        <div className="flex items-baseline justify-between gap-2"><span className="flex min-w-0 items-center gap-1.5"><CanalIcono canal={c.canal ?? "whatsapp"} className="h-4 w-4 flex-shrink-0" /><span className="truncate text-sm font-semibold text-brand-dark">{nombreConv(c)}</span></span><span className="flex-shrink-0 text-[11px] text-brand-gray">{hace(c.ultimo.created_at)}</span></div>
+        {c.cliente && <p className="text-[11px] text-brand-gray">{contactoConv(c)}</p>}
+        {c.etiquetas?.includes("persona") && c.espera
+          ? <p className="mt-0.5 line-clamp-2 text-xs text-brand-dark">{c.espera.urgente ? "🚨 " : ""}{c.espera.motivo}</p>
+          : <p className="mt-0.5 truncate text-xs text-brand-gray">{c.ultimo.direccion === "saliente" ? "🤖 " : ""}{c.ultimo.texto}</p>}
+        {(c.publicidad || c.tema || (c.etiquetas && c.etiquetas.length > 0)) && <div className="mt-1 flex flex-wrap gap-1">{c.caliente && <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800">🔥 Quiere su cupo</span>}{c.publicidad && <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-800"><Megaphone className="h-3 w-3 flex-shrink-0" /><span className="truncate">{c.publicidad.tipo === "anuncio" ? "Anuncio" : "Publicación"}</span></span>}{c.tema && !c.caliente && tieneCurso && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-brand-gray">{c.tema === "curso" ? "Curso" : "Cita"}</span>}{ETIQUETAS.filter((e) => c.etiquetas?.includes(e.clave) && (e.clave === "persona" || e.clave === "confuso")).map((e) => <span key={e.clave} className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${e.color}`}>{e.clave === "persona" && c.espera ? `Te espera ${hace(c.espera.desde)}` : e.corto}</span>)}</div>}
+      </button>
+      {(c.porConfirmar || c.etiquetas?.includes("persona")) && (
+        <div className="flex flex-wrap justify-end gap-2 px-1 pt-1">
+          {c.porConfirmar && <button disabled={accion === c.contacto} onClick={() => ejecutar(c, "redisparar")} className="rounded-lg border border-brand-blue/40 px-3 py-1 text-xs font-semibold text-brand-blue hover:bg-brand-blue/5 disabled:opacity-50">Re-disparar</button>}
+          {c.etiquetas?.includes("persona") && <button disabled={accion === c.contacto} onClick={() => ejecutar(c, "cerrar")} className="rounded-lg border border-gray-200 px-3 py-1 text-xs font-semibold text-brand-dark hover:border-brand-blue/50 disabled:opacity-50">Cerrar caso</button>}
+        </div>
+      )}
+      {resultado?.contacto === c.contacto && <p role="status" className={`px-2 pt-1 text-right text-xs ${resultado.ok ? "text-emerald-700" : "text-red-600"}`}>{resultado.texto}</p>}
+      </div>
+  );
+
   return (
     <div className="space-y-4">
       <section className={`${elegida ? "hidden lg:block" : ""} relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0f1f2e] via-[#12323a] to-[#1d4d4a] px-5 py-5 text-white shadow-sm sm:px-7`}>
@@ -280,8 +301,8 @@ export default function WhatsappChatsPage() {
         <div className={`min-w-0 ${elegida ? "hidden lg:block" : ""}`}>
           <Panel title="Conversaciones" subtitle={convs ? `Últimos ${dias} días${filtro === "conversaciones" && cuenta("confirmaciones") > 0 ? `. ${cuenta("confirmaciones")} que solo confirmaron quedan aparte` : ""}` : "Cargando…"}>
             {convs && (
-              <div className="-mx-1 mb-2 flex gap-1.5 overflow-x-auto px-1 pb-1" role="group" aria-label="Filtrar conversaciones">
-                {FILTROS.filter((f) => ["persona", "conversaciones"].includes(f.clave) || (f.clave === "curso" ? tieneCurso : f.clave === "cita" ? tieneCurso : cuenta(f.clave) > 0)).map((f) => { const n = cuenta(f.clave), rojo = f.clave === "persona" && n > 0; return (
+              <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label="Filtrar conversaciones">
+                {FILTROS.filter((f) => ["persona", "conversaciones", "publicidad"].includes(f.clave) || (f.clave === "curso" ? tieneCurso : f.clave === "cita" ? tieneCurso : cuenta(f.clave) > 0)).map((f) => { const n = cuenta(f.clave), rojo = f.clave === "persona" && n > 0; return (
                   <button key={f.clave} onClick={() => setFiltro(f.clave)} aria-pressed={filtro === f.clave} className={`flex-shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold ${filtro === f.clave ? (rojo ? "border-red-600 bg-red-600 text-white" : "border-brand-blue bg-brand-blue text-white") : rojo ? "border-red-200 bg-red-50 text-red-700" : "border-gray-200 text-brand-gray"}`}>{f.titulo} {n}</button>
                 ); })}
               </div>
@@ -298,26 +319,10 @@ export default function WhatsappChatsPage() {
             )}
             {convs && convs.length === 0 && <p className="py-6 text-center text-sm text-brand-gray">Todavía no hay conversaciones guardadas.</p>}
             <div className="-mx-2 max-h-[60vh] space-y-1 overflow-y-auto px-2">
-              {convs && convs.length > 0 && !buscar.trim() && cuenta(filtro) === 0 && <p className="py-6 text-center text-sm text-brand-gray">{filtro === "persona" ? "Nadie te está esperando 🎉" : "No hay ninguna."}</p>}
-              {ordenar(convs ?? []).filter((c) => (!buscar.trim() || sinTildes(nombreConv(c)).includes(sinTildes(buscar.trim())) || (/\d{3}/.test(buscar) && (c.telefono ?? "").includes(buscar.replace(/\D/g, "")))) && (!!buscar.trim() || enFiltro(c, filtro)) && (canalFiltro === "todos" || (c.canal ?? "whatsapp") === canalFiltro)).map((c) => (
-                <div key={c.contacto}>
-                <button onClick={() => setElegida(c)} className={`w-full rounded-xl border px-3 py-2 text-left transition-colors ${elegida?.contacto === c.contacto ? "border-brand-blue bg-brand-blue/5" : "border-gray-100 hover:border-brand-blue/40 dark:border-white/10"}`}>
-                  <div className="flex items-baseline justify-between gap-2"><span className="flex min-w-0 items-center gap-1.5"><CanalIcono canal={c.canal ?? "whatsapp"} className="h-4 w-4 flex-shrink-0" /><span className="truncate text-sm font-semibold text-brand-dark">{nombreConv(c)}</span></span><span className="flex-shrink-0 text-[11px] text-brand-gray">{hace(c.ultimo.created_at)}</span></div>
-                  {c.cliente && <p className="text-[11px] text-brand-gray">{contactoConv(c)}</p>}
-                  {c.etiquetas?.includes("persona") && c.espera
-                    ? <p className="mt-0.5 line-clamp-2 text-xs text-brand-dark">{c.espera.urgente ? "🚨 " : ""}{c.espera.motivo}</p>
-                    : <p className="mt-0.5 truncate text-xs text-brand-gray">{c.ultimo.direccion === "saliente" ? "🤖 " : ""}{c.ultimo.texto}</p>}
-                  {(c.tema || (c.etiquetas && c.etiquetas.length > 0)) && <div className="mt-1 flex flex-wrap gap-1">{c.caliente && <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800">🔥 Quiere su cupo</span>}{c.tema && !c.caliente && tieneCurso && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-brand-gray">{c.tema === "curso" ? "Curso" : "Cita"}</span>}{ETIQUETAS.filter((e) => c.etiquetas?.includes(e.clave) && (e.clave === "persona" || e.clave === "confuso")).map((e) => <span key={e.clave} className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${e.color}`}>{e.clave === "persona" && c.espera ? `Te espera ${hace(c.espera.desde)}` : e.corto}</span>)}</div>}
-                </button>
-                {(c.porConfirmar || c.etiquetas?.includes("persona")) && (
-                  <div className="flex flex-wrap justify-end gap-2 px-1 pt-1">
-                    {c.porConfirmar && <button disabled={accion === c.contacto} onClick={() => ejecutar(c, "redisparar")} className="rounded-lg border border-brand-blue/40 px-3 py-1 text-xs font-semibold text-brand-blue hover:bg-brand-blue/5 disabled:opacity-50">Re-disparar</button>}
-                    {c.etiquetas?.includes("persona") && <button disabled={accion === c.contacto} onClick={() => ejecutar(c, "cerrar")} className="rounded-lg border border-gray-200 px-3 py-1 text-xs font-semibold text-brand-dark hover:border-brand-blue/50 disabled:opacity-50">Cerrar caso</button>}
-                  </div>
-                )}
-                {resultado?.contacto === c.contacto && <p role="status" className={`px-2 pt-1 text-right text-xs ${resultado.ok ? "text-emerald-700" : "text-red-600"}`}>{resultado.texto}</p>}
-                </div>
-              ))}
+              {convs && convs.length > 0 && !buscar.trim() && cuenta(filtro) === 0 && <p className="py-6 text-center text-sm text-brand-gray">{filtro === "persona" ? "Nadie te está esperando 🎉" : filtro === "publicidad" ? "Todavía no llega nadie por un anuncio. Se marcan solos cuando tocan un anuncio de Meta que abre el WhatsApp del agente." : "No hay ninguna."}</p>}
+              {filtro === "publicidad" && !buscar.trim()
+                ? agruparPorAnuncio(visibles).map((g) => <div key={g.clave} className="space-y-1 pb-2"><p className="flex items-center gap-1.5 px-1 pt-2 text-xs font-semibold text-violet-800"><Megaphone className="h-3.5 w-3.5 flex-shrink-0" /><span className="min-w-0 truncate">{g.nombre}</span><span className="flex-shrink-0 text-brand-gray">{g.personas.length} {g.personas.length === 1 ? "persona" : "personas"}</span></p>{g.personas.map(filaConv)}</div>)
+                : visibles.map(filaConv)}
               {hayMas && <button onClick={traerTodo} disabled={trayendo} className="w-full rounded-xl py-3 text-center text-xs font-semibold text-brand-blue disabled:opacity-50">{trayendo ? "Cargando…" : "Ver conversaciones más antiguas"}</button>}
             </div>
           </Panel>
@@ -328,7 +333,11 @@ export default function WhatsappChatsPage() {
             {!elegida && <div className="flex flex-col items-center gap-2 py-12 text-brand-gray"><MessageCircle className="h-8 w-8" /><p className="text-sm">Elige una conversación de la lista</p></div>}
             {elegida && (
               <div>
-                <button onClick={() => setElegida(null)} className="mb-2 inline-flex items-center gap-1 text-xs text-brand-gray lg:hidden"><ArrowLeft className="h-3.5 w-3.5" />Volver</button>
+                <div className="mb-2 flex flex-wrap gap-2">
+                  <button onClick={() => setElegida(null)} className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-sm font-semibold text-brand-dark hover:border-brand-blue/50 dark:border-white/10"><ArrowLeft className="h-4 w-4" />Volver</button>
+                  <button onClick={verTodos} className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-sm font-semibold text-brand-dark hover:border-brand-blue/50 dark:border-white/10"><MessageCircle className="h-4 w-4" />Todos los mensajes</button>
+                </div>
+                {vigente?.publicidad && <p className="mb-2 flex items-start gap-2 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900"><Megaphone className="mt-0.5 h-4 w-4 flex-shrink-0" /><span>Vino por {vigente.publicidad.tipo === "anuncio" ? "el anuncio" : "la publicación"} <b>{vigente.publicidad.nombre}</b> · {hora(vigente.publicidad.llegada)}</span></p>}
                 {ficha && (
                   <div className="mb-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-brand-dark dark:border-white/10 dark:bg-transparent">
                     {!ficha.cliente && <p className="font-semibold">Aún no es cliente registrado</p>}

@@ -38,13 +38,48 @@ export function textoTocado(mensajes: readonly Pick<MensajeBandeja, "direccion" 
   return m.texto;
 }
 
-export type FiltroBandeja = "conversaciones" | "persona" | "curso" | "cita" | "confirmaciones" | "todas";
-export interface ConvBandeja { etiquetas?: string[]; tema?: TemaChat; soloConfirmacion?: boolean }
+export type FiltroBandeja = "conversaciones" | "persona" | "curso" | "cita" | "publicidad" | "confirmaciones" | "todas";
+export interface ConvBandeja { etiquetas?: string[]; tema?: TemaChat; soloConfirmacion?: boolean; publicidad?: Publicidad | null }
 export const espera = (c: ConvBandeja) => !!c.etiquetas?.includes("persona");
 export function pasaFiltro(c: ConvBandeja, f: FiltroBandeja): boolean {
   if (f === "todas") return true;
   if (f === "persona") return espera(c);
+  if (f === "publicidad") return !!c.publicidad;
   if (f === "confirmaciones") return !!c.soloConfirmacion && !espera(c);
   if (f === "curso" || f === "cita") return c.tema === f && (!c.soloConfirmacion || espera(c));
   return !c.soloConfirmacion || espera(c); // quien espera a una persona nunca se esconde
+}
+
+/** Por qué anuncio o publicación de Meta llegó la persona: el último, si llegó por varios. */
+export interface Publicidad { clave: string; nombre: string; tipo: "anuncio" | "publicacion"; llegada: string }
+export function publicidadPorTelefono(filas: readonly { telefono: string | null; anuncio_id?: string | null; titular?: string | null; tipo: string; llegada: string }[]): Map<string, Publicidad> {
+  const m = new Map<string, Publicidad>();
+  for (const f of filas) {
+    const tel = (f.telefono ?? "").replace(/\D/g, "");
+    if (!tel || (f.tipo !== "ad" && f.tipo !== "post")) continue; // los recordatorios de reserva se miden en la misma tabla, pero no son publicidad
+    const ya = m.get(tel); if (ya && Date.parse(ya.llegada) >= Date.parse(f.llegada)) continue;
+    const tipo = f.tipo === "ad" ? "anuncio" as const : "publicacion" as const;
+    m.set(tel, { clave: f.anuncio_id || `t:${f.titular ?? ""}`, nombre: f.titular?.trim() || (tipo === "anuncio" ? "Anuncio sin título" : "Publicación sin título"), tipo, llegada: f.llegada });
+  }
+  return m;
+}
+
+export interface ConvOrden extends ConvBandeja { caliente?: boolean; espera?: { desde: string; urgente: boolean } | null; ultimo: { created_at: string } }
+const DIA = 86400000;
+/** Primero quien espera a una persona (urgente, quiere su cupo, vino por publicidad, el resto; de más a menos espera). Después quien vino por publicidad y escribió hoy. Al final, lo más reciente. */
+export function ordenarBandeja<T extends ConvOrden>(l: readonly T[], ahora = Date.now()): T[] {
+  const nivel = (c: T) => (espera(c) ? (c.espera?.urgente ? 0 : c.caliente ? 1 : c.publicidad ? 2 : 3) : c.publicidad && ahora - Date.parse(c.ultimo.created_at) < DIA ? 4 : 5);
+  return [...l].sort((a, b) => nivel(a) - nivel(b) || (nivel(a) < 4 ? (a.espera?.desde ?? "").localeCompare(b.espera?.desde ?? "") : Date.parse(b.ultimo.created_at) - Date.parse(a.ultimo.created_at)));
+}
+/** Las personas de cada anuncio juntas; primero el anuncio con el mensaje más reciente. */
+export function agruparPorAnuncio<T extends ConvOrden>(l: readonly T[], ahora = Date.now()): { clave: string; nombre: string; personas: T[] }[] {
+  const g = new Map<string, { clave: string; nombre: string; llegada: string; personas: T[] }>();
+  for (const c of l) {
+    const p = c.publicidad; if (!p) continue;
+    const ya = g.get(p.clave);
+    if (!ya) g.set(p.clave, { clave: p.clave, nombre: p.nombre, llegada: p.llegada, personas: [c] });
+    else { ya.personas.push(c); if (Date.parse(p.llegada) > Date.parse(ya.llegada)) { ya.llegada = p.llegada; ya.nombre = p.nombre; } }
+  }
+  const reciente = (x: { personas: T[] }) => Math.max(...x.personas.map((c) => Date.parse(c.ultimo.created_at)));
+  return Array.from(g.values()).sort((a, b) => reciente(b) - reciente(a)).map(({ clave, nombre, personas }) => ({ clave, nombre, personas: ordenarBandeja(personas, ahora) }));
 }
