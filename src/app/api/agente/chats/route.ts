@@ -32,11 +32,17 @@ function toca(clave: string, cadaMs: number): boolean {
   ultimaVez.set(clave, ahora); return true;
 }
 
+function conVersion(salida: object, conocida: string | null): NextResponse {
+  const version = createHash("sha1").update(JSON.stringify(salida)).digest("hex");
+  return NextResponse.json(conocida === version ? { igual: true, version } : { ...salida, version });
+}
+
 export async function GET(req: NextRequest) {
   const c = await contextoChats(req); if ("error" in c) return c.error;
   const db = createAdminSupabase();
   const contacto = req.nextUrl.searchParams.get("contacto");
-  if (contacto) return conversacion(db, c.tenantId, contacto, req.nextUrl.searchParams.get("solo") === "1");
+  const conocida = req.nextUrl.searchParams.get("v");
+  if (contacto) return conversacion(db, c.tenantId, contacto, req.nextUrl.searchParams.get("solo") === "1", conocida);
   // Todo lo que no depende de otra respuesta se pide junto: cada espera en fila cuesta un viaje completo a la base.
   const ahora = Date.now(), dia = ahoraChile(ahora).fecha;
   const ajuste = (columna: string) => db.from("agent_whatsapp_settings").select(columna).eq("tenant_id", c.tenantId).maybeSingle() as unknown as Promise<any>;
@@ -122,13 +128,11 @@ export async function GET(req: NextRequest) {
     ultimoCliente: (porContacto.get(g.contacto) ?? []).find((m) => m.direccion === "entrante")?.created_at ?? null, pausado: pausados.has(g.contacto), porConfirmar: g.telefono ? (porConfirmar.get(g.telefono) ?? null) : null, etiquetas: duenos.has(String(g.telefono)) ? [] : etiquetasDe(porContacto.get(g.contacto) ?? [], abiertas.has(g.contacto), ahora, dia), ultimo: { texto: String(g.ultimo.texto).slice(0, 140), direccion: g.ultimo.direccion, created_at: g.ultimo.created_at }, cliente: g.telefono ? (nombres.get(g.telefono) ?? nombres.get(g.telefono.replace(/^56/, "")) ?? null) : null }));
   const salida = { registrando, comprension, cerebro, seguimiento, seguimientoCurso, iaAgotada, dias: DIAS_CONSERVAR_CHATS, conversaciones, resumen, hayMas, tieneCurso };
   // Si no cambió nada desde la última vez, la pantalla no tiene que bajar ni dibujar la lista otra vez.
-  const version = createHash("sha1").update(JSON.stringify(salida)).digest("hex");
-  if (req.nextUrl.searchParams.get("v") === version) return NextResponse.json({ igual: true, version });
-  return NextResponse.json({ ...salida, version });
+  return conVersion(salida, conocida);
 }
 
 /** Una conversación. `solo`: únicamente los mensajes (para refrescarla mientras está abierta). */
-async function conversacion(db: any, tenantId: string, contacto: string, solo: boolean): Promise<NextResponse> {
+async function conversacion(db: any, tenantId: string, contacto: string, solo: boolean, conocida: string | null): Promise<NextResponse> {
   if (!/^[a-f0-9]{16,128}$/.test(contacto)) return NextResponse.json({ error: "Conversación no válida" }, { status: 400 });
   const leer = async (): Promise<any> => {
     const pedir = (columnas: string) => db.from("agent_chats").select(columnas).eq("tenant_id", tenantId).eq("contact_hash", contacto).order("created_at", { ascending: false }).limit(300);
@@ -136,7 +140,7 @@ async function conversacion(db: any, tenantId: string, contacto: string, solo: b
     return p.error && falta(p.error) ? pedir("id,direccion,tipo,texto,created_at,telefono") : p; // sin migración 210
   };
   const error = (e: any) => (falta(e) ? NextResponse.json({ error: "Falta aplicar la migración 020" }, { status: 409 }) : NextResponse.json({ error: "No se pudo leer" }, { status: 500 }));
-  if (solo) { const r = await leer(); return r.error ? error(r.error) : NextResponse.json({ mensajes: (r.data ?? []).reverse() }); }
+  if (solo) { const r = await leer(); return r.error ? error(r.error) : conVersion({ mensajes: (r.data ?? []).reverse() }, conocida); }
   const [r, ajustes, guardadas, negocio] = await Promise.all([
     leer(),
     db.from("agent_whatsapp_settings").select("registrar_chats").eq("tenant_id", tenantId).maybeSingle(),
