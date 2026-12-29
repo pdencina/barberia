@@ -23,9 +23,9 @@ Encargo de Nico: cerrar más ventas (cortes y curso), botones, investigar cómo 
 - Pruebas: `test-agente-otros-negocios.ts` (barbería sin curso, manicure y kinesiología), `test-agente-activacion.ts`, `test-agente-bandeja.ts`.
 
 ## Falta
-- Unir el PR y aplicar la migración 227 en producción.
-- Elegir el tono del agente por negocio: no se hizo.
-- Los botones sugeridos por rubro ya se calculan (`BOTONES_SUGERIDOS`), pero la pantalla de botones aún no los ofrece.
+- (Hecho: PR 737 unido y migración 227 aplicada.) Lo que siguió está en `AVANCE-29-DIC-MANANA.md`.
+- (Hecho en `claude/agente-pendientes`: tono por negocio, migración 231.)
+- (Hecho en `claude/agente-pendientes`: la pantalla ofrece los botones del rubro.)
 - «Conectar WhatsApp» depende de Meta (ver la investigación). Hoy, al conectar, el agente queda encendido de inmediato: conviene que parta apagado, pero el traspaso de chats anteriores necesita la fila encendida.
 - El curso parte el 4 de enero de 2027. Al abrir otra fecha hay que cambiar `curso-datos.ts`, `textoResumenCurso()` y el contexto del agente.
 - No probado: WhatsApp real, IA real ni `next build`.

@@ -120,3 +120,7 @@ Cambios de datos hechos con OK de Nico: 2.138 clientes de Levels marcados como "
 - 2026-12-29 · Claude · `claude/oti-inteligente`: Oti con IA y herramientas acotadas (agenda, citas, bloqueos, día extra, notas, cifras). Apagado por defecto; migración 230 aplicada en pruebas y producción. Guía: `docs/OTI-INTELIGENTE.md`.
 - La IA propone, el servidor ejecuta con el «sí» y se deshace. Arreglado: «bloquea mañana de 3 a 5» cerraba el día completo.
 - Probado con modelo simulado (`scripts/test-oti-ia.ts`); falta probar el modelo real y encender en Estudio Levels.
+
+- 2026-12-29 · Claude · `claude/agente-pendientes`: el agente cierra más horas y cupos sin IA (`pedido-hora.ts`, `curso-cierre.ts`), arreglado el «2» que abría el curso en medio de una reserva y los precios con «vale/valor/precio».
+- Otros negocios: botones por rubro y tono (migración 231, en pruebas; falta producción, el código funciona sin ella). Contador en Indicadores de WhatsApp.
+- `scripts/test-agente-cerrar-ventas.ts` y el resto de pruebas del agente pasan. No probado: WhatsApp real, IA real, `next build`. Detalle: `docs/agente/AVANCE-29-DIC-MANANA.md`.
