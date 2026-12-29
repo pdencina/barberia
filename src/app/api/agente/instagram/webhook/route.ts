@@ -42,6 +42,7 @@ export async function POST(req: NextRequest) {
   const mensajes = extraerMensajesInstagram(payload);
   if (process.env.AGENTE_IA_USO_LOG === "1") console.info(`[instagram] eventos=${mensajes.length}`);
   for (const m of mensajes) {
+    let evento: { tenantId: string; clave: string } | null = null, fallo = false;
     try {
       let n: any = await db.from("agent_whatsapp_settings").select("tenant_id,instagram_enabled").eq("instagram_account_id", m.cuentaId).maybeSingle();
       if (!n.error && !n.data) {
@@ -55,9 +56,11 @@ export async function POST(req: NextRequest) {
       const tenantId = String(n.data.tenant_id), hash = hashContactoInstagram(sal, tenantId, m.remitenteId);
       // La función de la base exige clave "agente-entrada-v1:" + 64 hex y huella del mensaje de 64 hex.
       const sha = (s: string) => createHash("sha256").update(s).digest("hex");
-      const claim = await db.rpc("agent_claim_whatsapp_event", { p_event_key: `agente-entrada-v1:${sha(`instagram:${tenantId}:${m.mid}`)}`, p_tenant_id: tenantId, p_contact_hash: hash, p_message_hash: sha(m.texto), p_received_at: new Date().toISOString() });
+      const clave = `agente-entrada-v1:${sha(`instagram:${tenantId}:${m.mid}`)}`;
+      const claim = await db.rpc("agent_claim_whatsapp_event", { p_event_key: clave, p_tenant_id: tenantId, p_contact_hash: hash, p_message_hash: sha(m.texto), p_received_at: new Date().toISOString() });
       if (claim.error) { console.error("[instagram] no se pudo registrar el evento", claim.error.message); continue; }
       if (claim.data?.repetido) continue;
+      evento = { tenantId, clave };
       const baja = await db.from("agent_contact_optouts").select("id").eq("tenant_id", tenantId).eq("contact_hash", hash).maybeSingle();
       if (baja.data) continue;
       const apiIg = { token, version: process.env.INSTAGRAM_API_VERSION || "v21.0", fetch: (u: any, o: any) => fetch(u, { ...o, signal: AbortSignal.timeout(4000) }) as any };
@@ -126,7 +129,9 @@ export async function POST(req: NextRequest) {
       if (respuesta === null || derivar || avisarCurso) {
         await notify({ tenantId, kind: "whatsapp_attention", roles: ["admin"], title: "💬 Un cliente necesita atención por Instagram", body: `Preguntó: «${m.texto.replace(/\s+/g, " ").slice(0, 140)}». Respóndele desde Instagram.`, url: "/dashboard/whatsapp-chats" });
       }
-    } catch (e) { console.error("[instagram] error", e instanceof Error ? e.message : "desconocido"); }
+    } catch (e) { fallo = true; console.error("[instagram] error", e instanceof Error ? e.message : "desconocido"); }
+    // Queda anotado cómo terminó, igual que en WhatsApp: así un mensaje que falló se ve en Mensajes.
+    if (evento) await db.from("agent_whatsapp_events").update({ status: fallo ? "fallido" : "procesado" }).eq("tenant_id", evento.tenantId).eq("event_key", evento.clave).eq("status", "procesando");
   }
   // Comentarios que preguntan por el curso. APAGADO por defecto: AGENTE_INSTAGRAM_COMENTARIOS=1.
   if (process.env.AGENTE_INSTAGRAM_COMENTARIOS === "1") {

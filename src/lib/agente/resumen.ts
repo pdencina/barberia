@@ -42,6 +42,18 @@ export function etiquetasDe(mensajes: MensajeResumen[], consultaAbierta: boolean
   return Array.from(e);
 }
 
+export interface Espera { motivo: string; desde: string; urgente: boolean }
+/** Lo que el dueño necesita leer para decidir: qué quiere el cliente, desde cuándo espera y si es urgente. */
+export function esperaDe(mensajes: MensajeResumen[], consulta: { pregunta: string; desde: string } | undefined): Espera | null {
+  if (consulta) {
+    const u = /^🚨 URGENTE, ([^:]+): ([\s\S]*)$/.exec(consulta.pregunta);
+    return { motivo: (u ? `${u[1][0].toUpperCase()}${u[1].slice(1)}: «${u[2]}»` : consulta.pregunta).slice(0, 240), desde: consulta.desde, urgente: !!u };
+  }
+  const orden = [...mensajes].sort((a, b) => b.created_at.localeCompare(a.created_at)), m = orden.find((x) => x.direccion === "entrante" && !/^\[[a-z]+\]$/.test(x.texto));
+  return m ? { motivo: medioLegible(m.texto).slice(0, 240), desde: m.created_at, urgente: false } : null;
+}
+const medioLegible = (t: string) => (/^\[imagen:/.test(t) ? "📎 Envió una imagen" : /^\[documento:/.test(t) ? "📎 Envió un documento" : t);
+
 export function resumirDia(mensajes: MensajeResumen[], abiertas: ReadonlySet<string>, ahora: number, dia: string): Conteos {
   const porContacto = new Map<string, MensajeResumen[]>();
   for (const m of mensajes) { const l = porContacto.get(m.contact_hash); if (l) l.push(m); else porContacto.set(m.contact_hash, [m]); }

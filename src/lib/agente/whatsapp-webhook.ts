@@ -30,6 +30,7 @@ import { paredSantiago } from "./recordatorios-whatsapp";
 import { TEXTO_COMPROBANTE } from "./pausa";
 import { extraerEcosTelefono } from "./eco-telefono";
 import { extraerHistorial, type MensajeHistorial } from "./historial-coexistencia";
+import { esperaPara, juntar, MARGEN_MS, type FilaReciente } from "./juntar-mensajes";
 import { diceConfirmarHora, respuestaConfirmaHora, pideCotizacionSinDetalle, preguntaDatoDelCurso, TEXTO_COTIZACION } from "./pedidos-claros";
 import { nombreTrasSuHora } from "./mensaje-suelto";
 import { intencionDeDerivacion, esManipulacion, TEXTO_DERIVADO } from "./derivacion";
@@ -95,6 +96,8 @@ export interface DependenciasWebhook {
   /** Entender antes de responder (comprension.ts). Sin esto, o con el interruptor apagado, se responde como siempre. */
   /** "Agente inteligente" (migración 225): lee el mensaje con la conversación y las horas del cliente, y decide. null = se sigue como siempre. */
   cerebro?: { activo: (tenantId: string) => Promise<boolean>; pensar: (negocio: NegocioWebhook, contactHash: string, telefono: string, texto: string, datos: DatosFaq | null) => Promise<ResultadoCerebro | null> };
+  /** Juntar mensajes seguidos (juntar-mensajes.ts). Sin esto cada mensaje se contesta por separado. */
+  juntar?: { activo: (tenantId: string) => Promise<boolean>; recientes: (tenantId: string, contactHash: string) => Promise<FilaReciente[]>; esperar: (ms: number) => Promise<void> };
   comprender?: (negocio: NegocioWebhook, contactHash: string, texto: string) => Promise<Decision | null>;
   /** Cancelar por pedido escrito ("cancelar por favor"). Sin esto lo ve el equipo. */
   /** "Agrégame las cejas": cambia la hora ya tomada al servicio combinado del catálogo. */
@@ -219,7 +222,7 @@ export function crearManejadoresWebhook(config: {
           try {
             const p = entry.persistible, textoRecibido = entry.memoria.leerTexto(), para = entry.memoria.leerRemitente();
             // Botones y listas llegan como su id: se traducen al texto que el flujo ya entiende.
-            const textoBoton = textoDeBoton(p.tipo, textoRecibido), esBoton = textoBoton !== null, text = textoBoton ?? textoRecibido;
+            const textoBoton = textoDeBoton(p.tipo, textoRecibido), esBoton = textoBoton !== null, textoPropio = textoBoton ?? textoRecibido;
             if (!para) { totals.omitidos++; continue; }
             const eventKey = crearClaveEventoEntrante({tenantId:n.tenantId,referenciaProveedor:p.id});
             // No se guarda texto: HMAC evita diccionarios de frases frecuentes sobre el hash.
@@ -236,7 +239,6 @@ export function crearManejadoresWebhook(config: {
             if (await deps.repo.baja(n.tenantId,p.remitenteHash)) { await deps.repo.terminar(n.tenantId,key,"procesado"); totals.omitidos++; continue; }
             const current = await deps.repo.negocio(n.phoneNumberId);
             if (!current?.enabled || current.tenantId !== n.tenantId) { await deps.repo.terminar(n.tenantId,key,"procesado"); totals.omitidos++; continue; }
-            const tipo = clasificarRespuestaCliente(text);
             const guardar = async (direccion: "entrante" | "saliente", tipoMsg: RegistroChat["tipo"], texto: string) => {
               const origen = direccion === "entrante" ? origenes.get(p.id) : undefined, anuncio = direccion === "entrante" ? anuncios.get(p.id) : undefined;
               if (!deps.registrarChat) return;
@@ -244,7 +246,21 @@ export function crearManejadoresWebhook(config: {
             };
             const medioEntrante = entry.memoria.leerMedio();
             // De una foto o documento solo se guarda el número de Meta, para poder mostrarlo en la pantalla de conversaciones.
-            await guardar("entrante", tipoEntrante(p.tipo, esBoton), medioEntrante && !(typeof text === "string" && text.trim()) ? `[${medioEntrante.tipo === "image" ? "imagen" : "documento"}:${medioEntrante.id}]` : textoEntrante(p.tipo, typeof text === "string" ? text : null));
+            await guardar("entrante", tipoEntrante(p.tipo, esBoton), medioEntrante && !(typeof textoPropio === "string" && textoPropio.trim()) ? `[${medioEntrante.tipo === "image" ? "imagen" : "documento"}:${medioEntrante.id}]` : textoEntrante(p.tipo, typeof textoPropio === "string" ? textoPropio : null));
+            // Varios mensajes cortos seguidos se contestan juntos. Fuera de eso: botones, el número del dueño y una reserva en curso (cada paso se responde solo).
+            let unido = textoPropio;
+            if (deps.juntar && p.tipo === "text" && typeof textoPropio === "string" && !p.context_id) {
+              try {
+                if (await deps.juntar.activo(n.tenantId) && !(await deps.admin?.esAdmin(n.tenantId,para)) && !(await deps.chat?.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()))) {
+                  const espera = esperaPara(textoPropio);
+                  if (espera) await deps.juntar.esperar(espera + MARGEN_MS);
+                  const u = juntar(await deps.juntar.recientes(n.tenantId,p.remitenteHash),textoPropio);
+                  if (u === "ceder") { await deps.repo.terminar(n.tenantId,key,"procesado"); totals.procesados++; continue; }
+                  unido = u;
+                }
+              } catch { unido = textoPropio; }
+            }
+            const text = unido, tipo = clasificarRespuestaCliente(text);
             // Negocio inactivo o suspendido: no se responde ni se avisa. Solo se conserva una baja pedida por el cliente.
             if (deps.negocioInactivo && await deps.negocioInactivo(n.tenantId)) {
               if (tipo === "no_quiero_mensajes") await deps.repo.guardarBaja(n.tenantId,p.remitenteHash);
@@ -853,6 +869,15 @@ export function crearManejadoresWebhook(config: {
                       if (respuestaFaq === null && deps.ia) {
                         try { const ia = await conTiempoMaximo(deps.ia(n.tenantId,consulta,datosNegocio,p.remitenteHash),26000); respuestaFaq = ia !== null && deps.conCta ? conLlamadaAReservar(ia,datosNegocio?.negocio.linkReserva,consulta) : ia; } catch { /* sin IA: se deriva a una persona */ }
                       }
+                    }
+                    // A punto de contestar exactamente lo mismo que recién: no le sirvió. La IA lo mira con la conversación completa.
+                    if (respuestaFaq !== null && conCerebro && !listaChat && !derivarChat && entradaTexto && !esBoton && deps.ultimoMensajeAgente && respuestaFaq !== TEXTO_AL_CLIENTE && !esCierreConversacion(text) && !esSoloSaludo(text)) {
+                      try {
+                        if (await deps.ultimoMensajeAgente(n.tenantId,p.remitenteHash,30) === respuestaFaq) {
+                          const d = await conTiempoMaximo(deps.cerebro!.pensar(n,p.remitenteHash,para,text,datosNegocio),20000);
+                          if (d?.tipo === "responder" || d?.tipo === "preguntar") respuestaFaq = d.texto;
+                        }
+                      } catch { /* sale la respuesta que había */ }
                     }
                     // Preguntó un precio (o la IA vio que quiere atenderse) y ya tiene su respuesta: se le muestran horas para que reserve de inmediato. Una vez por conversación.
                     if (respuestaFaq !== null && chat && !reiniciado && !otroTema && !derivarChat && !listaChat && tipo === "desconocido" && !esBoton && respuestaFaq !== TEXTO_AL_CLIENTE

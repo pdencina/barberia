@@ -2,7 +2,7 @@
 
 import { CanalIcono } from "@/components/canal-icono";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MessageCircle, ArrowLeft, Bot, UserRound, RefreshCw, Send, Sparkles, Image as ImagenIcono, Pause, Play, Maximize2, Minimize2, GraduationCap, Paperclip } from "lucide-react";
+import { MessageCircle, ArrowLeft, Bot, UserRound, RefreshCw, Send, Sparkles, Image as ImagenIcono, Pause, Play, Maximize2, Minimize2, GraduationCap, Paperclip, Search, Settings2, CheckCheck, ExternalLink } from "lucide-react";
 import { esMarcaPausa, estaPausado, medioDeTexto } from "@/lib/agente/pausa";
 import { Panel } from "@/components/ui/premium";
 import { AprenderPanel } from "@/components/whatsapp/aprender-panel";
@@ -16,7 +16,7 @@ const ETIQUETAS: { clave: Etiqueta; titulo: string; corto: string; color: string
   { clave: "consulta", titulo: "Dudas y consultas hoy", corto: "Consulta", color: "bg-sky-100 text-sky-800" },
   { clave: "confirmacion", titulo: "De confirmación hoy", corto: "Confirmación", color: "bg-emerald-100 text-emerald-700" },
 ];
-interface Conv { canal?: "whatsapp" | "instagram"; usuario?: string | null; pausado?: boolean; porConfirmar?: string | null; etiquetas?: Etiqueta[]; contacto: string; telefono: string | null; cliente: string | null; total: number; entrantes: number; ultimo: { texto: string; direccion: "entrante" | "saliente"; created_at: string } }
+interface Conv { espera?: { motivo: string; desde: string; urgente: boolean } | null; ultimoCliente?: string | null; canal?: "whatsapp" | "instagram"; usuario?: string | null; pausado?: boolean; porConfirmar?: string | null; etiquetas?: Etiqueta[]; contacto: string; telefono: string | null; cliente: string | null; total: number; entrantes: number; ultimo: { texto: string; direccion: "entrante" | "saliente"; created_at: string } }
 interface Ficha { cliente: string | null; proximas: { inicio: string; profesional: string; estado: string }[]; ultima?: { inicio: string; profesional: string; estado: string } | null; interesado: { tema: string; primeraVez: string; origen: string | null; mensajes: number } | null }
 interface Msg { id: string; direccion: "entrante" | "saliente"; tipo: string; texto: string; created_at: string }
 
@@ -27,6 +27,10 @@ const contactoConv = (c: Conv) => (c.canal === "instagram" ? (c.usuario ?? "Inst
 const hora = (iso: string) => new Date(iso).toLocaleString("es-CL", { timeZone: "America/Santiago", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 const cuando = (inicio: string) => { const [d, h] = inicio.split("T"); const [y, m, dd] = d.split("-").map(Number); return `${new Date(Date.UTC(y, m - 1, dd, 12)).toLocaleDateString("es-CL", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" })} a las ${h}`; };
 const TEMAS_FICHA: Record<string, string> = { curso: "el curso", barberia: "la barbería", otro: "información general" };
+const VENTANA_MS = 24 * 3600000; // WhatsApp e Instagram solo dejan responder hasta 24 h después del último mensaje del cliente
+const sinTildes = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+/** Primero los que esperan a una persona: lo urgente y, después, quien lleva más tiempo esperando. */
+const ordenar = (l: Conv[]) => { const e = (c: Conv) => (c.etiquetas?.includes("persona") ? (c.espera?.urgente ? 0 : 1) : 2); return [...l].sort((a, b) => e(a) - e(b) || (e(a) < 2 ? (a.espera?.desde ?? "").localeCompare(b.espera?.desde ?? "") : 0)); };
 const hace = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); return m < 1 ? "ahora" : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.floor(m / 60)} h` : `hace ${Math.floor(m / 1440)} d`; };
 
 export default function WhatsappChatsPage() {
@@ -34,6 +38,8 @@ export default function WhatsappChatsPage() {
   const [resumen, setResumen] = useState<Resumen | null>(null);
   const [filtro, setFiltro] = useState<Etiqueta | null>(null);
   const [canalFiltro, setCanalFiltro] = useState<"todos" | "whatsapp" | "instagram">("todos");
+  const [buscar, setBuscar] = useState("");
+  const [verAjustes, setVerAjustes] = useState(false);
   const [registrando, setRegistrando] = useState(false);
   const [comprension, setComprension] = useState<boolean | null>(null);
   const [cerebro, setCerebro] = useState<boolean | null>(null);
@@ -47,6 +53,8 @@ export default function WhatsappChatsPage() {
   const [ficha, setFicha] = useState<Ficha | null>(null);
   const [guardando, setGuardando] = useState(false);
   const hilo = useRef<HTMLDivElement>(null);
+  const abierta = useRef<string | null>(null);
+  abierta.current = elegida?.contacto ?? null;
   const [corrigiendo, setCorrigiendo] = useState(false);
   const [nuevo, setNuevo] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -56,23 +64,28 @@ export default function WhatsappChatsPage() {
   const [grande, setGrande] = useState(false);
   const [pausando, setPausando] = useState(false);
   const [aprendiendo, setAprendiendo] = useState<{ id: string; falta: string; texto: string; paso: "pensando" | "revisar" | "guardando" | "listo"; tema: string; respuesta: string; frases: string; error: string } | null>(null);
+  // La lista se refresca sola: la conversación abierta se lee siempre desde ahí.
+  const vigente = convs?.find((c) => c.contacto === elegida?.contacto) ?? elegida;
+  const esperaAhora = vigente?.etiquetas?.includes("persona") ? vigente.espera ?? null : null;
+  const ultimoCliente = [...mensajes].reverse().find((m) => m.direccion === "entrante")?.created_at ?? vigente?.ultimoCliente ?? null;
+  const puedeEscribir = !ultimoCliente || Date.now() - Date.parse(ultimoCliente) < VENTANA_MS;
   const pausadoAhora = mensajes.length ? estaPausado([...mensajes].reverse()) : !!elegida?.pausado;
 
   const cargar = useCallback(async () => {
     const r = await fetch("/api/agente/chats", { cache: "no-store" }); const j = await r.json().catch(() => ({}));
     if (!r.ok) { setError(j.error ?? "No se pudo cargar"); return; }
-    setError(""); setConvs(j.conversaciones ?? []); setResumen(j.resumen ?? null); setRegistrando(!!j.registrando); setComprension(j.comprension ?? null); setCerebro(j.cerebro ?? null); setSeguimiento(j.seguimiento ?? null); setIaAgotada(j.iaAgotada === true); setDias(j.dias ?? 14);
+    setError(""); setConvs(j.conversaciones ?? []); setResumen(j.resumen ?? null); setRegistrando(!!j.registrando); setComprension(j.comprension ?? null); setCerebro(j.cerebro ?? null); if (j.registrando === false) setVerAjustes(true); setSeguimiento(j.seguimiento ?? null); setIaAgotada(j.iaAgotada === true); setDias(j.dias ?? 14);
   }, []);
   const cargarHilo = useCallback(async (c: Conv) => {
     const r = await fetch(`/api/agente/chats?contacto=${c.contacto}`, { cache: "no-store" }); const j = await r.json().catch(() => ({}));
-    if (r.ok) { setMensajes(j.mensajes ?? []); setFicha(j.ficha ?? null); }
+    if (r.ok && abierta.current === c.contacto) { setMensajes(j.mensajes ?? []); setFicha(j.ficha ?? null); } // si ya abrió otra, esta respuesta llegó tarde
   }, []);
 
-  useEffect(() => { cargar(); const t = setInterval(cargar, 15000); return () => clearInterval(t); }, [cargar]);
-  useEffect(() => { if (!elegida) return; cargarHilo(elegida); const t = setInterval(() => cargarHilo(elegida), 10000); return () => clearInterval(t); }, [elegida, cargarHilo]);
+  useEffect(() => { cargar(); const t = setInterval(() => { if (!document.hidden) cargar(); }, 15000); return () => clearInterval(t); }, [cargar]);
+  useEffect(() => { if (!elegida) return; cargarHilo(elegida); const t = setInterval(() => { if (!document.hidden) cargarHilo(elegida); }, 10000); return () => clearInterval(t); }, [elegida, cargarHilo]);
   useEffect(() => { const el = hilo.current; if (el) el.scrollTop = el.scrollHeight; }, [mensajes]);
 
-  useEffect(() => { setRevision(null); setAviso(""); setNuevo(""); setFicha(null); setAprendiendo(null); }, [elegida?.contacto]);
+  useEffect(() => { setMensajes([]); setRevision(null); setAviso(""); setNuevo(""); setFicha(null); setAprendiendo(null); }, [elegida?.contacto]);
   const [accion, setAccion] = useState<string | null>(null);
   const [resultado, setResultado] = useState<{ contacto: string; texto: string; ok: boolean } | null>(null);
   async function ejecutar(c: Conv, tipo: "cerrar" | "redisparar") {
@@ -88,7 +101,7 @@ export default function WhatsappChatsPage() {
     const r = await fetch("/api/agente/chats/enviar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contacto: elegida.contacto, texto: nuevo }) });
     const j = await r.json().catch(() => ({})); setEnviando(false);
     if (!r.ok) { setAviso(j.error ?? "No se pudo enviar"); return; }
-    setNuevo(""); cargarHilo(elegida);
+    setNuevo(""); cargarHilo(elegida); cargar();
   }
   /** Achica la foto (máx. 1600 px, JPG) para que pese poco y WhatsApp la acepte. */
   async function achicar(f: File): Promise<File> {
@@ -203,20 +216,25 @@ export default function WhatsappChatsPage() {
   return (
     <div className="space-y-4">
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0f1f2e] via-[#12323a] to-[#1d4d4a] px-5 py-5 text-white shadow-sm sm:px-7">
-        <div className="flex flex-wrap items-start gap-4">
-          <div className="min-w-[min(100%,20rem)] flex-1">
+        <div className="flex items-start gap-4">
+          <div className="min-w-0 flex-1">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-white/80"><CanalIcono canal="whatsapp" className="h-3.5 w-3.5" /><CanalIcono canal="instagram" className="h-3.5 w-3.5" />WhatsApp e Instagram</span>
             <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Mensajes</h1>
             <p className="mt-1 text-sm text-white/70">Lo que escriben los clientes y lo que responde el agente. Se borran solas a los {dias} días.</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2">
+            <button onClick={() => setVerAjustes((v) => !v)} aria-expanded={verAjustes} className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-2 text-xs font-semibold text-white/80 hover:bg-white/20"><Settings2 className="h-4 w-4" />Ajustes</button>
+            <button onClick={cargar} title="Actualizar" aria-label="Actualizar" className="rounded-full bg-white/10 p-2.5 text-white/80 hover:bg-white/20"><RefreshCw className="h-4 w-4" /></button>
+          </div>
+        </div>
+        {verAjustes && (
+          <div className="mt-3 flex flex-wrap gap-2">
             <Interruptor titulo="Guardar chats" nota={registrando ? "Encendido" : "Apagado"} activo={registrando} onClick={alternar} disabled={guardando} />
             {cerebro !== null && <Interruptor titulo="Agente inteligente" nota={cerebro ? "Encendido" : "Apagado"} activo={cerebro} onClick={alternarCerebro} disabled={guardando} />}
             {seguimiento !== null && <Interruptor titulo="Recordar reserva" nota={seguimiento ? "A quien no terminó" : "Apagado"} activo={seguimiento} onClick={alternarSeguimiento} disabled={guardando} />}
             {comprension !== null && !cerebro && <Interruptor titulo="Entender antes" nota={comprension ? "Máx. 2 preguntas" : "Apagado"} activo={comprension} onClick={alternarComprension} disabled={guardando} />}
-            <button onClick={cargar} title="Actualizar" className="rounded-full bg-white/10 p-2.5 text-white/80 hover:bg-white/20"><RefreshCw className="h-4 w-4" /></button>
           </div>
-        </div>
+        )}
         {!registrando && <p className="mt-3 text-xs text-white/70">Al encenderlo se guardan los mensajes desde ese momento. Los clientes deberían saber que los atiende un asistente y que la conversación se guarda.</p>}
 
         {resumen && (
@@ -241,13 +259,6 @@ export default function WhatsappChatsPage() {
       {error && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
 
       {iaAgotada && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"><b>La IA llegó a su tope del mes.</b> El agente responde solo con reglas fijas y te deriva más mensajes. Vuelve sola el día 1.</div>}
-      {cerebro !== null && <ProbarAgente />}
-
-      <AprenderPanel
-        nombre={(contacto) => { const c = convs?.find((x) => x.contacto === contacto); return c ? nombreConv(c) : null; }}
-        onVer={(contacto) => { const c = convs?.find((x) => x.contacto === contacto); if (c) { setFiltro(null); setElegida(c); setTimeout(() => hilo.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 300); } }}
-      />
-
       <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
         <div className={`${elegida ? "hidden lg:block" : ""}`}>
           <Panel title="Conversaciones" subtitle={convs ? (filtro ? `${ETIQUETAS.find((e) => e.clave === filtro)?.titulo} · toca de nuevo el recuadro para ver todas` : `${convs.length} en los últimos ${dias} días`) : "Cargando…"}>
@@ -258,16 +269,21 @@ export default function WhatsappChatsPage() {
                 ))}
               </div>
             )}
+            {convs && convs.length > 5 && (
+              <label className="mb-2 flex items-center gap-2 rounded-xl border border-gray-200 px-3 py-2"><Search className="h-4 w-4 text-brand-gray" /><input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar por nombre o número" aria-label="Buscar conversación" className="min-w-0 flex-1 bg-transparent text-base outline-none sm:text-sm" /></label>
+            )}
             {convs && convs.length === 0 && <p className="py-6 text-center text-sm text-brand-gray">Todavía no hay conversaciones guardadas.</p>}
             <div className="-mx-2 max-h-[60vh] space-y-1 overflow-y-auto px-2">
-              {filtro && convs && !convs.some((c) => c.etiquetas?.includes(filtro)) && <p className="py-6 text-center text-sm text-brand-gray">No hay ninguna.</p>}
-              {(convs ?? []).filter((c) => (!filtro || c.etiquetas?.includes(filtro)) && (canalFiltro === "todos" || (c.canal ?? "whatsapp") === canalFiltro)).map((c) => (
+              {filtro && convs && !convs.some((c) => c.etiquetas?.includes(filtro)) && <p className="py-6 text-center text-sm text-brand-gray">{filtro === "persona" ? "Nadie te está esperando 🎉" : "No hay ninguna."}</p>}
+              {ordenar(convs ?? []).filter((c) => (!buscar.trim() || sinTildes(nombreConv(c)).includes(sinTildes(buscar.trim())) || (/\d{3}/.test(buscar) && (c.telefono ?? "").includes(buscar.replace(/\D/g, "")))) && (!filtro || c.etiquetas?.includes(filtro)) && (canalFiltro === "todos" || (c.canal ?? "whatsapp") === canalFiltro)).map((c) => (
                 <div key={c.contacto}>
                 <button onClick={() => setElegida(c)} className={`w-full rounded-xl border px-3 py-2 text-left transition-colors ${elegida?.contacto === c.contacto ? "border-brand-blue bg-brand-blue/5" : "border-gray-100 hover:border-brand-blue/40 dark:border-white/10"}`}>
                   <div className="flex items-baseline justify-between gap-2"><span className="flex min-w-0 items-center gap-1.5"><CanalIcono canal={c.canal ?? "whatsapp"} className="h-4 w-4 flex-shrink-0" /><span className="truncate text-sm font-semibold text-brand-dark">{nombreConv(c)}</span></span><span className="flex-shrink-0 text-[11px] text-brand-gray">{hace(c.ultimo.created_at)}</span></div>
                   {c.cliente && <p className="text-[11px] text-brand-gray">{contactoConv(c)}</p>}
-                  <p className="mt-0.5 truncate text-xs text-brand-gray">{c.ultimo.direccion === "saliente" ? "🤖 " : ""}{c.ultimo.texto}</p>
-                  {c.etiquetas && c.etiquetas.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{ETIQUETAS.filter((e) => c.etiquetas?.includes(e.clave)).map((e) => <span key={e.clave} className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${e.color}`}>{e.corto}</span>)}</div>}
+                  {c.etiquetas?.includes("persona") && c.espera
+                    ? <p className="mt-0.5 line-clamp-2 text-xs text-brand-dark">{c.espera.urgente ? "🚨 " : ""}{c.espera.motivo}</p>
+                    : <p className="mt-0.5 truncate text-xs text-brand-gray">{c.ultimo.direccion === "saliente" ? "🤖 " : ""}{c.ultimo.texto}</p>}
+                  {c.etiquetas && c.etiquetas.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{ETIQUETAS.filter((e) => c.etiquetas?.includes(e.clave)).map((e) => <span key={e.clave} className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${e.color}`}>{e.clave === "persona" && c.espera ? `Te espera ${hace(c.espera.desde)}` : e.corto}</span>)}</div>}
                 </button>
                 {(c.porConfirmar || c.etiquetas?.includes("persona")) && (
                   <div className="flex flex-wrap justify-end gap-2 px-1 pt-1">
@@ -295,6 +311,15 @@ export default function WhatsappChatsPage() {
                       ? <ul className="mt-1 space-y-0.5">{ficha.proximas.map((p, i) => <li key={i}>📅 <b>{cuando(p.inicio)}</b> con <b>{p.profesional}</b> <span className="text-xs text-brand-gray">({p.estado})</span></li>)}</ul>
                       : <p className="mt-1 text-brand-gray">📅 Sin próxima hora{ficha.ultima && <> · última visita: <b className="text-brand-dark">{cuando(ficha.ultima.inicio)}</b> con <b className="text-brand-dark">{ficha.ultima.profesional}</b> <span className="text-xs">({ficha.ultima.estado})</span></>}</p>}
                     <p className="mt-1 text-xs text-brand-gray">{ficha.interesado ? `Escribió por primera vez ${hora(ficha.interesado.primeraVez)} · consultó por ${TEMAS_FICHA[ficha.interesado.tema] ?? ficha.interesado.tema}` : "Sin registro de primer contacto"} · {ficha.interesado?.origen ? <b className="text-brand-dark">Viene de: {ficha.interesado.origen}</b> : "Origen: no viene de un anuncio detectado"}</p>
+                  </div>
+                )}
+                {esperaAhora && (
+                  <div className="mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
+                    <p><b>Te necesita:</b> {esperaAhora.motivo}</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {puedeEscribir && <button onClick={revisar} disabled={revisando} className="inline-flex items-center gap-1 rounded-lg bg-brand-blue px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"><Sparkles className="h-3.5 w-3.5" />{revisando ? "Escribiendo…" : "Escribir respuesta con IA"}</button>}
+                      <button onClick={() => ejecutar(elegida, "cerrar")} disabled={accion === elegida.contacto} className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-brand-dark disabled:opacity-50"><CheckCheck className="h-3.5 w-3.5" />Ya está resuelto</button>
+                    </div>
                   </div>
                 )}
                 {pausadoAhora && <div className="mb-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800"><b>Agente pausado en este chat.</b> No responde nada a este cliente. Si manda una imagen, te llega aquí y se le acusa recibo.</div>}
@@ -340,24 +365,45 @@ export default function WhatsappChatsPage() {
                 </div>
                 <div className="-mx-1 bg-white px-1 pb-1 pt-1 dark:bg-brand-white">
                 {aviso && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{aviso}</p>}
-                <form onSubmit={(e) => { e.preventDefault(); enviar(); }} className="mt-2 flex gap-2">
+                {!puedeEscribir ? (
+                  <div className="mt-2 rounded-xl border border-gray-200 px-3 py-3 text-sm text-brand-dark">
+                    Pasaron más de 24 horas desde su último mensaje: ya no se le puede responder desde aquí.
+                    {elegida.canal !== "instagram" && elegida.telefono && <a href={`https://wa.me/${elegida.telefono.replace(/\D/g, "")}`} target="_blank" rel="noreferrer" className="mt-2 flex w-fit items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold hover:border-brand-blue/50"><ExternalLink className="h-3.5 w-3.5" />Escribirle desde mi WhatsApp</a>}
+                  </div>
+                ) : (
+                <form onSubmit={(e) => { e.preventDefault(); enviar(); }} className="mt-2 space-y-2">
+                  <div className="flex items-end gap-2">
                   <textarea value={nuevo} onChange={(e) => setNuevo(e.target.value)} maxLength={1000} rows={grande ? 14 : 3} placeholder="Escribir un mensaje manual…" className="min-h-[4.5rem] min-w-0 flex-1 resize-y rounded-xl border border-gray-200 px-3 py-2 text-sm" />
-                  <div className="flex flex-col gap-2">
                   <button type="submit" disabled={enviando || !nuevo.trim()} className="inline-flex items-center gap-1 rounded-xl bg-brand-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"><Send className="h-4 w-4" />{enviando ? "…" : "Enviar"}</button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
                   <input ref={archivoRef} type="file" accept="image/*" className="hidden" onChange={(e) => enviarImagen(e.target.files?.[0])} />
-                  <button type="button" onClick={() => archivoRef.current?.click()} disabled={enviando} className="inline-flex items-center justify-center gap-1 rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold text-brand-dark hover:border-brand-blue/50 disabled:opacity-50"><Paperclip className="h-3.5 w-3.5" />Enviar imagen</button>
-                  <button type="button" onClick={enviarMalla} disabled={enviando} className="inline-flex items-center justify-center gap-1 rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold text-brand-dark hover:border-brand-blue/50 disabled:opacity-50">📄 Enviar malla (PDF)</button>
-                  <button type="button" onClick={corregir} disabled={corrigiendo || !nuevo.trim()} className="inline-flex items-center justify-center gap-1 rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold text-brand-dark hover:border-brand-blue/50 disabled:opacity-50"><Sparkles className="h-3.5 w-3.5" />{corrigiendo ? "Corrigiendo…" : "Revisar ortografía"}</button>
-                  <button type="button" onClick={() => setGrande((g) => !g)} className="inline-flex items-center justify-center gap-1 rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold text-brand-dark hover:border-brand-blue/50">{grande ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}{grande ? "Achicar caja" : "Agrandar caja"}</button>
+                  <button type="button" onClick={() => archivoRef.current?.click()} disabled={enviando} className="inline-flex items-center justify-center gap-1 rounded-xl border border-gray-200 px-3 py-1.5 text-xs font-semibold text-brand-dark hover:border-brand-blue/50 disabled:opacity-50"><Paperclip className="h-3.5 w-3.5" />Enviar imagen</button>
+                  <button type="button" onClick={enviarMalla} disabled={enviando} className="inline-flex items-center justify-center gap-1 rounded-xl border border-gray-200 px-3 py-1.5 text-xs font-semibold text-brand-dark hover:border-brand-blue/50 disabled:opacity-50">📄 Enviar malla (PDF)</button>
+                  <button type="button" onClick={corregir} disabled={corrigiendo || !nuevo.trim()} className="inline-flex items-center justify-center gap-1 rounded-xl border border-gray-200 px-3 py-1.5 text-xs font-semibold text-brand-dark hover:border-brand-blue/50 disabled:opacity-50"><Sparkles className="h-3.5 w-3.5" />{corrigiendo ? "Corrigiendo…" : "Revisar ortografía"}</button>
+                  <button type="button" onClick={() => setGrande((g) => !g)} className="inline-flex items-center justify-center gap-1 rounded-xl border border-gray-200 px-3 py-1.5 text-xs font-semibold text-brand-dark hover:border-brand-blue/50">{grande ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}{grande ? "Achicar caja" : "Agrandar caja"}</button>
                   </div>
                 </form>
-                <p className="mt-1 text-[11px] text-brand-gray">Solo se puede escribir si el cliente escribió en las últimas 24 horas. {pausadoAhora ? "El agente está pausado en este chat." : "El agente puede seguir respondiéndole."}</p>
+                )}
+                <p className="mt-1 text-[11px] text-brand-gray">{pausadoAhora ? "El agente está pausado en este chat." : "El agente puede seguir respondiéndole."}</p>
                 </div>
               </div>
             )}
           </Panel>
         </div>
       </div>
+
+      <details className="group">
+        <summary className="cursor-pointer select-none rounded-2xl border border-gray-100 bg-white px-4 py-3 text-sm font-semibold text-brand-dark">Probar y enseñarle al agente</summary>
+        <div className="mt-3 space-y-4">
+      {cerebro !== null && <ProbarAgente />}
+
+      <AprenderPanel
+        nombre={(contacto) => { const c = convs?.find((x) => x.contacto === contacto); return c ? nombreConv(c) : null; }}
+        onVer={(contacto) => { const c = convs?.find((x) => x.contacto === contacto); if (c) { setFiltro(null); setElegida(c); setTimeout(() => hilo.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 300); } }}
+      />
+        </div>
+      </details>
     </div>
   );
 }
