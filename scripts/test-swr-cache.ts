@@ -71,8 +71,9 @@ const realNow2 = Date.now;
 Date.now = () => realNow2() + 11 * 60 * 1000;
 t("memoria: pasados 10 min se ignora", readCache(kM, undefined, "memory") === null);
 Date.now = realNow2;
-for (let i = 0; i < 45; i++) writeCache(cacheKey(["m", "u", "n", String(i)]), { i }, "memory");
-t("memoria: el mas antiguo salio por el tope", readCache(cacheKey(["m", "u", "n", "0"]), undefined, "memory") === null && readCache<any>(cacheKey(["m", "u", "n", "44"]), undefined, "memory")?.i === 44);
+for (let i = 0; i < 100; i++) { writeCache(cacheKey(["m", "u", "n", String(i)]), { i }, "memory"); writeCache(kA, { usado: i }, "memory"); }
+t("memoria: lo que se usa seguido no sale por el tope", readCache<any>(kA, undefined, "memory")?.usado === 99);
+t("memoria: el mas antiguo salio por el tope", readCache(cacheKey(["m", "u", "n", "0"]), undefined, "memory") === null && readCache<any>(cacheKey(["m", "u", "n", "99"]), undefined, "memory")?.i === 99);
 writeCache(kM, { x: 1 }, "memory");
 clearAppCache();
 t("clearAppCache tambien vacia la memoria", readCache(kM, undefined, "memory") === null);

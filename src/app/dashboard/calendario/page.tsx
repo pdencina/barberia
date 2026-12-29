@@ -2,7 +2,8 @@
 
 import { peakOverlap } from "@/lib/capacity";
 import { patchCita } from "@/lib/patch-cita";
-import { useState, useEffect, useRef, Suspense } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback, Suspense } from "react";
+import { cacheKey, readCache, writeCache } from "@/lib/swr-cache";
 import ApptDeepLink from "./appt-deeplink";
 import { useRouter } from "next/navigation";
 import { Spinner } from "@/components/ui/spinner";
@@ -17,6 +18,8 @@ import SourceSelect from "@/components/clients/source-select";
 import { Segmented, primaryButton } from "@/components/ui/premium";
 import { useBackToClose } from "@/lib/use-back-to-close";
 import { pedirMotivoCancelacion, camposMotivo, type MotivoElegido } from "@/lib/motivo-cancelacion-bus";
+
+const SIN_BLOQUEOS: any[] = [];
 
 interface Barber { id: string; name: string; role?: string; also_attends_clients?: boolean; slot_duration?: number; }
 interface Service { id: string; name: string; price: number; duration: number; }
@@ -113,7 +116,8 @@ export default function CalendarioPage() {
   const [barbersReady, setBarbersReady] = useState(false);
   const [services, setServices] = useState<Service[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
-  const [blocks, setBlocks] = useState<Array<{ id: string; barber_id: string; date: string; all_day: boolean; start_time: string | null; end_time: string | null; reason: string | null; spots?: number | null }>>([]);
+  // Bloqueos por día: los días ya vistos (y los vecinos) se muestran sin esperar.
+  const [bloqueosPorDia, setBloqueosPorDia] = useState<Record<string, Array<{ id: string; barber_id: string; date: string; all_day: boolean; start_time: string | null; end_time: string | null; reason: string | null; spots?: number | null }>>>({});
   // Each barber's working hours for the currently viewed weekday, keyed by barber id.
   // Used to dim (grey out) the slots OUTSIDE their shift on the grid, so out-of-hours
   // time reads as unavailable at a glance (David's feedback), without needing a manual
@@ -152,7 +156,6 @@ export default function CalendarioPage() {
   // el selector 1/3/7 dias tambien aplica a TODOS los profesionales a la vez.
   // Se activa en Configuracion > Calendario (admin). Ver /api/settings/calendar-view.
   const [groupWeekActive, setGroupWeekActive] = useState(false);
-  const [rangeBlocks, setRangeBlocks] = useState<Array<{ id: string; barber_id: string; date: string; all_day: boolean; start_time: string | null; end_time: string | null; reason: string | null; spots?: number | null }>>([]);
   const START_HOUR = fullDay ? FULL_DAY_START_HOUR : DEFAULT_START_HOUR;
   const END_HOUR = fullDay ? FULL_DAY_END_HOUR : DEFAULT_END_HOUR;
   // Punto (Nico, 25-sep): tooltip que sigue el cursor mostrando hora (redondeada a 15
@@ -266,6 +269,8 @@ export default function CalendarioPage() {
   const rangeDates = multiDay
     ? Array.from({ length: rangeDays }, (_, i) => dateStrOffset(date, i))
     : [date];
+  const blocks = bloqueosPorDia[date] ?? SIN_BLOQUEOS;
+  const rangeBlocks = useMemo(() => rangeDates.flatMap((d) => bloqueosPorDia[d] ?? []), [bloqueosPorDia, rangeDates.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [selectedApptId, setSelectedApptId] = useState<string | null>(null);
   const [apptDetails, setApptDetails] = useState<any>(null);
@@ -427,8 +432,10 @@ export default function CalendarioPage() {
     const params = t ? `?tenantId=${t}` : "";
     // Los profesionales se aplican apenas llegan (sin esperar a servicios y clientes, que tardan mas): asi los bloqueos y
     // horarios se piden una sola vez con la lista completa, en vez de una con el usuario solo y otra con todos.
+    const claveEquipo = cacheKey(["equipo", user?.id, tenant?.id ?? "", t ?? ""]), equipo = readCache<Barber[]>(claveEquipo, undefined, "memory");
+    if (equipo) { setBarbers(equipo); setBarbersReady(true); }
     fetch(`/api/barberos${params}`).then((r) => r.json())
-      .then((b) => { setBarbers(Array.isArray(b) ? b : []); })
+      .then((b) => { setBarbers(Array.isArray(b) ? b : []); if (Array.isArray(b) && b.length) writeCache(claveEquipo, b, "memory"); })
       .catch(() => { setBarbers([]); })
       .then(() => setBarbersReady(true));
     // La lista completa de clientes ya no se descarga al abrir la agenda (nada la leia: el buscador de clientes de la cita
@@ -572,14 +579,14 @@ export default function CalendarioPage() {
 
   // Parametros de la consulta de citas segun lo que se esta viendo (dia o rango, profesional, negocio).
   // Los usan tanto la carga normal como el boton Actualizar, para pedir exactamente lo mismo.
-  const appointmentsQuery = () => {
+  const appointmentsQuery = (corrido = 0) => {
     const t = getActiveTenantId();
     const params = new URLSearchParams();
     if (multiDay) {
-      params.set("dateFrom", rangeDates[0]);
-      params.set("dateTo", rangeDates[rangeDates.length - 1]);
+      params.set("dateFrom", dateStrOffset(rangeDates[0], corrido * rangeDays));
+      params.set("dateTo", dateStrOffset(rangeDates[rangeDates.length - 1], corrido * rangeDays));
     } else {
-      params.set("date", date);
+      params.set("date", corrido ? dateStrOffset(date, corrido) : date);
     }
     if (t) params.set("tenantId", t);
     // A barber only fetches their own appointments (don't ship the whole team's data
@@ -589,31 +596,57 @@ export default function CalendarioPage() {
     else if (professionalFilter) params.set("barberId", professionalFilter);
     return params.toString();
   };
+  // Lo ya visto se guarda solo en memoria (por persona, negocio y consulta) y se muestra al tiro mientras se vuelve a leer.
+  const claveCitas = (q: string) => cacheKey(["citas", user?.id, tenant?.id ?? "", q]);
+  const vigentes = (data: any[]) => data.filter((a: any) => !["cancelled", "no_show"].includes(a.status));
+  const mostrada = useRef(""); // consulta cuyas citas están en pantalla
+  const [vuelta, setVuelta] = useState(0); // sube tras editar: las citas se dibujan de nuevo aunque los datos sean iguales
+  const queryNowRef = useRef("");
+  queryNowRef.current = appointmentsQuery();
 
   // skipBlocks: en la carga automatica (cambio de dia/filtro) los bloqueos ya se piden solos por su propio efecto; solo tras editar hace falta volver a pedirlos.
   const fetchAppointments = async (skipBlocks = false) => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams(appointmentsQuery());
-      const res = await fetch(`/api/appointments?${params.toString()}`);
-      const data = await res.json();
-      // Filter out cancelled and no_show appointments
-      setAppointments(Array.isArray(data) ? data.filter((a: any) => !["cancelled", "no_show"].includes(a.status)) : []);
-    } catch {
-      setAppointments([]);
-    } finally {
-      setLoading(false);
-    }
-    // Also refresh blocks
+    const q = queryNowRef.current;
     if (!skipBlocks) setBlocksRefresh((n) => n + 1);
+    if (mostrada.current !== q) {
+      const guardadas = readCache<any[]>(claveCitas(q), undefined, "memory");
+      if (guardadas) { mostrada.current = q; setAppointments(guardadas); }
+      setLoading(!guardadas);
+    }
+    try {
+      const res = await fetch(`/api/appointments?${q}`);
+      const data = await res.json();
+      const lista = Array.isArray(data) ? vigentes(data) : null;
+      if (lista) writeCache(claveCitas(q), lista, "memory");
+      // Si mientras tanto cambiaron el dia o el filtro, esta respuesta ya no corresponde: no se aplica.
+      if (q !== queryNowRef.current) return;
+      if (lista) { mostrada.current = q; setAppointments(lista); } else if (mostrada.current !== q) setAppointments([]);
+    } catch {
+      if (q === queryNowRef.current && mostrada.current !== q) setAppointments([]);
+    }
+    if (q !== queryNowRef.current) return;
+    setLoading(false);
+    if (!skipBlocks) setVuelta((n) => n + 1);
   };
+
+  // Adelanta el tramo anterior y el siguiente, para que pasar de día sea inmediato.
+  useEffect(() => {
+    if (tenantLoading || loading) return;
+    const consultas = [appointmentsQuery(1), appointmentsQuery(-1)];
+    const t = setTimeout(async () => {
+      for (const q of consultas) {
+        if (document.hidden || readCache(claveCitas(q), 60_000, "memory")) continue;
+        try { const r = await fetch(`/api/appointments?${q}`), d = await r.json(); if (r.ok && Array.isArray(d)) writeCache(claveCitas(q), vigentes(d), "memory"); } catch { /* se pedirá al llegar a ese día */ }
+      }
+    }, 500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queryNowRef.current, loading, tenantLoading]);
 
   // Boton Actualizar: vuelve a pedir las citas y los bloqueos de lo que se esta viendo, sin recargar la pagina
   // ni cambiar el dia, el profesional o los filtros. Una sola carga a la vez; si falla, deja lo que ya se ve.
   const [refreshing, setRefreshing] = useState(false);
   const refreshingRef = useRef(false);
-  const queryNowRef = useRef("");
-  queryNowRef.current = appointmentsQuery();
   const handleRefresh = async () => {
     if (refreshingRef.current) return;
     refreshingRef.current = true;
@@ -625,7 +658,8 @@ export default function CalendarioPage() {
       if (!res.ok || !Array.isArray(data)) throw new Error("respuesta invalida");
       // Si mientras tanto cambiaron el dia o el filtro, esta respuesta ya no corresponde: no se aplica.
       if (q === queryNowRef.current) {
-        setAppointments(data.filter((a: any) => !["cancelled", "no_show"].includes(a.status)));
+        writeCache(claveCitas(q), vigentes(data), "memory"); mostrada.current = q;
+        setAppointments(vigentes(data));
         setBlocksRefresh((n) => n + 1);
       }
       showToast("Actualizado", "success");
@@ -642,8 +676,9 @@ export default function CalendarioPage() {
   releerRef.current = fetchAppointments;
   useEffect(() => {
     const f = () => { void releerRef.current(); };
-    window.addEventListener("citas-changed", f);
-    return () => window.removeEventListener("citas-changed", f);
+    const actualizar = (e: Event) => { e.preventDefault(); (e as CustomEvent).detail.espera = releerRef.current(); };
+    window.addEventListener("citas-changed", f); window.addEventListener("rb:actualizar", actualizar);
+    return () => { window.removeEventListener("citas-changed", f); window.removeEventListener("rb:actualizar", actualizar); };
   }, []);
 
   // Si Oti quita o devuelve bloqueos mientras se mira el calendario, se vuelven a leer.
@@ -666,19 +701,21 @@ export default function CalendarioPage() {
   const rangeFrom = rangeDates[0] < date ? rangeDates[0] : date;
   const rangeTo = rangeDates[rangeDates.length - 1] > date ? rangeDates[rangeDates.length - 1] : date;
 
-  // Bloqueos: solo del rango visible; se vuelven a pedir al cambiar de dia o tras editar uno.
+  // Bloqueos: el rango visible y un tramo a cada lado, para que pasar de día no espere; se vuelven a pedir al cambiar de dia o tras editar uno.
+  useEffect(() => { setBloqueosPorDia({}); }, [barberTargetIds]);
   useEffect(() => {
-    if (!barbersReady) return;
-    if (!barberTargetIds) { setBlocks([]); setRangeBlocks([]); return; }
+    if (!barbersReady || !barberTargetIds) return;
     let cancelled = false;
-    fetch(`/api/calendar/barber-data?include=blocks&barberIds=${barberTargetIds}&from=${rangeFrom}&to=${rangeTo}`)
+    const paso = multiDay ? rangeDays : 1, desde = dateStrOffset(rangeFrom, -paso), hasta = dateStrOffset(rangeTo, paso);
+    fetch(`/api/calendar/barber-data?include=blocks&barberIds=${barberTargetIds}&from=${desde}&to=${hasta}`)
       .then((r) => r.json())
-      .catch(() => ({ blocks: [] }))
+      .catch(() => null)
       .then((res) => {
-        if (cancelled) return;
-        const allBlocks = (Array.isArray(res?.blocks) ? res.blocks : []).filter((bl: any) => bl && bl.date);
-        setBlocks(allBlocks.filter((bl: any) => bl.date === date));
-        setRangeBlocks(allBlocks.filter((bl: any) => rangeDates.includes(bl.date)));
+        if (cancelled || !res) return; // sin conexión: se queda lo que ya se ve
+        const porDia: Record<string, any[]> = {};
+        for (let d = desde; d <= hasta; d = dateStrOffset(d, 1)) porDia[d] = [];
+        for (const bl of Array.isArray(res?.blocks) ? res.blocks : []) if (bl?.date && porDia[bl.date]) porDia[bl.date].push(bl);
+        setBloqueosPorDia((a) => ({ ...a, ...porDia }));
       });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -705,10 +742,12 @@ export default function CalendarioPage() {
     if (!barbersReady) return;
     if (!barberTargetIds) { setAllSchedules({}); return; }
     let cancelled = false;
+    const claveHorarios = cacheKey(["horarios", user?.id, tenant?.id ?? "", barberTargetIds]), previos = readCache<any>(claveHorarios, undefined, "memory");
+    if (previos) { setAllSchedules(previos.schedules ?? {}); setExtras(previos.extras ?? []); }
     fetch(`/api/calendar/barber-data?include=schedules&barberIds=${barberTargetIds}`)
       .then((r) => r.json())
       .catch(() => ({ schedules: {} }))
-      .then((res) => { if (cancelled) return; setAllSchedules(res?.schedules && typeof res.schedules === "object" ? res.schedules : {}); setExtras(Array.isArray(res?.extras) ? res.extras : []); });
+      .then((res) => { if (cancelled) return; if (res?.schedules && Object.keys(res.schedules).length) writeCache(claveHorarios, res, "memory"); setAllSchedules(res?.schedules && typeof res.schedules === "object" ? res.schedules : {}); setExtras(Array.isArray(res?.extras) ? res.extras : []); });
     return () => { cancelled = true; };
   }, [barbersReady, barberTargetIds, horariosRefresh]);
 
@@ -919,11 +958,12 @@ export default function CalendarioPage() {
   // Touch handlers for mobile drag-to-create (long-press to activate)
   const touchRef = useRef<{ barberId: string; startY: number; startX: number; el: HTMLElement; activated: boolean } | null>(null);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const gridContainerRef = useRef<HTMLDivElement>(null);
+  const [rejilla, setRejilla] = useState<HTMLDivElement | null>(null);
+  const alMontarRejilla = useCallback((el: HTMLDivElement | null) => { (gridRef as any).current = el; setRejilla(el); }, []);
 
-  // Register non-passive touchmove to allow preventDefault when dragging
+  // Register non-passive touchmove to allow preventDefault when dragging. Una sola vez por grilla (antes se quitaba y ponía en cada dibujo).
   useEffect(() => {
-    const el = gridContainerRef.current;
+    const el = rejilla;
     if (!el) return;
 
     const onTouchMove = (e: TouchEvent) => {
@@ -970,7 +1010,23 @@ export default function CalendarioPage() {
 
     el.addEventListener("touchmove", onTouchMove, { passive: false });
     return () => el.removeEventListener("touchmove", onTouchMove);
-  });
+  }, [rejilla]);
+
+  // Deslizar de lado en la grilla: mueve las columnas y, si ya no quedan columnas hacia ese lado, pasa de día.
+  const bordeRef = useRef<{ x: number; y: number; t: number; inicio: boolean; fin: boolean } | null>(null);
+  const deslizarDia = {
+    onTouchStartCapture: (e: React.TouchEvent<HTMLDivElement>) => {
+      const c = e.currentTarget, d = e.touches[0];
+      bordeRef.current = e.touches.length === 1 && !overlayOpenRef.current ? { x: d.clientX, y: d.clientY, t: Date.now(), inicio: c.scrollLeft <= 1, fin: c.scrollLeft + c.clientWidth >= c.scrollWidth - 1 } : null;
+    },
+    onTouchEndCapture: (e: React.TouchEvent<HTMLDivElement>) => {
+      const b = bordeRef.current; bordeRef.current = null;
+      if (!b || touchRef.current?.activated || moveTouchRef.current?.activated) return;
+      const d = e.changedTouches[0], dx = d.clientX - b.x, dy = d.clientY - b.y;
+      if (Math.abs(dx) < 80 || Math.abs(dx) < Math.abs(dy) * 2.5 || Date.now() - b.t > 700) return;
+      if (dx > 0 && b.inicio) changeDate(-1); else if (dx < 0 && b.fin) changeDate(1);
+    },
+  };
 
   const handleTouchStart = (e: React.TouchEvent, barberId: string) => {
     lastTouchAt.current = Date.now();
@@ -1616,7 +1672,7 @@ export default function CalendarioPage() {
           profesional (cuando se elige uno) o, si el negocio activo "profesionales agrupados"
           (2 a 4 personas), TODOS agrupados: cada profesional con sus dias juntos. */}
       {view === "calendario" && multiDay && (loading ? <Spinner /> : (
-        <div className={`overflow-x-auto rounded-3xl border border-gray-100 bg-white shadow-sm ${mobileGrid ? "block" : "hidden md:block"}`}>
+        <div {...deslizarDia} className={`overflow-x-auto rounded-3xl border border-gray-100 bg-white shadow-sm ${mobileGrid ? "block" : "hidden md:block"}`}>
           <div style={{ minWidth: Math.max(800, 56 + multiPros.length * rangeDates.length * colMin) }}>
             {multiPros.length > 1 && (
               <div className="flex border-b border-gray-200 bg-white sticky top-0 z-10">
@@ -1740,7 +1796,7 @@ export default function CalendarioPage() {
                         const timeLabel = sm && em ? `${parseInt(sm[1])}:${sm[2]} – ${parseInt(em[1])}:${em[2]}` : "";
                         return (
                           <div
-                            key={appt.id}
+                            key={`${appt.id}:${vuelta}`}
                             onClick={() => openApptDetails(appt.id)}
                             className={`absolute left-1 right-1 rounded-lg border-l-[3px] shadow-sm ${color.bg} ${color.border} ${color.text} px-1.5 py-1 overflow-hidden cursor-pointer hover:shadow-md hover:brightness-95 transition-all z-10`}
                             style={(() => {
@@ -1781,7 +1837,7 @@ export default function CalendarioPage() {
       ))}
 
       {view === "calendario" && !multiDay && (loading ? <Spinner /> : (
-        <div className={`overflow-x-auto rounded-3xl border border-gray-100 bg-white shadow-sm ${mobileGrid ? "block" : "hidden md:block"}`}>
+        <div {...deslizarDia} className={`overflow-x-auto rounded-3xl border border-gray-100 bg-white shadow-sm ${mobileGrid ? "block" : "hidden md:block"}`}>
           <div className="min-w-[800px]">
             {/* Barber headers */}
             <div className="flex border-b border-gray-200 sticky top-0 bg-white z-10">
@@ -1800,7 +1856,7 @@ export default function CalendarioPage() {
             </div>
 
             {/* Time grid */}
-            <div className="relative flex" ref={(el) => { (gridRef as any).current = el; (gridContainerRef as any).current = el; }}>
+            <div className="relative flex" ref={alMontarRejilla}>
               {/* Current-time line (like Setmore). Only on today's view and only while the
                   clock is within the grid's hour range. Spans the full width across every
                   barber column so you can see at a glance where "now" sits. */}
@@ -2029,7 +2085,7 @@ export default function CalendarioPage() {
                       const sM = sm ? parseInt(sm[2]) : 0;
                       return (
                       <div
-                        key={appt.id}
+                        key={`${appt.id}:${vuelta}`}
                         data-appointment="true"
                         draggable
                         onDragStart={(e) => {

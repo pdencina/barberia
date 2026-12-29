@@ -95,6 +95,19 @@
     to { opacity: 1; }
   }
 
+  /* Celular: sin la espera del doble toque en lo que se toca. */
+  a, button, [role="button"], label, summary, select { touch-action: manipulation; }
+
+  /* Conversación de Mensajes: en el celular ocupa toda la pantalla, sobre los botones flotantes, y se ajusta al teclado. */
+  @media (max-width: 1023px) {
+    .chat-abierto {
+      position: fixed; left: 0; right: 0; top: var(--arriba-chat, 0px); height: var(--alto-chat, 100dvh); z-index: 66;
+      padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); animation: chat-entra 0.16s ease-out;
+    }
+  }
+  @keyframes chat-entra { from { transform: translateX(24px); } to { transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .chat-abierto { animation: none; } }
+
   /* Better focus states */
   *:focus-visible {
     @apply outline-none ring-2 ring-blue-500 ring-offset-2;
