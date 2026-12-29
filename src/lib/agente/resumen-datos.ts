@@ -1,11 +1,18 @@
 // Lectura de la base para el resumen. Siempre filtrado por el negocio.
 import { fetchAllRows } from "../accounting";
 import { ahoraChile } from "./disponibilidad";
+import { cerrarResueltos } from "./caso-resuelto";
 import { resumirDia, textoResumen, type MensajeResumen, type Salud } from "./resumen";
 
 export async function consultasAbiertas(db: any, tenantId: string, ahora: number): Promise<Set<string>> {
   const r = await db.from("agent_consultas").select("contact_hash").eq("tenant_id", tenantId).gte("created_at", new Date(ahora - 48 * 3600000).toISOString()).limit(100);
   return new Set(r.error ? [] : ((r.data ?? []) as any[]).map((x) => String(x.contact_hash)));
+}
+
+/** Por qué espera cada conversación a una persona, y desde cuándo. */
+export async function motivosAbiertos(db: any, tenantId: string, ahora: number): Promise<Map<string, { pregunta: string; desde: string }>> {
+  const r = await db.from("agent_consultas").select("contact_hash,pregunta,created_at").eq("tenant_id", tenantId).gte("created_at", new Date(ahora - 48 * 3600000).toISOString()).limit(100);
+  return new Map(((r.error ? [] : r.data) ?? []).map((x: any) => [String(x.contact_hash), { pregunta: String(x.pregunta), desde: String(x.created_at) }]));
 }
 
 export async function saludDelDia(db: any, tenantId: string, ahora: number): Promise<Salud> {
@@ -28,6 +35,7 @@ export async function saludDelDia(db: any, tenantId: string, ahora: number): Pro
 /** Texto del comando «resumen» (se excluyen las conversaciones del número administrador). */
 export async function resumenParaDueno(db: any, tenantId: string, ahora: number): Promise<string> {
   const dia = ahoraChile(ahora).fecha;
+  await cerrarResueltos(db, tenantId, ahora);
   const [ajustes, admin, mensajes, abiertas, salud] = await Promise.all([
     db.from("agent_whatsapp_settings").select("registrar_chats").eq("tenant_id", tenantId).maybeSingle(),
     db.from("agent_admin_contacts").select("telefono").eq("tenant_id", tenantId),

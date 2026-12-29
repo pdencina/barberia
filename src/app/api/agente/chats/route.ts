@@ -5,8 +5,9 @@ import { createAdminSupabase } from "@/lib/supabase/server";
 import { contextoChats } from "@/lib/agente/chats-acceso";
 import { purgarChats, olvidarFlagChats, DIAS_CONSERVAR_CHATS } from "@/lib/agente/chats";
 import { formatPhoneCL } from "@/lib/phone";
-import { etiquetasDe, resumirDia, type MensajeResumen } from "@/lib/agente/resumen";
-import { consultasAbiertas, saludDelDia } from "@/lib/agente/resumen-datos";
+import { cerrarResueltos } from "@/lib/agente/caso-resuelto";
+import { etiquetasDe, esperaDe, resumirDia, type MensajeResumen } from "@/lib/agente/resumen";
+import { motivosAbiertos, saludDelDia } from "@/lib/agente/resumen-datos";
 import { sinTokens } from "@/lib/agente/tokens-negocio";
 import { ahoraChile } from "@/lib/agente/disponibilidad";
 import { MARCA_CERRADO } from "@/lib/agente/resumen";
@@ -21,15 +22,12 @@ const falta = (e: any) => !!e && ["42P01", "42703", "PGRST205", "PGRST204"].incl
 export async function GET(req: NextRequest) {
   const c = await contextoChats(req); if ("error" in c) return c.error;
   const db = createAdminSupabase();
-  await purgarChats(db);
-  const ajustes = await db.from("agent_whatsapp_settings").select("registrar_chats").eq("tenant_id", c.tenantId).maybeSingle();
+  const ajuste = (columna: string) => db.from("agent_whatsapp_settings").select(columna).eq("tenant_id", c.tenantId).maybeSingle() as unknown as Promise<any>;
+  const [, ajustes, comp, cer, seg] = await Promise.all([purgarChats(db), ajuste("registrar_chats"), ajuste("comprension"), ajuste("cerebro"), ajuste("seguimiento_reservas")]);
   if (ajustes.error && falta(ajustes.error)) return NextResponse.json({ error: "Falta aplicar la migración 020" }, { status: 409 });
   const registrando = ajustes.data?.registrar_chats === true;
-  const comp = await db.from("agent_whatsapp_settings").select("comprension").eq("tenant_id", c.tenantId).maybeSingle();
   const comprension = comp.error ? null : comp.data?.comprension === true; // null = falta la migración 188
-  const cer = await db.from("agent_whatsapp_settings").select("cerebro").eq("tenant_id", c.tenantId).maybeSingle();
   const cerebro = cer.error ? null : cer.data?.cerebro === true; // null = falta la migración 225
-  const seg = await db.from("agent_whatsapp_settings").select("seguimiento_reservas").eq("tenant_id", c.tenantId).maybeSingle();
   const seguimiento = seg.error ? null : seg.data?.seguimiento_reservas === true; // null = falta la migración 226
   const contacto = req.nextUrl.searchParams.get("contacto");
   if (contacto) {
@@ -42,6 +40,7 @@ export async function GET(req: NextRequest) {
     const ig = ((r.data ?? []) as any[]).find((m) => m.canal === "instagram");
     return NextResponse.json({ registrando, dias: DIAS_CONSERVAR_CHATS, mensajes: (r.data ?? []).reverse(), ficha, canal: ig ? "instagram" : "whatsapp", usuario: ((r.data ?? []) as any[]).find((m) => m.usuario)?.usuario ?? null });
   }
+  await cerrarResueltos(db, c.tenantId, Date.now()); // los que ya se arreglaron en la agenda dejan de esperar
   let r: any = await db.from("agent_chats").select("contact_hash,telefono,direccion,tipo,texto,created_at,canal,usuario").eq("tenant_id", c.tenantId).order("created_at", { ascending: false }).limit(2000);
   if (r.error && falta(r.error)) r = await db.from("agent_chats").select("contact_hash,telefono,direccion,tipo,texto,created_at").eq("tenant_id", c.tenantId).order("created_at", { ascending: false }).limit(2000); // sin migración 210
   if (r.error) return falta(r.error) ? NextResponse.json({ error: "Falta aplicar la migración 020" }, { status: 409 }) : NextResponse.json({ error: "No se pudo leer" }, { status: 500 });
@@ -60,7 +59,7 @@ export async function GET(req: NextRequest) {
   const ahora = Date.now(), dia = ahoraChile(ahora).fecha;
   const admin = await db.from("agent_admin_contacts").select("telefono").eq("tenant_id", c.tenantId);
   const duenos = new Set(((admin.data ?? []) as any[]).map((x) => String(x.telefono)));
-  const abiertas = await consultasAbiertas(db, c.tenantId, ahora);
+  const motivos = await motivosAbiertos(db, c.tenantId, ahora), abiertas = new Set(motivos.keys());
   const porContacto = new Map<string, MensajeResumen[]>();
   for (const m of (r.data ?? []) as MensajeResumen[]) { const l = porContacto.get(m.contact_hash); if (l) l.push(m); else porContacto.set(m.contact_hash, [m]); }
   const deClientes = ((r.data ?? []) as any[]).filter((m) => !duenos.has(String(grupos.get(m.contact_hash)?.telefono)));
@@ -84,7 +83,9 @@ export async function GET(req: NextRequest) {
     const tel = normalizarTelefonoWhatsApp(x.appointment?.client?.phone);
     if (tel) porConfirmar.set(tel, x.appointment_id); // queda la cita más próxima
   }
-  const conversaciones = lista.map((g) => ({ ...g, pausado: pausados.has(g.contacto), porConfirmar: g.telefono ? (porConfirmar.get(g.telefono) ?? null) : null, etiquetas: duenos.has(String(g.telefono)) ? [] : etiquetasDe(porContacto.get(g.contacto) ?? [], abiertas.has(g.contacto), ahora, dia), ultimo: { texto: String(g.ultimo.texto).slice(0, 140), direccion: g.ultimo.direccion, created_at: g.ultimo.created_at }, cliente: g.telefono ? (nombres.get(g.telefono) ?? nombres.get(g.telefono.replace(/^56/, "")) ?? null) : null }));
+  const conversaciones = lista.map((g) => ({ ...g,
+    espera: duenos.has(String(g.telefono)) ? null : esperaDe(porContacto.get(g.contacto) ?? [], motivos.get(g.contacto)),
+    ultimoCliente: (porContacto.get(g.contacto) ?? []).find((m) => m.direccion === "entrante")?.created_at ?? null, pausado: pausados.has(g.contacto), porConfirmar: g.telefono ? (porConfirmar.get(g.telefono) ?? null) : null, etiquetas: duenos.has(String(g.telefono)) ? [] : etiquetasDe(porContacto.get(g.contacto) ?? [], abiertas.has(g.contacto), ahora, dia), ultimo: { texto: String(g.ultimo.texto).slice(0, 140), direccion: g.ultimo.direccion, created_at: g.ultimo.created_at }, cliente: g.telefono ? (nombres.get(g.telefono) ?? nombres.get(g.telefono.replace(/^56/, "")) ?? null) : null }));
   return NextResponse.json({ registrando, comprension, cerebro, seguimiento, iaAgotada: await sinTokens(db, c.tenantId), dias: DIAS_CONSERVAR_CHATS, conversaciones, resumen });
 }
 

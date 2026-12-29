@@ -1,3 +1,4 @@
+import { cerrarResueltos } from "@/lib/agente/caso-resuelto";
 import { tokenMeta } from "@/lib/agente/token-meta";
 import { MARCA_PAUSA, MARCA_REANUDA, esMarcaPausa } from "@/lib/agente/pausa";
 import { paredSantiago } from "@/lib/agente/recordatorios-whatsapp";
@@ -87,6 +88,14 @@ const handlers = () => crearManejadoresWebhook({
           const r = await consultarCerebro(db, { tenantId: negocio.tenantId, contactHash, texto, datos, citas: () => citasPorTelefono(db, negocio.tenantId, telefono) });
           return r === "sin_cupo" ? null : r;
         },
+      },
+      juntar: {
+        activo: (tenantId) => cerebroActivo(db, tenantId),
+        recientes: async (tenantId, contactHash) => {
+          const r = await db.from("agent_chats").select("direccion,tipo,texto,created_at").eq("tenant_id", tenantId).eq("contact_hash", contactHash).order("created_at", { ascending: false }).limit(12);
+          return r.error ? [] : (r.data ?? []) as any[];
+        },
+        esperar: (ms) => new Promise((ok) => setTimeout(ok, ms)),
       },
       comprender: (negocio, contactHash, texto) => crearComprension(db)(negocio.tenantId, contactHash, texto),
       cancelarChat: (negocio, telefono, contactHash) => {
@@ -421,6 +430,7 @@ const handlers = () => crearManejadoresWebhook({
                 return r.error || !r.data ? null : ({ ...r.data, numero: Number(r.data.numero) } as any);
               },
               abiertas: async () => {
+                await cerrarResueltos(db, tenantId, Date.now()); // los que ya se arreglaron no se listan
                 const r = await db.from("agent_consultas").select(columnas).eq("tenant_id", tenantId).order("created_at", { ascending: true }).limit(20);
                 if (r.error) throw new Error("consultas");
                 return ((r.data ?? []) as any[]).map((x) => ({ ...x, numero: Number(x.numero) }));
