@@ -499,6 +499,53 @@ export async function sendAppointmentUpdated(params: SendAppointmentUpdatedParam
 }
 
 
+// Aviso al cliente cuando cancela su cita desde el link del correo o desde su portal. Sin este correo, su último aviso
+// podía ser «Cita modificada» de una cita que ya no existe (caso del 28 dic 2026: movió la hora y luego canceló en la misma pantalla).
+interface SendAppointmentCancelledParams {
+  colorTheme?: AppTheme | null;
+  businessPhone?: string | null;
+  to: string;
+  clientName: string;
+  barberName: string;
+  serviceName: string;
+  date: Date;
+  appointmentId?: string;
+  businessLogoUrl?: string | null;
+  // Página de reservas del negocio de la cita (https://www.re-booking.cl/booking?tenant=slug). Sin valor, no se muestra el botón.
+  bookingUrl?: string | null;
+}
+
+export async function sendAppointmentCancelled(params: SendAppointmentCancelledParams) {
+  const { to, clientName, barberName, serviceName, date, appointmentId, businessLogoUrl, businessPhone, bookingUrl } = params;
+  // Misma regla de hora que los demás correos de la cita: hora de pared de Chile escrita como UTC.
+  const dateStr = new Date(date).toLocaleDateString("es-CL", { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+  const timeStr = horaAmPm(new Date(date).toISOString().slice(11, 16));
+  const html = mailShell({
+    tema: await temaCorreoCita(appointmentId, businessLogoUrl),
+    label: "Cita cancelada",
+    businessLogoUrl,
+    inner: `
+    <p style="font-size:16px;color:#374151;margin:12px 0 20px;">Hola <strong style="color:#111827;">${clientName}</strong>, tu cita quedó <strong style="color:#111827;">cancelada</strong>. Esta hora ya no está reservada para ti:</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid #EEF0F2;">
+      ${mailRow("Servicio", serviceName)}
+      ${mailRow("Profesional", barberName)}
+      ${mailRow("Fecha", dateStr)}
+      ${mailRow("Hora", `<s style="color:#9CA3AF;">${timeStr}</s>`, true)}
+    </table>
+    ${bookingUrl ? `<div style="text-align:center;margin:26px 0 6px;"><a href="${bookingUrl}" style="display:inline-block;background:${MAIL_ACCENT};color:#FFFFFF;text-decoration:none;padding:12px 28px;border-radius:10px;font-weight:700;font-size:14px;">Reservar otra hora</a></div>` : ""}
+    <p style="text-align:center;font-size:13px;color:#6B7280;margin:10px 0 0;">Si no fuiste tú o fue un error, contáctanos para ayudarte.</p>
+    ${lineaContactoHtml("¿Dudas?", businessPhone)}`,
+  });
+  const resend = getResendClient();
+  const enviado = await resend.emails.send({
+    from: process.env.EMAIL_FROM || "re-booking <no-reply@re-booking.cl>",
+    to,
+    subject: `Cita cancelada - ${serviceName} con ${barberName} | re-booking`,
+    html,
+  });
+  if (enviado?.error) console.error("Resend rechazó el aviso de cancelación:", enviado.error.message);
+}
+
 interface SendRetentionEmailParams {
   to: string;
   clientName: string;

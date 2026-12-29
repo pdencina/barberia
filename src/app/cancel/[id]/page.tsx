@@ -18,10 +18,19 @@ export default function CancelPage() {
   // Cada aumento vuelve a montar el selector de hora ya abierto (botón «Cambiar la hora» del aviso de abajo).
   const [abrirCambio, setAbrirCambio] = useState(0);
   const quiereOtroHorario = motivo === "otro_horario";
+  // Hora actual de la cita (hora de pared de Chile escrita como UTC): la página dice exactamente qué hora se cancela.
+  const [inicio, setInicio] = useState<string | null>(null);
+  const [correoEnviado, setCorreoEnviado] = useState(false);
+  const horaCita = inicio ? (() => {
+    const d = new Date(String(inicio).replace(" ", "T").replace(/(\+00(:00)?|Z)?$/, "Z"));
+    if (isNaN(d.getTime())) return null;
+    const dia = d.toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+    return `${dia} a las ${d.toISOString().slice(11, 16)}`;
+  })() : null;
   // Negocio de la cita: los botones de reagendar llevan SIEMPRE a ese negocio (antes iban a /booking sin negocio y la página quedaba cargando).
   const [negocio, setNegocio] = useState<{ name: string; slug: string } | null>(null);
   useEffect(() => {
-    fetch(`/api/public/cancel?id=${encodeURIComponent(String(params.id))}`).then((r) => r.json()).then((d) => setNegocio(d?.negocio || null)).catch(() => {});
+    fetch(`/api/public/cancel?id=${encodeURIComponent(String(params.id))}`, { cache: "no-store" }).then((r) => r.json()).then((d) => { setNegocio(d?.negocio || null); setInicio(d?.inicio || null); }).catch(() => {});
   }, [params.id]);
   const urlReservar = negocio ? `/booking?tenant=${encodeURIComponent(negocio.slug)}` : null;
 
@@ -35,13 +44,14 @@ export default function CancelPage() {
     const res = await fetch("/api/public/cancel", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ appointmentId: params.id, reason: motivo || undefined, note: motivo === "otro" ? nota : undefined }),
+      body: JSON.stringify({ appointmentId: params.id, reason: motivo || undefined, note: motivo === "otro" ? nota : undefined, expectedStart: inicio || undefined }),
     });
 
     const data = await res.json();
 
     if (res.ok) {
       if (data.negocio) setNegocio(data.negocio);
+      setCorreoEnviado(!!data.correoEnviado);
       setStatus("success");
     } else if (res.status === 400) {
       setAviso(data.error || "Revisa los datos e intenta de nuevo."); // se puede corregir sin salir
@@ -73,7 +83,8 @@ export default function CancelPage() {
             ) : (<>
             <h3 className="text-sm font-semibold text-brand-dark">¿Prefieres cancelar?</h3>
             <p className="text-sm text-brand-gray mt-2 mb-4">
-              Estas seguro que deseas cancelar tu cita? Esta accion no se puede deshacer.
+              {horaCita ? <>Vas a cancelar tu cita del <strong className="text-brand-dark">{horaCita}</strong>. </> : null}
+              Esta acción no se puede deshacer.
             </p>
             <div className="mb-5 text-left">
               <label className="mb-1 block text-xs font-medium text-brand-gray">¿Por qué cancelas? (opcional)</label>
@@ -125,7 +136,7 @@ export default function CancelPage() {
             <SuccessMark size={64} className="mb-4" />
             <h2 className="text-lg font-bold text-brand-dark">Cita cancelada</h2>
             <p className="text-sm text-brand-gray mt-2 mb-6">
-              Tu cita ha sido cancelada exitosamente. Puedes reagendar cuando quieras.
+              Tu cita ha sido cancelada exitosamente.{correoEnviado ? " Te enviamos un correo confirmando la cancelación." : ""} Puedes reagendar cuando quieras.
             </p>
             {urlReservar && (
               <a href={urlReservar} className="block w-full py-2.5 bg-brand-blue text-white rounded-xl text-sm font-medium hover:bg-blue-700">

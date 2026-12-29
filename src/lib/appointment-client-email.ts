@@ -87,3 +87,43 @@ export async function emailClientAboutAppointment(supabase: any, appointmentId: 
   else await sendAppointmentUpdated(params);
   return "enviado";
 }
+
+/**
+ * Correo de "Cita cancelada" al cliente cuando ÉL cancela desde el link del correo o su portal (/api/public/cancel).
+ * Solo sale si la cita de verdad quedó cancelada, para que el último correo del cliente siempre coincida con su cita.
+ * Respeta el cupo mensual de correos igual que la confirmación. Nunca lanza: si falla, la cancelación ya quedó guardada.
+ */
+export async function emailClientAppointmentCancelled(supabase: any, appointmentId: string): Promise<ClientEmailResult> {
+  try {
+    const { data: a } = await supabase
+      .from("appointments")
+      .select("id, start_time, status, tenant_id, client:clients(name, email), barber:profiles(name), services:appointment_services(service:services(name))")
+      .eq("id", appointmentId)
+      .maybeSingle();
+    if (!a || !a.client || a.status !== "cancelled") return "no_aplica";
+    if (!isValidEmail(a.client.email)) return "sin_correo";
+    if (a.tenant_id && !(await tryConsumeQuota(a.tenant_id, "email", "confirmation", appointmentId))) {
+      console.warn(`Cupo de correos agotado para tenant ${a.tenant_id}, no se avisa la cancelación de la cita ${appointmentId}`);
+      return "sin_cupo";
+    }
+    const serviceName = (a.services || []).map((r: any) => r.service?.name).filter(Boolean).join(" + ") || "Servicio";
+    const { data: tenant } = a.tenant_id ? await supabase.from("tenants").select("logo_url, phone, slug").eq("id", a.tenant_id).maybeSingle() : { data: null };
+    const { sendAppointmentCancelled } = await import("@/lib/resend");
+    await sendAppointmentCancelled({
+      to: a.client.email.trim(),
+      clientName: cleanClientName(a.client.name) || "Cliente",
+      barberName: a.barber?.name || "Tu profesional",
+      serviceName,
+      date: parseWallClock(a.start_time),
+      appointmentId,
+      businessLogoUrl: tenant?.logo_url || null,
+      businessPhone: tenant?.phone || null,
+      bookingUrl: tenant?.slug ? `https://www.re-booking.cl/booking?tenant=${encodeURIComponent(tenant.slug)}` : null,
+      colorTheme: await getClientColorTheme(supabase, a.tenant_id),
+    });
+    return "enviado";
+  } catch (e) {
+    console.error("[cancelación] correo al cliente:", e);
+    return "no_aplica";
+  }
+}
