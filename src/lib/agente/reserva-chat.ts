@@ -49,9 +49,12 @@ export interface DependenciasReserva {
 export interface ListaReserva { cuerpo: string; boton: string; filas: Array<{ id: string; title: string; description?: string }> }
 export type RespuestaReserva = { texto: string; derivar?: boolean; lista?: ListaReserva; /** Tras el texto se muestran otras horas reales de ese día. */ reofrecer?: { fecha: string; servicioId?: string } } | null;
 const recorta = (x: string, n: number) => (x.length > n ? x.slice(0, n - 1).trimEnd() + "…" : x);
+/** Hasta 3 opciones cortas de la reserva van como botones a la vista (un toque); si no caben, quedan como lista. */
+export const botonesDeLista = (l: { filas: readonly { id: string; title: string }[] }): { id: string; title: string }[] | null =>
+  l.filas.length >= 1 && l.filas.length <= 3 && l.filas.every((f) => /^r[1-8]$/.test(f.id) && f.title.length <= 20) ? l.filas.map(({ id, title }) => ({ id, title })) : null;
 /** Filas para tocar con las horas mostradas. El cuerpo es el mismo texto que ya se le escribe. */
 export const listaDeHoras = (o: Oferta, hoy: string): ListaReserva | null => (o.sugeridas?.length ? { cuerpo: "Elige tu hora:", boton: "Elegir hora", filas: o.sugeridas.slice(0, 8).map((s, i) => ({ id: `r${i + 1}`, title: recorta(`${s.hora} · ${s.nombre.trim().split(" ")[0]}`, 24), description: recorta(`${textoDeFecha(s.fecha, hoy)} con ${s.nombre.trim()}`, 72) })) } : null);
-const LISTA_CONFIRMAR: ListaReserva = { cuerpo: "¿La confirmo?", boton: "Confirmar", filas: [{ id: "r1", title: "Sí, confirmar mi hora" }, { id: "r2", title: "Cambiar el servicio" }, { id: "r3", title: "Es para otra persona" }] };
+const LISTA_CONFIRMAR: ListaReserva = { cuerpo: "¿La confirmo?", boton: "Confirmar", filas: [{ id: "r1", title: "Sí, confirmar" }, { id: "r2", title: "Cambiar servicio" }, { id: "r3", title: "Es para otra persona" }] };
 const listaProfesionales = (xs: Array<{ nombre: string }>): ListaReserva => ({ cuerpo: "Elige con quién:", boton: "Elegir", filas: xs.slice(0, 8).map((x, i) => ({ id: `r${i + 1}`, title: recorta(x.nombre.trim().split(" ").slice(0, 2).join(" "), 24) })) });
 const listaServicios = (xs: Array<{ nombre: string; precio: number | null }>): ListaReserva => ({ cuerpo: "Elige tu servicio:", boton: "Elegir", filas: xs.slice(0, 8).map((x, i) => ({ id: `r${i + 1}`, title: recorta(x.nombre, 24), ...(typeof x.precio === "number" ? { description: `$${moneda.format(x.precio)}` } : {}) })) });
 
@@ -440,7 +443,7 @@ function ejemplo(servicios: Array<{ nombre: string }>): string {
   return `${ej}\n\nEscribe *menú* para volver al inicio.`;
 }
 function pedirConfirmacion(sel: Seleccion, sv: { nombre: string; precio: number | null }, hoy: string, nota?: string): RespuestaReserva {
-  return { texto: `${nota ? nota + "\n\n" : ""}¡Perfecto, ${sel.cliente!.split(" ")[0]}! Te la dejo así:\n\n• *${sel.nombre}*\n• ${textoDeFecha(sel.fecha, hoy)} a las *${horaAmPm(sel.hora)}*\n• ${sv.nombre.trim()}${typeof sv.precio === "number" ? ` ($${moneda.format(sv.precio)})` : ""}\n\n¿La confirmo? Responde *sí*, o dime si quieres otro servicio o es para otra persona.`, lista: LISTA_CONFIRMAR };
+  return { texto: `${nota ? nota + "\n\n" : ""}¡Perfecto, ${sel.cliente!.split(" ")[0]}! Te la dejo así:\n\n• *${sel.nombre}*\n• ${textoDeFecha(sel.fecha, hoy)} a las *${horaAmPm(sel.hora)}*\n• ${sv.nombre.trim()}${typeof sv.precio === "number" ? ` ($${moneda.format(sv.precio)})` : ""}\n\n¿La confirmo? Responde *sí* o toca un botón.`, lista: LISTA_CONFIRMAR };
 }
 /** El servicio del catálogo que tiene exactamente las palabras escritas ("corte y barba" = "Corte + Barba simple"). null = no queda claro. */
 function servicioEscrito<T extends { nombre: string }>(t: string, todos: T[]): T | null {

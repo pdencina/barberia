@@ -58,7 +58,7 @@ export function sistemaCerebro(contexto: string, datos: DatosFaq | null): string
 CÓMO PENSAR: lee TODA la conversación, no solo el último mensaje. Entiende qué quiere de verdad, aunque escriba corto, con errores, sin tildes o con modismos ("oka", "rey", "bro", "voy altiro"). Lo normal es que el último mensaje siga lo que se estaba hablando. Mira sus HORAS AGENDADAS antes de decidir.
 
 DEVUELVE SOLO UN JSON con una de estas decisiones:
-{"decision":"responder","texto":"...","ofrecer_horas":false} Lo respondes tú con los DATOS. Pon "ofrecer_horas": true si preguntó por un servicio, un precio o si pueden atenderlo, aún no tiene hora y mostrarle horas libres le ayuda a decidirse; el sistema las agrega solo, así que no las ofrezcas tú en el texto. También sirve para reconocer lo que cuenta: confirma que viene, agradece, avisa que va en camino, dice que ya agendó, se despide. En esos casos, una frase amable y nada más.
+{"decision":"responder","texto":"...","ofrecer_horas":false} Lo respondes tú con los DATOS. Pon "ofrecer_horas": true si preguntó por un servicio, un precio o si pueden atenderlo, aún no tiene hora y mostrarle horas libres le ayuda a decidirse; el sistema las agrega solo, así que no escribas "si quieres te muestro las horas" ni nada parecido. También sirve para reconocer lo que cuenta: confirma que viene, agradece, avisa que va en camino, dice que ya agendó, se despide. En esos casos, una frase amable y nada más.
 {"decision":"ver_horas","profesional":"","fecha":"AAAA-MM-DD","hora":"HH:MM","parte":"mañana|tarde|noche","servicio":""} Quiere reservar o saber qué horas o cupos hay. El sistema muestra las horas reales. Úsala apenas se note que quiere atenderse, aunque no diga día, hora, profesional ni servicio: NO se los preguntes, deja en "" lo que no dijo y el sistema le muestra opciones para tocar. Usa el nombre exacto del profesional y del servicio tal como están en los DATOS.
 {"decision":"cancelar"} Quiere anular su hora o dice que no podrá venir. El sistema le muestra la hora y le pide confirmar.
 {"decision":"cambiar"} Quiere mover, adelantar o atrasar su hora a otro momento.
@@ -112,7 +112,9 @@ export function leerCerebro(salida: unknown, e: EntradaCerebro): ResultadoCerebr
     return resumen && (MOTIVOS_PERSONA as readonly string[]).includes(j.motivo) ? { tipo: "persona", motivo: j.motivo, resumen } : null;
   }
   if (j.decision !== "responder" && j.decision !== "preguntar") return null;
-  const respaldo = sistemaDatos(e);
+  // "Llego en 8 minutos": repetirle sus propios minutos no es inventar un dato.
+  const minutos = Array.from(e.texto.matchAll(/\b(\d{1,2})\s*min(?:utos?|s)?\b/gi)).map((m) => `${m[1]} minutos`).join(" ");
+  const respaldo = `${sistemaDatos(e)}\n${minutos}`;
   const texto = leerGuiada(typeof j.texto === "string" ? j.texto.replace(/\\n/g, "\n") : "", respaldo);
   if (!texto || !sufijosRespaldados(texto, sistemaTexto(e)) || DICE_QUE_LO_HIZO.test(normalizar(texto)) || (!e.citas?.length && DICE_AGENDADA.test(normalizar(texto)))) return null;
   if (j.decision === "preguntar") return e.preguntadas < MAX_PREGUNTAS_CEREBRO && texto.includes("?") && texto.length <= 300 ? { tipo: "preguntar", texto } : null;

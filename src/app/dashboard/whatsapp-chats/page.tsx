@@ -204,7 +204,7 @@ export default function WhatsappChatsPage() {
     <div className="space-y-4">
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0f1f2e] via-[#12323a] to-[#1d4d4a] px-5 py-5 text-white shadow-sm sm:px-7">
         <div className="flex flex-wrap items-start gap-4">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-[min(100%,20rem)] flex-1">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-white/80"><CanalIcono canal="whatsapp" className="h-3.5 w-3.5" /><CanalIcono canal="instagram" className="h-3.5 w-3.5" />WhatsApp e Instagram</span>
             <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Mensajes</h1>
             <p className="mt-1 text-sm text-white/70">Lo que escriben los clientes y lo que responde el agente. Se borran solas a los {dias} días.</p>

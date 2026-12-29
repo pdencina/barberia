@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { crearManejadoresWebhook } from "../src/lib/agente/whatsapp-webhook";
+import { botonesDeLista } from "../src/lib/agente/reserva-chat";
 import type { ResultadoCerebro } from "../src/lib/agente/cerebro";
 
 const AHORA = Date.UTC(2026, 11, 29, 15, 0), HOY = "2026-12-29"; // martes, 12:00 en Chile
@@ -39,13 +40,13 @@ async function main() {
   // 1. Quien pide hora ve horas concretas para tocar en la PRIMERA respuesta.
   for (const t of ["Hola, quiero reservar una hora", "1", "Tienen horas disponibles para hoy?", "¿Como puedo reservar una hora y puedo llegar por orden de llegada a su salón?📆", "Necesito un corte"]) {
     const c = chat(), r = await c.escribe(t);
-    assert.match(r, /1\. \*13:00\* con /, `${t} :: ${r}`); assert.ok(c.filas().length >= 3, t); assert.equal(c.consultas.length, 0, t);
+    assert.match(r, /1\. \*13:00\* con /, `${t} :: ${r}`); assert.equal(botonesDeLista({ filas: c.filas() })?.length, 3, `${t}: tres botones a la vista`); assert.equal(c.consultas.length, 0, t);
     for (const p of ["Javier", "Pablo", "Enzo", "Vicente", "Dylan"]) assert.ok(r.includes(p), `${t}: falta ${p}`);
   }
   // 2. Cliente de siempre: hora, "sí" y listo. No se le piden nombre, correo ni servicio.
   {
     const c = chat({ conocido: VICENTE }); await c.escribe("Hola, quiero reservar una hora");
-    let r = await c.toca("r2"); assert.match(r, /Perfecto, Vicente!/); assert.match(r, /Corte \+ Barba simple \(\$24\.000\)/); assert.ok(!/correo|nombre completo/i.test(r), r);
+    let r = await c.toca("r2"); assert.match(r, /Perfecto, Vicente!/); assert.match(r, /Corte \+ Barba simple \(\$24\.000\)/); assert.ok(!/correo|nombre completo/i.test(r), r); assert.equal(botonesDeLista({ filas: c.filas() })?.length, 3, "confirmar es un toque");
     r = await c.toca("r1"); assert.match(r, /¡Listo, Vicente! Tu hora quedó agendada/); assert.match(r, /XFD4D/);
     assert.equal(c.creadas.length, 1); assert.deepEqual([c.creadas[0].nombre, c.creadas[0].correo, c.creadas[0].servicioId], ["Vicente Zuñiga", "v@correo.cl", "cb"]);
     assert.deepEqual(c.pasos.filter((x) => /horas|reservas/.test(x)), ["ofertas_horas", "reservas_iniciadas", "reservas_cerradas"], "se puede medir cada paso");
@@ -76,6 +77,7 @@ async function main() {
   // 6. Precio: la respuesta y, enseguida, horas para tocar.
   for (const t of ["Hola que valor tiene", "Cuanto cuesta el corte de cabello?", "precio"]) { const c = chat(), r = await c.escribe(t); assert.match(r, /17\.000/, `${t} :: ${r}`); assert.match(r, /1\. \*13:00\* con /, `${t} :: ${r}`); assert.equal(c.consultas.length, 0, t); }
   { const c = chat(), r = await c.escribe("cuanto vale el curso de barberia"); assert.ok(!/1\. \*13:00\*/.test(r), "del curso no se ofrecen cortes"); }
+  { const c = chat({ cerebro: () => ({ tipo: "preguntar", texto: "¿Qué valor?" }) }), r = await c.escribe("Hola que valor tiene"); assert.equal(c.pensados.length, 0); assert.match(r, /17\.000[\s\S]*1\. \*13:00\*/, "con la IA encendida también da el precio altiro"); }
   // 7. Seguimientos de hora.
   {
     const c = chat(); await c.escribe("quiero reservar"); let r = await c.escribe("4 de la tarde ?"); assert.match(r, /15:15|16:45/); assert.match(r, /1\. /);

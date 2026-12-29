@@ -662,7 +662,7 @@ export function crearManejadoresWebhook(config: {
                       await contar("respuestas_automaticas");
                     }
                     // Agente inteligente: lo que no fue un paso claro de la reserva lo entiende la IA antes que las reglas de palabras.
-                    if (conCerebro && !reiniciado && respuestaFaq === null && entradaTexto && !esManipulacion(text) && /[a-záéíóúüñ]{2,}/i.test(text) && !esCierreConversacion(text) && !esRisa(text) && !pideHumano(text) && opcionMenu(text) === null && !esPedidoGeneral(text) && !pideHoraYLlegada(text)) {
+                    if (conCerebro && !reiniciado && respuestaFaq === null && entradaTexto && !esManipulacion(text) && /[a-záéíóúüñ]{2,}/i.test(text) && !esCierreConversacion(text) && !esRisa(text) && !pideHumano(text) && opcionMenu(text) === null && !esPedidoGeneral(text) && !pideHoraYLlegada(text) && !(precioSinServicio(text) && !(await chat?.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()).catch(() => null)))) {
                       try {
                         const d = await conTiempoMaximo(deps.cerebro!.pensar(n,p.remitenteHash,para,text,datosNegocio),20000);
                         const avisar = async (t: string, urgente: boolean) => { if (!deps.consultas) return false; try { return await deps.consultas.abrir(n,p.remitenteHash,para,t.slice(0,300),undefined,urgente); } catch { return false; } };
