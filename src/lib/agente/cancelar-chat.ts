@@ -19,7 +19,7 @@ export interface OperacionesCancelar {
 export interface RespuestaCancelar { texto: string; avisar?: string }
 
 const SALUDO = "(?:(?:hola|buenas|buenos dias|buenas tardes|buenas noches|amigo|oye|disculpa|porfa|por favor) )*";
-const PEDIDO = new RegExp(`^${SALUDO}(?:(?:quiero|deseo|necesito|quisiera|me gustaria) )?(?:cancelar|cancela|cancelen|cancelame|anular|anula|anulen)(?: (?:mi|la|esa|una))?(?: (?:hora|cita|reserva))?(?: ([1-9]))?(?: (?:de hoy|de manana|por favor|porfa|porfavor|plis|amigo|gracias|muchas gracias))*$`);
+const PEDIDO = new RegExp(`^${SALUDO}(?:(?:quiero|deseo|necesito|quisiera|me gustaria) )?(?:(?:q|que) )?(?:me )?(?:canceles|cancele|anules|anule|cancelar|cancela|cancelen|cancelame|anular|anula|anulen)(?: (?:mi|la|esa|una))?(?: (?:hora|cita|reserva))?(?: ([1-9]))?(?: (?:de|del|para el|el)(?: dia)? (hoy|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo))?(?: que (?:habia |tenia |tengo )?(?:agendad[oa]|agendada|agende|reservad[oa]|reserve))?(?: (?:por favor|porfa|porfavor|plis|amigo|gracias|muchas gracias))*$`);
 /** Aviso firme cuando cancela con menos plazo: la hora se libera igual, pero queda advertido. */
 export const ADVERTENCIA_TARDE = `⚠️ *Importante:* avisaste con menos de ${HORAS_MIN_CANCELAR} horas y ese espacio es muy difícil de ofrecer a otra persona. Si vuelve a repetirse, *tu agenda podría quedar bloqueada*. Las cancelaciones se hacen con al menos ${HORAS_MIN_CANCELAR} horas de anticipación.`;
 async function cancelarTarde(cita: CitaCancelable, hoy: string, ops: OperacionesCancelar): Promise<RespuestaCancelar> {
@@ -29,18 +29,29 @@ async function cancelarTarde(cita: CitaCancelable, hoy: string, ops: Operaciones
 const limpio = (t: string) => normalizar(t).replace(/[!¡.,;:]+/g, " ").replace(/\s+/g, " ").trim();
 
 /** null = no es un pedido claro de cancelar. `numero` = cuál de la lista ("cancelar 2"). */
-export function pideCancelar(texto: string): { numero: number | null } | null {
+export function pideCancelar(texto: string): { numero: number | null; dia?: string } | null {
   if (typeof texto !== "string" || texto.length > 120 || /[?¿]/.test(texto)) return null;
   const m = PEDIDO.exec(limpio(texto));
-  return m ? { numero: m[1] ? Number(m[1]) : null } : null;
+  return m ? { numero: m[1] ? Number(m[1]) : null, ...(m[2] ? { dia: m[2] } : {}) } : null;
 }
 
 const describir = (c: CitaCancelable, hoy: string) => `${textoDeFecha(c.inicio.slice(0, 10), hoy)} a las *${horaAmPm(c.inicio.slice(11, 16))}* con *${c.profesional}*`;
 /** Ambas son horas de pared chilenas ("2026-12-05T06:00"). */
 const faltanHoras = (inicio: string, ahoraPared: string) => (Date.parse(`${inicio.slice(0, 16)}:00Z`) - Date.parse(`${ahoraPared.slice(0, 16)}:00Z`)) / 3600000;
 
-export async function cancelarPorChat(numero: number | null, ahoraPared: string, ops: OperacionesCancelar): Promise<RespuestaCancelar> {
-  const citas = (await ops.citas()).slice(0, 6), hoy = ahoraPared.slice(0, 10);
+const DIAS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
+const esDelDia = (inicio: string, dia: string, hoy: string) => {
+  const fecha = inicio.slice(0, 10);
+  if (dia === "hoy") return fecha === hoy;
+  if (dia === "manana") return Date.parse(`${fecha}T00:00:00Z`) - Date.parse(`${hoy}T00:00:00Z`) === 86400000;
+  return DIAS[new Date(`${fecha}T00:00:00Z`).getUTCDay()] === dia;
+};
+
+export async function cancelarPorChat(numero: number | null, ahoraPared: string, ops: OperacionesCancelar, dia?: string): Promise<RespuestaCancelar> {
+  const hoy = ahoraPared.slice(0, 10), todas = (await ops.citas()).slice(0, 6);
+  // Si nombra un día, solo se cancela una hora de ese día.
+  const citas = dia ? todas.filter((c) => esDelDia(c.inicio, dia, hoy)) : todas;
+  if (dia && !citas.length && todas.length) return { texto: `No veo una hora tuya para ese día. Tienes:\n\n${todas.map((c, i) => `${i + 1}. ${describir(c, hoy)}`).join("\n")}\n\nSi quieres cancelar alguna, responde por ejemplo *cancelar 1*.` };
   if (!citas.length) return { texto: "No veo una hora próxima con tu número 🤔 Si la reservaste con otro, envíame tu *código de reserva* y el equipo la revisa.", avisar: "quiere cancelar y no encuentro su hora" };
   const cita = citas.length === 1 ? citas[0] : numero ? citas[numero - 1] : undefined;
   if (!cita) return { texto: `¿Cuál quieres cancelar?\n\n${citas.map((c, i) => `${i + 1}. ${describir(c, hoy)}${c.nombre ? ` (${c.nombre})` : ""}`).join("\n")}\n\nResponde, por ejemplo: *cancelar 1*` };

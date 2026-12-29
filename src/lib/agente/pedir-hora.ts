@@ -7,8 +7,11 @@ const SALUDO = /^(?:(?:holaa+|hola|holi|buenos dias|buenas tardes|buenas noches|
 const GENERAL = /^(?:(?:quiero|quisiera|necesito|deseo|me gustaria|queria|puedo|podria|como puedo|como) )?(?:(?:agendar|reservar|agendarme|agendo|reservo|pedir|sacar|tomar)(?: (?:una|un|mi))?(?: (?:hora|cita|turno|reserva))?|(?:una|un) (?:hora|cita|turno|reserva))(?: (?:por favor|porfa|porfavor|plis))?$/;
 const CUALQUIERA = /^(?:(?:con )?(?:el |la )?(?:primer[oa]?|quien) (?:que )?(?:este |esta |tenga )?(?:disponible|libre|hora)|(?:con )?(?:el |la )?primer[oa]|(?:con )?cualquiera|(?:me )?da (?:lo mismo|igual)|sin preferencia|no tengo preferencia|(?:con )?el que sea)(?: (?:profesional|barbero|por favor|porfa))?$/;
 
+const CORTE = /^(?:(?:quiero|quisiera|necesito|me gustaria|queria) )?(?:(?:cortarme|cortar)(?: (?:el )?(?:pelo|cabello))?|me quiero cortar(?: (?:el )?(?:pelo|cabello))?|(?:hacerme )?un corte(?: de (?:pelo|cabello))?)(?: (?:por favor|porfa))?$/;
+
 export function esPedidoGeneral(texto: string): boolean {
-  return GENERAL.test(limpio(texto).replace(SALUDO, ""));
+  const t = limpio(texto).replace(SALUDO, "");
+  return GENERAL.test(t) || CORTE.test(t);
 }
 
 export function preguntaPreferencia(datos: DatosFaq | null): string | null {

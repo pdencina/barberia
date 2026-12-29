@@ -28,6 +28,7 @@ import { paredSantiago } from "./recordatorios-whatsapp";
 import { TEXTO_COMPROBANTE } from "./pausa";
 import { extraerEcosTelefono } from "./eco-telefono";
 import { extraerHistorial, type MensajeHistorial } from "./historial-coexistencia";
+import { diceConfirmarHora, respuestaConfirmaHora, pideCotizacionSinDetalle, preguntaDatoDelCurso, TEXTO_COTIZACION } from "./pedidos-claros";
 import { nombreTrasSuHora } from "./mensaje-suelto";
 import { intencionDeDerivacion, esManipulacion, TEXTO_DERIVADO } from "./derivacion";
 import { origenesDelAviso, aceptaPromociones, TEXTO_ACEPTA_PROMOCIONES } from "./interesados";
@@ -419,13 +420,15 @@ export function crearManejadoresWebhook(config: {
                       else if (esCierreConversacion(text)) respuestaFaq = textoDeCierre(text);
                       else if (esAfirmativoSuelto(text)) respuestaFaq = TEXTO_CURSO_SI;
                       else {
-                        const inscribe = quiereInscribirse(text);
+                        const dato = preguntaDatoDelCurso(text), inscribe = !dato && quiereInscribirse(text);
                         if (deps.ia && !pideHumano(text)) { try { respuestaFaq = await conTiempoMaximo(deps.ia(n.tenantId,text,datosNegocio,p.remitenteHash,{ soloCurso: true }),26000); } catch { respuestaFaq = null; } }
                         if (inscribe) await avisar(`🔥 CURSO, quiere inscribirse: ${text}`);
                         // Antes de pasarlo al equipo: si no está claro qué quiere, una pregunta corta.
                         if (respuestaFaq === null && !inscribe && deps.comprender && !pideHumano(text)) {
                           try { const d = await deps.comprender(n,p.remitenteHash,text); if (d?.tipo === "preguntar") respuestaFaq = d.pregunta; } catch { /* se deriva como siempre */ }
                         }
+                        // Precio o fecha están en el resumen: nunca se molesta al equipo por eso.
+                        if (respuestaFaq === null && dato) respuestaFaq = textoResumenCurso();
                         if (respuestaFaq === null) {
                           const avisado = inscribe || await avisar(`CURSO: ${text}`);
                           respuestaFaq = avisado ? TEXTO_AL_CLIENTE : TEXTO_CURSO_PENDIENTE;
@@ -493,7 +496,7 @@ export function crearManejadoresWebhook(config: {
                           const estadoCancelar = chat ? await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()) : null;
                           if (!estadoCancelar) {
                             const ops = deps.cancelarChat(n,para), ahoraPared = paredSantiago(deps.ahora());
-                            const r: RespuestaCancelar | null = pedido ? await cancelarPorChat(pedido.numero,ahoraPared,ops) : await ofrecerCancelar(ahoraPared,ops);
+                            const r: RespuestaCancelar | null = pedido ? await cancelarPorChat(pedido.numero,ahoraPared,ops,pedido.dia) : await ofrecerCancelar(ahoraPared,ops);
                             if (r) {
                               respuestaFaq = r.texto; reiniciado = true;
                               if (r.avisar && deps.consultas) { try { await deps.consultas.abrir(n,p.remitenteHash,para,`🚨 URGENTE, ${r.avisar}: ${text}`.slice(0,300),undefined,true); } catch { /* el aviso es un extra */ } }
@@ -529,9 +532,20 @@ export function crearManejadoresWebhook(config: {
                         if (c) { respuestaFaq = c; reiniciado = true; await contar("respuestas_automaticas"); }
                       } catch { /* sin ese dato se sigue como siempre */ }
                     }
+                    // «Confirmo la de mañana a las 8»: se revisa en la agenda y se contesta, sin avisar a nadie.
+                    if (!reiniciado && respuestaFaq === null && tipo === "desconocido" && entradaTexto && !esBoton && deps.buscarCitas) {
+                      const confirma = diceConfirmarHora(text);
+                      if (confirma) {
+                        try {
+                          const ok = respuestaConfirmaHora(confirma,await deps.buscarCitas(n.tenantId,{ telefono: para }),ahoraChile(deps.ahora()).fecha);
+                          if (ok) { respuestaFaq = ok; reiniciado = true; await contar("respuestas_automaticas"); }
+                        } catch { /* agenda no disponible: sigue el camino de siempre */ }
+                      }
+                    }
+                    if (!reiniciado && respuestaFaq === null && tipo === "desconocido" && entradaTexto && !esBoton && pideCotizacionSinDetalle(text)) { respuestaFaq = TEXTO_COTIZACION; reiniciado = true; await contar("respuestas_automaticas"); }
                     // Entender antes de responder: si falta información, se pregunta; si necesita a una persona, va con un resumen.
                     // No interviene en saludos, opciones del menú, avisos ya reconocidos ni en medio de una reserva.
-                    if (!reiniciado && respuestaFaq === null && deps.comprender && tipo === "desconocido" && entradaTexto && !esBoton && esConsultable(text) && !esCierreConversacion(text) && !esAfirmativoSuelto(text) && !tipoDeAviso(text) && !respuestaDeAtraso(text,datosNegocio)) {
+                    if (!reiniciado && respuestaFaq === null && deps.comprender && tipo === "desconocido" && entradaTexto && !esBoton && esConsultable(text) && !esCierreConversacion(text) && !esAfirmativoSuelto(text) && !tipoDeAviso(text) && !respuestaDeAtraso(text,datosNegocio) && !esPedidoGeneral(text)) {
                       try {
                         const enCurso = chat ? await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()) : null;
                         const cambiando = chat?.precargado ? await chat.precargado(n.tenantId,p.remitenteHash,deps.ahora()) : null;
