@@ -5,8 +5,9 @@ import { mensajeAdmitidoParaIA } from "./ia-guardas";
 
 // Con AGENTE_IA_MODELO (variable de Vercel) se puede probar otro modelo sin tocar código; sin ella, igual que antes.
 export const MODELO_IA = process.env.AGENTE_IA_MODELO?.trim() || "claude-haiku-5-5";
-// Redactar la respuesta final es lo que más se nota: usa un modelo más capaz (algo más lento). El clasificador sigue con el rápido.
-export const MODELO_GUIADA = process.env.AGENTE_IA_MODELO_RESPUESTA?.trim() || "claude-sonnet-5-5";
+// Quien redacta la respuesta final. Antes era claude-sonnet-5-5, pero ese modelo rechaza `thinking: disabled` (error 400) y siempre terminaba
+// respondiendo el rápido tras una llamada perdida. Con AGENTE_IA_MODELO_RESPUESTA se puede elegir otro (cuesta unas 20 veces más).
+export const MODELO_GUIADA = process.env.AGENTE_IA_MODELO_RESPUESTA?.trim() || MODELO_IA;
 export const MAX_RESPUESTA_IA = 700;
 export const MAX_FRAGMENTOS = 250;
 export const MAX_ELEGIDOS = 3;
