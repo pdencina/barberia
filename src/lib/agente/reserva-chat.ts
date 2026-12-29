@@ -52,6 +52,15 @@ const recorta = (x: string, n: number) => (x.length > n ? x.slice(0, n - 1).trim
 /** Hasta 3 opciones cortas de la reserva van como botones a la vista (un toque); si no caben, quedan como lista. */
 export const botonesDeLista = (l: { filas: readonly { id: string; title: string }[] }): { id: string; title: string }[] | null =>
   l.filas.length >= 1 && l.filas.length <= 3 && l.filas.every((f) => /^r[1-8]$/.test(f.id) && f.title.length <= 20) ? l.filas.map(({ id, title }) => ({ id, title })) : null;
+/** Con las horas en botones no se repiten escritas en el mensaje. Si dos profesionales se llaman igual, la lista se deja para distinguirlos. */
+export function cuerpoConBotones(texto: string, l: ListaReserva): string {
+  if (!botonesDeLista(l)) return texto;
+  const filas = Array.from(texto.matchAll(/^\d\. \*(\d{2}:\d{2})\* con (\S+).*$/gm));
+  if (filas.length !== l.filas.length || new Set(filas.map((f) => `${f[1]} ${f[2]}`)).size !== filas.length) return texto;
+  const nombres = new Map<string, string>();
+  for (const f of filas) { const antes = nombres.get(f[2]); if (antes && antes !== f[0].split(" con ")[1]) return texto; nombres.set(f[2], f[0].split(" con ")[1]); }
+  return texto.replace(/^\d\. \*\d{2}:\d{2}\* con .*\n?/gm, "").replace(/\nO reserva tú aquí: \S+/, "").replace(/\n{3,}/g, "\n\n").trim();
+}
 /** Filas para tocar con las horas mostradas. El cuerpo es el mismo texto que ya se le escribe. */
 export const listaDeHoras = (o: Oferta, hoy: string): ListaReserva | null => (o.sugeridas?.length ? { cuerpo: "Elige tu hora:", boton: "Elegir hora", filas: o.sugeridas.slice(0, 8).map((s, i) => ({ id: `r${i + 1}`, title: recorta(`${horaAmPm(s.hora).replace(/[()]/g, "")} · ${s.nombre.trim().split(" ")[0]}`, o.sugeridas!.length <= 3 ? 20 : 24), description: recorta(`${textoDeFecha(s.fecha, hoy)} con ${s.nombre.trim()}`, 72) })) } : null);
 const LISTA_CONFIRMAR: ListaReserva = { cuerpo: "¿La confirmo?", boton: "Confirmar", filas: [{ id: "r1", title: "Sí, confirmar" }, { id: "r2", title: "Cambiar servicio" }, { id: "r3", title: "Es para otra persona" }] };
@@ -341,7 +350,7 @@ export async function manejarReservaChat(texto: unknown, telefono: string, datos
       try { if (deps.precargado && (await deps.precargado())) { await deps.alReprogramar?.(r.citaId); anterior = true; } } catch { /* la nueva ya quedó: la anterior la ve una persona */ }
       return { texto: `${anterior ? "Tu hora anterior quedó cancelada.\n\n" : ""}¡Listo, ${nombre.split(" ")[0]}! Tu hora quedó agendada:\n\n• *${sel.nombre}*\n• ${textoDeFecha(sel.fecha, hoy)} a las *${horaAmPm(sel.hora)}*\n• ${servicio.nombre}${lineaCodigo(r.codigo)}\n\nRecomendamos llegar unos minutos antes. Te enviamos el detalle a tu correo. Si necesitas cambiarla, escríbenos por aquí.` };
     }
-    if (r.motivo === "ocupada") return { texto: "Esa hora se acaba de ocupar. Estas son las que quedan:", reofrecer: { fecha: sel.fecha, ...(servicio.id ? { servicioId: servicio.id } : {}) } };
+    if (r.motivo === "ocupada") return { texto: "Esa hora se acaba de ocupar.", reofrecer: { fecha: sel.fecha, ...(servicio.id ? { servicioId: servicio.id } : {}) } };
     if (r.motivo === "no_cabe") return { texto: `Con *${servicio.nombre}* esa hora no alcanza: el servicio dura más de lo que le queda a *${sel.nombre}*. Estas sí alcanzan:`, reofrecer: { fecha: sel.fecha, ...(servicio.id ? { servicioId: servicio.id } : {}) } };
     try { await deps.avisarFalla?.(`No se pudo dejar la hora de ${nombre}: ${servicio.nombre} con ${sel.nombre}, ${textoDeFecha(sel.fecha, hoy)} (${sel.fecha}) a las ${horaAmPm(sel.hora)}.`); } catch { /* igual se deriva abajo */ }
     return { texto: "No pude dejar tu hora. Una persona te ayudará por aquí en breve.", derivar: true };

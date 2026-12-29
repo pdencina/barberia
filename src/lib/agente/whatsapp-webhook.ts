@@ -10,8 +10,9 @@ import { senalCurso, enConversacionDeCurso, quiereInscribirse, TEXTO_CURSO_SI, T
 import { negocioConArchivos } from "./archivos";
 import { enlacesPedidos } from "./archivos";
 import { opcionMenu, esSaludo, esSoloSaludo, esVolver, esConsultaLarga, textoMenu, infoGeneral, CONSULTA_POR_OPCION, RESPUESTA_OTRAS } from "./menu";
-import { manejarReservaChat, listaDeHoras, VIGENCIA_MIN, type EstadoChat, type CampoIndicador, type ResultadoCreacion, type ListaReserva } from "./reserva-chat";
+import { manejarReservaChat, listaDeHoras, cuerpoConBotones, VIGENCIA_MIN, type EstadoChat, type CampoIndicador, type ResultadoCreacion, type ListaReserva } from "./reserva-chat";
 import { responderPrecioServicio } from "./precio-servicio";
+import { listaDePrecios, pideListaDePrecios } from "./lista-precios";
 import { responderMiCita, type BuscarCitas } from "./mi-cita";
 import { servicioPedido, introServicio } from "./servicio-profesional";
 import { responderServicioProfesional, type ServiciosPorProfesional } from "./servicio-profesional";
@@ -412,7 +413,7 @@ export function crearManejadoresWebhook(config: {
                 let listaChat: ListaReserva | null = null;
                 let datosMenu: DatosFaq | null = null;
                 let desdeMenu = false;
-                let recordarReserva: string | null = null, otroTema = false, ofrecerDespues = false;
+                let recordarReserva: string | null = null, otroTema = false, ofrecerDespues = false, esListaPrecios = false, antesDeHoras: string | null = null;
                 let consulta: string = typeof text === "string" ? text : "";
                 const chat = deps.chat;
                 const contar = async (c: CampoIndicador) => { if (chat) { try { await chat.contar(n.tenantId,c,deps.ahora()); if (c === "ofertas_horas") await chat.vioHoras?.(n.tenantId,para); } catch { /* indicador: no debe romper la respuesta */ } } };
@@ -692,6 +693,14 @@ export function crearManejadoresWebhook(config: {
                       respuestaFaq = o ? `Esa lista ya no está al día. Esto es lo que hay ahora:\n\n${o.texto}` : "Esa lista ya no está al día. Dime qué día y a qué hora te acomoda y la busco."; listaChat = o?.lista ?? null;
                       await contar("respuestas_automaticas");
                     }
+                    // "¿Y los precios?": la lista del catálogo, ordenada. Si venían hablando del curso, manicure o un trabajo químico, lo ve la IA con la conversación.
+                    if (!curso && !reiniciado && !otroTema && respuestaFaq === null && tipo === "desconocido" && entradaTexto && !esBoton && pideListaDePrecios(text)) {
+                      let previo: string | null = null;
+                      try { previo = (await deps.ultimoMensajeAgente?.(n.tenantId,p.remitenteHash,360)) ?? null; } catch { /* sin memoria */ }
+                      const otro = previo && !esTextoMenu(previo) && !previo.includes("*Cortes*") && (DEL_CURSO.test(previo) || DE_QUIMICOS.test(previo) || esRespuestaManicure(previo));
+                      const precios = otro ? null : listaDePrecios(datosNegocio);
+                      if (precios) { respuestaFaq = precios; esListaPrecios = true; await contar("respuestas_automaticas"); }
+                    }
                     // Agente inteligente: lo que no fue un paso claro de la reserva lo entiende la IA antes que las reglas de palabras.
                     if (conCerebro && !reiniciado && respuestaFaq === null && entradaTexto && !esManipulacion(text) && /[a-záéíóúüñ]{2,}/i.test(text) && !esCierreConversacion(text) && !esRisa(text) && !pideHumano(text) && opcionMenu(text) === null && !esPedidoGeneral(text) && !pideHoraYLlegada(text) && !(precioSinServicio(text) && !(await chat?.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()).catch(() => null)))) {
                       try {
@@ -896,13 +905,16 @@ export function crearManejadoresWebhook(config: {
                     }
                     // Preguntó un precio (o la IA vio que quiere atenderse) y ya tiene su respuesta: se le muestran horas para que reserve de inmediato. Una vez por conversación.
                     if (respuestaFaq !== null && chat && !reiniciado && !otroTema && !derivarChat && !listaChat && tipo === "desconocido" && !esBoton && respuestaFaq !== TEXTO_AL_CLIENTE
-                      && (ofrecerDespues || (PREGUNTA_PRECIO.test(normalizar(text)) && /\$\s?\d/.test(respuestaFaq))) && ![respuestaFaq,text].some((x) => DEL_CURSO.test(x) || DE_QUIMICOS.test(x)) && !esRespuestaManicure(respuestaFaq)) {
+                      && (ofrecerDespues || (PREGUNTA_PRECIO.test(normalizar(text)) && /\$\s?\d/.test(respuestaFaq))) && (esListaPrecios || ![respuestaFaq,text].some((x) => DEL_CURSO.test(x) || DE_QUIMICOS.test(x))) && !esRespuestaManicure(respuestaFaq)) {
                       try {
                         const enCurso = await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora());
                         const cambiando = chat.precargado ? await chat.precargado(n.tenantId,p.remitenteHash,deps.ahora()) : null;
-                        if (!enCurso && !cambiando) {
+                        // Quien ya tiene una hora tomada no necesita que le ofrezcan otra.
+                        let yaTiene = false;
+                        if (deps.buscarCitas) { try { yaTiene = ((await deps.buscarCitas(n.tenantId,{ telefono: para }))?.citas ?? []).length > 0; } catch { yaTiene = false; } }
+                        if (!enCurso && !cambiando && !yaTiene) {
                           const sv = servicioPedido(text,datosNegocio), o = await ofrecerHoras("tienen horas disponibles",sv && respuestaFaq.includes(sv.nombre) ? sv.id : undefined);
-                          if (o) { respuestaFaq = `${respuestaFaq.split(`\n\n${TEXTO_CTA}`)[0]}\n\n${o.texto}`; listaChat = o.lista; }
+                          if (o) { antesDeHoras = respuestaFaq.split(`\n\n${TEXTO_CTA}`)[0]; respuestaFaq = o.texto; listaChat = o.lista; } // la respuesta y las horas van en dos mensajes
                         }
                       } catch { /* la respuesta sale igual, sin las horas */ }
                     }
@@ -915,8 +927,9 @@ export function crearManejadoresWebhook(config: {
                 if (respuestaFaq !== null) {
                   // Opciones para tocar (profesional o servicio): se envían como lista con el texto de cuerpo; si falla, va el texto.
                   let comoLista = false;
+                  if (antesDeHoras && !derivarChat) await responder(antesDeHoras);
                   if (listaChat && deps.responderLista && !derivarChat) {
-                    try { if (await habilitado(false)) { const cuerpo = conAmPm(respuestaFaq), r: any = await deps.responderLista(n,para,{ ...listaChat, cuerpo }); comoLista = !!(r && r.estado === "aceptado"); if (comoLista) await guardar("saliente","lista",cuerpo); } } catch { /* se envía el texto */ }
+                    try { if (await habilitado(false)) { const cuerpo = conAmPm(respuestaFaq), r: any = await deps.responderLista(n,para,{ ...listaChat, cuerpo: conAmPm(cuerpoConBotones(respuestaFaq,listaChat)) }); comoLista = !!(r && r.estado === "aceptado"); if (comoLista) await guardar("saliente","lista",cuerpo); } } catch { /* se envía el texto */ }
                   }
                   if (!comoLista) await responder(respuestaFaq);
                   if (recordarReserva && !derivarChat) await responder(recordarReserva);

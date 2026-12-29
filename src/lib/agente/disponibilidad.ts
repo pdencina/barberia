@@ -422,11 +422,11 @@ async function responderDisponibilidadBase(texto: unknown, datos: DatosFaq | nul
   if (dia1.some(({ r }) => r.fueraDeVentana)) return { tipo: "respuesta", texto: fueraDeVentana(general, "") };
   const con = dia1.map(({ p, r }) => ({ p, horas: horasQ(r) })).filter((x) => x.horas.length > 0);
   const opcionesDe = (xs: typeof con, f: string) => xs.slice(0, 12).map((x) => ({ id: x.p.id, nombre: x.p.nombre, duracionMin: x.p.duracionMin, fecha: f, horas: x.horas.slice(0, MAX_HORAS_OFRECIDAS) }));
-  const corto = (n: string) => n.trim().split(" ").slice(0, 2).join(" ");
-  // Horas concretas para tocar (hora + profesional) y quién más atiende: quien quiere reservar elige en un paso.
+  // Horas concretas para tocar (hora + profesional): quien quiere reservar elige en un paso.
   const ofrecer = (xs: typeof con, f: string, titulo: string, exacta: string | null): ResultadoDisponibilidad => {
     const sugeridas = sugerir(xs, f, q.hora);
-    const otros = xs.filter((x) => !sugeridas.some((s) => s.id === x.p.id)).slice(0, 10).map((x) => corto(x.p.nombre));
+    // Los demás nombres solo si preguntó quién atiende; si no, alargan el mensaje sin ayudar a elegir.
+    const otros = !/\bqui[eé]n(?:es)?\b|\b(?:barberos|profesionales|estilistas)\b/i.test(String(texto)) ? [] : xs.filter((x) => !sugeridas.some((s) => s.id === x.p.id)).slice(0, 10).map((x) => x.p.nombre.trim().split(" ").slice(0, 2).join(" "));
     return { tipo: "respuesta", texto: bloque(`${titulo}\n${filasSugeridas(sugeridas)}`, otros.length > 0 && `También ${otros.length === 1 ? "atiende" : "atienden"}: ${otros.join(", ")}.`, conNota(`${TOCA}\nO reserva tú aquí: ${general}`)), oferta: { horaExacta: exacta, opciones: opcionesDe(xs, f), sugeridas, numeradas: true } };
   };
   if (hh !== null) {

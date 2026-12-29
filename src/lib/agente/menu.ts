@@ -1,3 +1,4 @@
+import { listaDePrecios } from "./lista-precios";
 import { botonesValidos, lineasMenuPropio, filasDesdeTexto } from "./menu-propio";
 // Menú de opciones cuando el agente no entiende o el cliente solo saluda. Sin memoria: cada número se interpreta solo, y
 // solo si no hay una reserva en curso (esa conversación se atiende antes).
@@ -69,10 +70,15 @@ export function textoMenu(datos: DatosFaq | null, tipo: "saludo" | "no_entendi" 
 /** Opción 3: horario, dirección y precios, cada uno con su regla de siempre. Solo lo que el negocio tiene cargado; null si no hay nada. */
 export function infoGeneral(datos: DatosFaq | null): string | null {
   if (!datos) return null;
+  // Primero los precios, que es lo que más buscan; después horario y dirección, cada uno en su bloque.
   const partes: string[] = [];
-  for (const pregunta of ["a que hora abren", "donde quedan", "cuanto sale el corte"]) {
+  const precios = listaDePrecios(datos);
+  if (precios) partes.push(precios);
+  for (const pregunta of [...(precios ? [] : ["cuanto sale el corte"]), "a que hora abren", "donde quedan"]) {
     const r = responderFaq(pregunta, datos);
-    if (r.tipo === "respuesta" && !partes.includes(r.texto)) partes.push(r.texto);
+    if (r.tipo !== "respuesta" || partes.includes(r.texto)) continue;
+    const horario = /^Horario semanal: (.+)\.$/.exec(r.texto), direccion = /^Dirección: (.+)\.$/.exec(r.texto);
+    partes.push(horario ? `*Horario*\n${horario[1].split("; ").map((d) => `• ${d[0].toUpperCase()}${d.slice(1).replace(/ de (?=\d)/, ": ")}`).join("\n")}` : direccion ? `*Dirección*\n${direccion[1]}` : r.texto);
   }
   return partes.length ? partes.join("\n\n") : null;
 }
