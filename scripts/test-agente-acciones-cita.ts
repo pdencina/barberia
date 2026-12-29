@@ -27,8 +27,8 @@ function escenario(patch: Partial<CitaAccion> = {}, ahora = "2026-10-27T12:00:00
 async function main() {
   await test("confirmar y repetir sin segunda transición", async () => {
     const e = escenario();
-    assert.deepEqual(await confirmarCitaPropia(contexto, e.deps), { motivo: "ok" });
-    assert.deepEqual(await confirmarCitaPropia(contexto, e.deps), { motivo: "ya_estaba" });
+    assert.equal((await confirmarCitaPropia(contexto, e.deps)).motivo, "ok");
+    assert.equal((await confirmarCitaPropia(contexto, e.deps)).motivo, "ya_estaba");
     assert.equal(e.cambios, 1); assert.equal(e.avisos.length, 0);
   });
   for (const patch of [{ client_id: "otro-cliente" }, { tenant_id: "otro-negocio" }]) await test("rechaza cita ajena o negocio cruzado", async () => {
@@ -55,7 +55,7 @@ async function main() {
   });
   await test("exactamente tres horas y aviso idéntico al público", async () => {
     const e = escenario({ start_time: "2026-10-27T12:00:00Z", status: "confirmed" });
-    assert.deepEqual(await cancelarCitaPropia(contexto, e.deps), { motivo: "ok" });
+    assert.equal((await cancelarCitaPropia(contexto, e.deps)).motivo, "ok");
     assert.equal(e.avisos.length, 1); assert.equal(e.avisos[0].title, "😕 Se canceló una cita");
     assert.equal(e.avisos[0].body, "Cliente de prueba canceló su hora del mar, 27 oct a las 12:00. El espacio quedó libre.");
     assert.deepEqual(e.avisos[0].roles, ["admin", "receptionist"]);

@@ -27,3 +27,12 @@ import { pideCancelar, cancelarPorChat } from "../src/lib/agente/cancelar-chat";
   assert.equal(canceladas, 1);
   console.log("OK pedidos claros");
 })();
+
+// Al confirmar o cancelar se sabe qué hora fue.
+import { cancelarCitaPropia } from "../src/lib/agente/acciones-cita";
+(async () => {
+  const cita = { id: "1", tenant_id: "t", client_id: "c", status: "scheduled", date: "2026-12-29", start_time: "2026-12-29T09:30:00+00:00", barber_id: null };
+  const r = await cancelarCitaPropia({ tenantId: "t", clienteId: "c", referenciaRecordatorio: "r" }, { repo: { desdeRecordatorio: async () => cita, transicionar: async () => true }, ahora: () => Date.parse("2026-12-29T00:00:00Z"), notificar: async () => null });
+  assert.deepEqual(r.cuando, { fecha: "2026-12-29", hora: "09:30" });
+  console.log("OK hora de la acción");
+})();
