@@ -40,7 +40,7 @@ export const TITULO_RESUMEN_CURSO = textoResumenCurso().split("\n")[0];
 export function textoPrivadoCurso(): string {
   return textoResumenCurso()
     .replace(/\n\n📄[^\n]*/, "")
-    .replace(/Escribe \*valor\*.*$/, "Respóndenos por aquí: escribe *malla*, *valor*, *fechas* o *video*.");
+    .replace(/Si tienes otra duda.*$/, "Respóndenos por aquí: escribe *malla*, *valor*, *fechas* o *video*.");
 }
 export const RESPUESTA_PUBLICA_CURSO = "¡Hola! Te enviamos la info del curso por mensaje 📩";
 

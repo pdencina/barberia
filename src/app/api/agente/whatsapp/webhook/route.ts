@@ -31,6 +31,7 @@ import { anticipacionCita } from "@/lib/agente/recordatorios-whatsapp";
 import { textoDeFecha } from "@/lib/agente/disponibilidad";
 import { registrarChat, purgarChats, registraChats } from "@/lib/agente/chats";
 import { registrarInteresado, marcarPromociones } from "@/lib/agente/interesados";
+import { registrarEntradaAnuncio, anotarVioHoras } from "@/lib/agente/embudo-anuncios";
 import { MARCA_MANUAL } from "@/lib/agente/chats-acceso";
 import { MARCA_TELEFONO, HORAS_SILENCIO_TELEFONO } from "@/lib/agente/eco-telefono";
 import { operacionesAprender } from "@/lib/agente/aprender-whatsapp-datos";
@@ -182,6 +183,18 @@ const handlers = () => crearManejadoresWebhook({
           if (r.error) throw new Error("Memoria no disponible");
         },
         borrarEstado: async (tenantId, contactHash) => { await db.from("agent_chat_state").delete().eq("tenant_id", tenantId).eq("contact_hash", contactHash); },
+        vioHoras: (tenantId, telefono) => anotarVioHoras(db, tenantId, telefono),
+        // Quien ya es cliente: solo si hay UNA ficha con ese celular (en una familia que comparte número no se adivina quién es).
+        conocido: async (tenantId, telefono) => {
+          const nueve = telefono.replace(/\D/g, "").slice(-9);
+          if (nueve.length < 9) return null;
+          const cl = await db.from("clients").select("id,name,email").eq("tenant_id", tenantId).eq("phone9", nueve).limit(2);
+          const f: any = cl.data?.length === 1 ? cl.data[0] : null; // sin la migración 221 hay error y se piden los datos
+          if (cl.error || !f || String(f.name ?? "").trim().split(/\s+/).length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(f.email ?? "").trim())) return null;
+          const a = await db.from("appointments").select("services:appointment_services(service_id)").eq("tenant_id", tenantId).eq("client_id", f.id).eq("status", "completed").order("start_time", { ascending: false }).limit(1).maybeSingle();
+          const sv = ((a.data as any)?.services ?? []) as any[];
+          return { cliente: String(f.name).trim(), correo: String(f.email).trim(), servicioId: sv.length === 1 && sv[0]?.service_id ? String(sv[0].service_id) : null };
+        },
         // Cambio de cita en curso: datos ya conocidos del cliente (sin pedírselos otra vez) y cierre cancelando la cita anterior.
         precargado: async (tenantId, contactHash, ahora) => {
           const r = await db.from("agent_reprogramaciones").select("appointment_id,expires_at").eq("tenant_id", tenantId).eq("contact_hash", contactHash).maybeSingle();
@@ -297,7 +310,7 @@ const handlers = () => crearManejadoresWebhook({
       },
       derivarAlTelefono: true,
       promociones: (tenantId, telefono, estado) => marcarPromociones(db, tenantId, telefono, estado),
-      registrarChat: async (r) => { await registrarChat(db, r); if (r.direccion === "entrante" && await registraChats(db, r.tenantId)) await registrarInteresado(db, { tenantId: r.tenantId, telefono: r.telefono, texto: r.texto, origen: r.origen }); if (Math.random() < 0.01) await purgarChats(db); },
+      registrarChat: async (r) => { await registrarChat(db, r); if (r.direccion === "entrante" && await registraChats(db, r.tenantId)) { await registrarInteresado(db, { tenantId: r.tenantId, telefono: r.telefono, texto: r.texto, origen: r.origen }); if (r.anuncio) await registrarEntradaAnuncio(db, { tenantId: r.tenantId, telefono: r.telefono, texto: r.texto, anuncio: r.anuncio }); } if (Math.random() < 0.01) await purgarChats(db); },
       // El dueño le escribió a mano en las últimas 12 h (panel de conversaciones): el agente no tira el menú.
       ultimoEnvioEsConfirmacion: async (tenantId, contactHash) => {
         const r = await db.from("agent_chats").select("tipo").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").neq("texto", "[cerrado]").order("created_at", { ascending: false }).limit(1);

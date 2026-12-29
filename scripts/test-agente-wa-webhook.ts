@@ -117,7 +117,7 @@ async function pruebasDisponibilidad(){
       mu=await menu("quiero la malla del curso de barbería",(f)=>{f.deps.ia=async()=>{iaLlamada=true;return "x";};f.deps.archivos={pedidos:()=>[{caption:"Aquí tienes la malla."}],enviar:async()=>{env++;}};});
       check("archivos: pide la malla → texto corto, archivo enviado y sin IA",mu.sent[0]==="Aquí tienes la malla."&&env===1&&!iaLlamada); }
     mu=await menu("1",()=>{},async(_id:string,fecha:string)=>({slots:[`${fecha}T15:00:00`,`${fecha}T17:00:00`],cerrado:false,fueraDeVentana:false}));
-    check("menu: la opción 1 muestra la disponibilidad",/disponib/i.test(mu.sent[0])&&!mu.sent[0].includes("Elige una opción")&&mu.notices.length===0);
+    check("menu: la opción 1 muestra la disponibilidad",/disponib|tengo estas horas/i.test(mu.sent[0])&&!mu.sent[0].includes("Elige una opción")&&mu.notices.length===0);
     mu=await menu("hola buenas tardes quisiera saber si hacen peinados para novias");
     check("menu: una consulta larga que nadie entiende la ve una persona",mu.sent[0]==="Te contactará una persona."&&mu.notices.length===1);
     { const tel=(f:any)=>{(f.deps as any).derivarAlTelefono=true;const d0=f.deps.datosDelNegocio;(f.deps as any).datosDelNegocio=async(id:string)=>{const d=await d0(id);return d?{...d,negocio:{...d.negocio,telefono:"+56 9 4266 6172"}}:d;};};
@@ -171,7 +171,7 @@ async function pruebasDisponibilidad(){
       await enviar(w.f,"hola");
       check("menu: mostrar el menú borra la oferta pendiente",memoria.size===0&&w.f.sent[1].includes("1. Deseo reservar."));
       await enviar(w.f,"1");
-      check("menu: el 1 después del saludo muestra disponibilidad, no elige una hora vieja",!w.f.sent[2].startsWith("Perfecto. Te dejo la hora")&&/disponib/i.test(w.f.sent[2])&&creadas===0);
+      check("menu: el 1 después del saludo muestra disponibilidad, no elige una hora vieja",!w.f.sent[2].startsWith("Perfecto. Te dejo la hora")&&/disponib|tengo estas horas/i.test(w.f.sent[2])&&creadas===0);
     }
     { // "menú" y un saludo suelto sacan de la reserva en curso; "hola quiero reservar" no
       const mk=()=>{
@@ -444,7 +444,7 @@ async function pruebasManicure(){
   const armar=()=>{
     const f=fixture(),data=conectarFaq(f);(f.deps as any).conMenu=true;
     data.tables.profiles=[{id:"pm",tenant_id:"tenantA",name:"Matías Soto",booking_slug:"matias-soto",active:true,role:"barber",also_attends_clients:false,slot_duration:45}];
-    const listas:any[]=[];(f.deps as any).responderLista=async(_n:unknown,_p:unknown,l:any)=>{listas.push(l);return {estado:"aceptado"};};
+    const listas:any[]=[];(f.deps as any).responderLista=async(_n:unknown,_p:unknown,l:any)=>{/^r\d$/.test(l.filas[0].id)?f.sent.push(l.cuerpo):listas.push(l);return {estado:"aceptado"};};
     const memoria=new Map<string,any>();
     (f.deps as any).chat={
       leerEstado:async(t:string,c:string)=>memoria.get(t+c)??null,guardarEstado:async(t:string,c:string,e:any)=>{memoria.set(t+c,e);},borrarEstado:async(t:string,c:string)=>{memoria.delete(t+c);},
@@ -468,7 +468,7 @@ async function pruebasManicure(){
     await enviar(x.f,"y hacen uñas?");
     check("manicure: sale de la reserva en curso y responde manicure",x.memoria.size===0&&x.listas.length===1);
     await enviar(x.f,"tienen hora hoy");
-    check("manicure: después, 'tienen hora hoy' vuelve a ser barbería (disponibilidad), sin enlaces de manicure",!x.f.sent[x.f.sent.length-1].includes("looky-estudio")&&/disponib|tiene|tienen/i.test(x.f.sent[x.f.sent.length-1]));
+    check("manicure: después, 'tienen hora hoy' vuelve a ser barbería (disponibilidad), sin enlaces de manicure",!x.f.sent[x.f.sent.length-1].includes("looky-estudio")&&/disponib|tiene|tienen|tengo/i.test(x.f.sent[x.f.sent.length-1]));
   }
 }
 async function pruebasBotonesReserva(){
@@ -488,10 +488,12 @@ async function pruebasBotonesReserva(){
   memoria.set(k,{etapa:"datos",datos:{...Array.from(memoria.values())[0].datos,cliente:"Juan Pérez",correo:"j@correo.cl"}});
   await f.handlers.POST(request(payload({context:undefined,type:"interactive",text:undefined,interactive:{type:"list_reply",list_reply:{id:"r1",title:"Corte"}}})));
   check("botones reserva: tocar r1 sigue con la reserva (no 'No entendí lo que me escribes')",!f.sent.some(t=>t.includes("No entendí"))&&f.sent.length>=1);
-  // Un botón del menú (m1) sí es una decisión nueva: borra la reserva en curso.
+  // Volver a "Reservar" (m1) es una decisión nueva; mirar otra cosa del menú (m2, el curso) responde eso y NO pierde la hora casi lista.
   memoria.set(k,{etapa:"datos",datos:{id:"pm",nombre:"Matías Soto",duracionMin:45,fecha:"2026-11-03",hora:"15:00",intentos:0}});
   await f.handlers.POST(request(payload({context:undefined,type:"interactive",text:undefined,interactive:{type:"list_reply",list_reply:{id:"m2",title:"Información del curso"}}})));
-  check("botones reserva: un botón del menú sí deja atrás la reserva",!memoria.has(k)||memoria.get(k)?.etapa!=="datos");
+  check("botones reserva: mirar el curso no pierde la hora casi lista",memoria.get(k)?.etapa==="datos"&&f.sent.some(t=>/Tu hora con \*Matías Soto\*[\s\S]*sigue esperándote/.test(t)));
+  await f.handlers.POST(request(payload({context:undefined,type:"interactive",text:undefined,interactive:{type:"list_reply",list_reply:{id:"m1",title:"Reservar"}}})));
+  check("botones reserva: tocar Reservar empieza de nuevo",memoria.get(k)?.etapa!=="datos");
 }
 async function main(){
   await pruebasFaq();

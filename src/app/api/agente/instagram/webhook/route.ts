@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { verificarFirmaWebhook } from "@/lib/agente/webhook-firma";
 import { resolverDesafioWebhook } from "@/lib/agente/whatsapp-meta";
-import { extraerMensajesInstagram, hashContactoInstagram, responderInstagram, enviarTextoInstagram, usuarioInstagram, respuestaMenuInstagram, preguntaDeCurso, TEXTO_SIN_RESPUESTA_INSTAGRAM, yaDerivado } from "@/lib/agente/instagram";
+import { extraerMensajesInstagram, hashContactoInstagram, responderInstagram, enviarTextoInstagram, usuarioInstagram, respuestaMenuInstagram, TEXTO_SIN_RESPUESTA_INSTAGRAM, yaDerivado } from "@/lib/agente/instagram";
 import { esPalabraSuelta, TEXTO_PEDIR_DETALLE } from "@/lib/agente/mensaje-suelto";
 import { crearRepositorioDatosNegocio } from "@/lib/agente/datos-negocio";
 import { registrarChat } from "@/lib/agente/chats";
@@ -12,7 +12,9 @@ import { crearIaNegocio } from "@/lib/agente/ia-negocio";
 import { crearComprension } from "@/lib/agente/comprender-negocio";
 import { cerebroActivo, consultarCerebro } from "@/lib/agente/cerebro-negocio";
 import { esConsultable } from "@/lib/agente/whatsapp-webhook";
-import { esTextoCurso, textoCurso, textoResumenCurso, pideInfoCursoGeneral, esAutorespuestaAjena } from "@/lib/agente/menu";
+import { esTextoCurso, esAutorespuestaAjena, opcionMenu } from "@/lib/agente/menu";
+import { enConversacionDeCurso, senalCurso } from "@/lib/agente/curso";
+import { responderCursoInstagram, TEXTO_CURSO_AVISO } from "@/lib/agente/curso-instagram";
 import { tenantAlumnos as tenantCurso } from "@/lib/alumnos";
 import { extraerComentariosInstagram, pideCurso, publicacionEsDeCurso, leyendaPublicacion, textoPrivadoCurso, enviarPrivadoPorComentario, responderComentario, RESPUESTA_PUBLICA_CURSO, TITULO_RESUMEN_CURSO, type ComentarioInstagram } from "@/lib/agente/instagram-comentarios";
 import { tenantAlumnos } from "@/lib/alumnos";
@@ -71,23 +73,21 @@ export async function POST(req: NextRequest) {
       const derivadoAntes = !ultimo.error && yaDerivado(ultimo.data?.[0]?.texto);
       const datos = await crearRepositorioDatosNegocio(db).datosDelNegocio(tenantId);
       const menu = respuestaMenuInstagram(m.texto, datos);
-      let respuesta: string | null = menu?.texto ?? responderInstagram(menu?.consulta ?? m.texto, datos);
-      let derivar = menu?.derivar === true;
-      // Después de ver el menú del curso, "malla", "valor", "fechas"... se responden con la IA solo del curso (igual que WhatsApp).
-      if (respuesta === null && menu === null) {
-        const ult = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", hash).eq("direccion", "saliente").gte("created_at", new Date(Date.now() - 30 * 60000).toISOString()).order("created_at", { ascending: false }).limit(1);
-        const enCurso = !ult.error && !!ult.data?.length && (esTextoCurso(String(ult.data[0].texto)) || String(ult.data[0].texto).startsWith(TITULO_RESUMEN_CURSO));
-        if (enCurso) {
-          try { respuesta = await Promise.race([crearIaNegocio(db)(tenantId, m.texto, datos, hash, { soloCurso: true }), new Promise<null>((r) => setTimeout(() => r(null), 26000))]); } catch { respuesta = null; }
+      // Modo curso, igual que en WhatsApp: mientras se habla del curso, responde el curso (antes que las preguntas guardadas y el menú).
+      let avisarCurso = false, curso: string | null = null;
+      if (tenantId === tenantCurso() && (menu === null || opcionMenu(m.texto) === 2)) {
+        const prev = await db.from("agent_chats").select("texto,direccion").eq("tenant_id", tenantId).eq("contact_hash", hash).gte("created_at", new Date(Date.now() - 24 * 3600000).toISOString()).order("created_at", { ascending: false }).limit(20);
+        const filas = ((prev.error ? [] : prev.data) ?? []).reverse() as { texto: string; direccion: string }[];
+        const previos = filas.filter((x) => x.direccion === "entrante").map((x) => String(x.texto));
+        // Quien recibió el curso por un comentario responde sin nombrarlo ("valor", "fechas").
+        const recibioCurso = filas.filter((x) => x.direccion === "saliente").slice(-1).some((x) => esTextoCurso(x.texto) || String(x.texto).startsWith(TITULO_RESUMEN_CURSO));
+        if (enConversacionDeCurso([...previos, m.texto]) || (recibioCurso && senalCurso(m.texto) !== "barberia")) {
+          const r = await responderCursoInstagram(m.texto, (t) => Promise.race([crearIaNegocio(db)(tenantId, t, datos, hash, { soloCurso: true }), new Promise<null>((ok) => setTimeout(() => ok(null), 26000))]));
+          curso = r.texto; avisarCurso = r.avisar;
         }
       }
-      // Pregunta directa del curso: se responde con la IA del curso; si no tiene el dato (p. ej. cupos), se muestran las opciones y se avisa al equipo.
-      let avisarCurso = false;
-      if (respuesta === null && menu === null && tenantId === tenantCurso() && preguntaDeCurso(m.texto)) {
-        if (pideInfoCursoGeneral(m.texto)) respuesta = textoResumenCurso().replace("📄 Te dejo también la *MALLA* del curso en PDF 👇\n\n", "");
-        else try { respuesta = await Promise.race([crearIaNegocio(db)(tenantId, m.texto, datos, hash, { soloCurso: true }), new Promise<null>((r) => setTimeout(() => r(null), 26000))]); } catch { respuesta = null; }
-        if (respuesta === null) { respuesta = textoCurso(); avisarCurso = true; }
-      }
+      let respuesta: string | null = curso ?? menu?.texto ?? responderInstagram(menu?.consulta ?? m.texto, datos);
+      let derivar = curso === null && menu?.derivar === true;
       // "Entender antes" (mismo interruptor de Mensajes): si no está claro qué quiere, pregunta; si no está a su alcance, lo ve una persona.
       let paraPersona = false, conCerebro = false;
       if (respuesta === null && menu === null && esConsultable(m.texto)) {
@@ -113,7 +113,7 @@ export async function POST(req: NextRequest) {
         try { respuesta = await Promise.race([crearIaNegocio(db)(tenantId, m.texto, datos, hash), new Promise<null>((r) => setTimeout(() => r(null), 26000))]); } catch { respuesta = null; }
       }
       // Ya derivado y sin respuesta útil (o pidiendo otra vez "otras consultas"): se queda callado, sin avisar de nuevo.
-      if (derivadoAntes && (respuesta === null || derivar)) continue;
+      if (derivadoAntes && (respuesta === null || derivar || respuesta === TEXTO_CURSO_AVISO)) continue;
       // Una palabra suelta que no se entiende: primero se pregunta; si tampoco así, pasa al equipo.
       if (respuesta === null && !derivar && esPalabraSuelta(m.texto) && (ultimo.error || ultimo.data?.[0]?.texto !== TEXTO_PEDIR_DETALLE)) {
         if (await enviarTextoInstagram({ cuentaId: m.cuentaId, para: m.remitenteId, texto: TEXTO_PEDIR_DETALLE }, { token, version: process.env.INSTAGRAM_API_VERSION || "v21.0", fetch: (u, o) => fetch(u, { ...o, signal: AbortSignal.timeout(5000) }) }))

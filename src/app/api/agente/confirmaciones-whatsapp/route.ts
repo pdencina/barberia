@@ -1,4 +1,5 @@
 import { tokenDeNegocio } from "@/lib/agente/token-meta";
+import { enviarSeguimientos } from "@/lib/agente/seguimiento-reserva";
 import { enviarAprendizajeDiario } from "@/lib/agente/aprender-diario";
 import { registrarChat, purgarChats } from "@/lib/agente/chats";
 import { hashContactoWhatsApp } from "@/lib/agente/whatsapp-meta";
@@ -114,6 +115,8 @@ export async function GET(req: Request) {
   if (respuesta.status === 200 && new URL(req.url).searchParams.get("dryRun") !== "1") {
     try { console.info("[agente] avisos de confirmación", JSON.stringify(await avisos())); }
     catch (e) { console.error("[agente] avisos de confirmación:", e instanceof Error ? e.message : "error"); }
+    try { await enviarSeguimientos(createAdminSupabase()); }
+    catch (e) { console.error("[agente] seguimiento de reservas:", e instanceof Error ? e.message : "error"); }
     try { await enviarAprendizajeDiario(createAdminSupabase()); }
     catch (e) { console.error("[agente] aprendizaje diario:", e instanceof Error ? e.message : "error"); }
   }

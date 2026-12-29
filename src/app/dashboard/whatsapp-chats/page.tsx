@@ -37,6 +37,7 @@ export default function WhatsappChatsPage() {
   const [registrando, setRegistrando] = useState(false);
   const [comprension, setComprension] = useState<boolean | null>(null);
   const [cerebro, setCerebro] = useState<boolean | null>(null);
+  const [seguimiento, setSeguimiento] = useState<boolean | null>(null);
   const [iaAgotada, setIaAgotada] = useState(false);
   const [dias, setDias] = useState(14);
   const [error, setError] = useState("");
@@ -60,7 +61,7 @@ export default function WhatsappChatsPage() {
   const cargar = useCallback(async () => {
     const r = await fetch("/api/agente/chats", { cache: "no-store" }); const j = await r.json().catch(() => ({}));
     if (!r.ok) { setError(j.error ?? "No se pudo cargar"); return; }
-    setError(""); setConvs(j.conversaciones ?? []); setResumen(j.resumen ?? null); setRegistrando(!!j.registrando); setComprension(j.comprension ?? null); setCerebro(j.cerebro ?? null); setIaAgotada(j.iaAgotada === true); setDias(j.dias ?? 14);
+    setError(""); setConvs(j.conversaciones ?? []); setResumen(j.resumen ?? null); setRegistrando(!!j.registrando); setComprension(j.comprension ?? null); setCerebro(j.cerebro ?? null); setSeguimiento(j.seguimiento ?? null); setIaAgotada(j.iaAgotada === true); setDias(j.dias ?? 14);
   }, []);
   const cargarHilo = useCallback(async (c: Conv) => {
     const r = await fetch(`/api/agente/chats?contacto=${c.contacto}`, { cache: "no-store" }); const j = await r.json().catch(() => ({}));
@@ -183,6 +184,14 @@ export default function WhatsappChatsPage() {
     setCerebro(!!j.cerebro);
   }
 
+  async function alternarSeguimiento() {
+    setGuardando(true);
+    const r = await fetch("/api/agente/chats", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seguimiento: !seguimiento }) });
+    const j = await r.json().catch(() => ({})); setGuardando(false);
+    if (!r.ok) { setError(j.error ?? "No se pudo cambiar"); return; }
+    setSeguimiento(!!j.seguimiento);
+  }
+
   async function alternarComprension() {
     setGuardando(true);
     const r = await fetch("/api/agente/chats", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ comprension: !comprension }) });
@@ -203,6 +212,7 @@ export default function WhatsappChatsPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Interruptor titulo="Guardar chats" nota={registrando ? "Encendido" : "Apagado"} activo={registrando} onClick={alternar} disabled={guardando} />
             {cerebro !== null && <Interruptor titulo="Agente inteligente" nota={cerebro ? "Encendido" : "Apagado"} activo={cerebro} onClick={alternarCerebro} disabled={guardando} />}
+            {seguimiento !== null && <Interruptor titulo="Recordar reserva" nota={seguimiento ? "A quien no terminó" : "Apagado"} activo={seguimiento} onClick={alternarSeguimiento} disabled={guardando} />}
             {comprension !== null && !cerebro && <Interruptor titulo="Entender antes" nota={comprension ? "Máx. 2 preguntas" : "Apagado"} activo={comprension} onClick={alternarComprension} disabled={guardando} />}
             <button onClick={cargar} title="Actualizar" className="rounded-full bg-white/10 p-2.5 text-white/80 hover:bg-white/20"><RefreshCw className="h-4 w-4" /></button>
           </div>

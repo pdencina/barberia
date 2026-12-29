@@ -9,6 +9,14 @@ const CUALQUIERA = /^(?:(?:con )?(?:el |la )?(?:primer[oa]?|quien) (?:que )?(?:e
 
 const CORTE = /^(?:(?:quiero|quisiera|necesito|me gustaria|queria) )?(?:(?:cortarme|cortar)(?: (?:el )?(?:pelo|cabello))?|me quiero cortar(?: (?:el )?(?:pelo|cabello))?|(?:hacerme )?un corte(?: de (?:pelo|cabello))?)(?: (?:por favor|porfa))?$/;
 
+/** "¿Cómo puedo reservar una hora y puedo llegar por orden de llegada?": pide hora y además pregunta si puede ir sin reserva. */
+export const preguntaOrdenDeLlegada = (texto: string) => /\borden de llegada\b|\bsin (?:reserva|hora|cita)\b/.test(limpio(texto));
+export const pideHoraYLlegada = (texto: string) => preguntaOrdenDeLlegada(texto) && /\b(?:reservar|agendar|pedir hora|tomar hora)\b/.test(limpio(texto));
+const PRECIO_SOLO = /^(?:y )?(?:(?:que|cual es el|cual es su) (?:valor|precio)(?: (?:tiene|tienen|es|del corte))?|(?:valor|precio)|cuanto (?:vale|cuesta|sale|cobran|es|seria)(?: (?:un )?corte)?)(?: (?:por favor|porfa|porfavor))?$/;
+/** "Hola, qué valor tiene": pregunta el precio sin decir de qué; se responde con el corte, que es lo que casi todos piden. */
+export const precioSinServicio = (texto: string) => PRECIO_SOLO.test(limpio(texto).replace(SALUDO, ""));
+export const PREGUNTA_PRECIO = /\b(?:valor|valores|precio|precios|vale|valen|cuesta|cuestan|sale|salen|cobran|cobra)\b/;
+
 export function esPedidoGeneral(texto: string): boolean {
   const t = limpio(texto).replace(SALUDO, "");
   return GENERAL.test(t) || CORTE.test(t);

@@ -19,7 +19,7 @@ const MAX_SERVICIOS_LISTADOS = 8;
 
 export type CampoIndicador = "respuestas_automaticas" | "consultas_disponibilidad" | "ofertas_horas" | "reservas_iniciadas" | "reservas_cerradas" | "derivadas_persona";
 /** Lo que el cliente ya fue entregando de a uno (nombre y correo) se guarda solo mientras dura la reserva (VIGENCIA_MIN) y se borra al terminar. */
-export interface Seleccion { id: string; nombre: string; duracionMin: number; fecha: string; hora: string; intentos: number; /** Servicio ya elegido (no es un dato personal): se conserva entre mensajes. */ servicioId?: string; cliente?: string; correo?: string; /** Servicios ya acotados ("corte más barba" calza con varios): el número elegido se lee contra esta lista. */ opcionesServicio?: string[] }
+export interface Seleccion { id: string; nombre: string; duracionMin: number; fecha: string; hora: string; intentos: number; /** Servicio ya elegido (no es un dato personal): se conserva entre mensajes. */ servicioId?: string; /** Quien ya es cliente: están todos los datos, solo falta su "sí". */ confirmar?: boolean; cliente?: string; correo?: string; /** Servicios ya acotados ("corte más barba" calza con varios): el número elegido se lee contra esta lista. */ opcionesServicio?: string[] }
 export type EstadoChat = { etapa: "oferta"; datos: Oferta & { horaPendiente?: string; extraPendiente?: { id: string; nombre: string; duracionMin: number; fecha: string; hora: string } } } | { etapa: "datos"; datos: Seleccion };
 export type ResultadoCreacion = { ok: true; citaId: string; /** Código de reserva del cliente (el que se muestra en el calendario y sirve para el check-in) */ codigo?: string | null } | { ok: false; motivo: "ocupada" | "suspendido" | "otro" | "no_cabe" };
 export interface DependenciasReserva {
@@ -34,15 +34,24 @@ export interface DependenciasReserva {
   contar: (campo: CampoIndicador) => Promise<void>;
   /** Si el cliente está cambiando su cita ("Modificar mi cita"): sus datos ya conocidos, para agendar la nueva sin pedírselos otra vez. */
   precargado?: () => Promise<{ cliente: string; correo: string; servicioId: string } | null>;
+  /** El cliente tocó una fila o botón (no escribió el número). */
+  toco?: boolean;
+  /** Quien ya es cliente (por su número): no se le vuelven a pedir sus datos. null = no se sabe con certeza quién es. */
+  conocido?: () => Promise<{ cliente: string; correo: string; servicioId: string | null } | null>;
   /** Se llama con la cita nueva ya creada: cancela la anterior. */
   alReprogramar?: (citaNuevaId: string) => Promise<void>;
+  /** La agenda falló al crear la hora: el equipo recibe los datos para dejarla a mano. */
+  avisarFalla?: (resumen: string) => Promise<void>;
   /** Avisa al equipo que hay una hora esperando abono (para que la agenden al recibir el comprobante). */
   avisarAbono?: (resumen: string) => Promise<void>;
 }
 /** Lista de WhatsApp para elegir tocando (los ids r1..r8 se traducen a "1".."8"). */
 export interface ListaReserva { cuerpo: string; boton: string; filas: Array<{ id: string; title: string; description?: string }> }
-export type RespuestaReserva = { texto: string; derivar?: boolean; lista?: ListaReserva } | null;
+export type RespuestaReserva = { texto: string; derivar?: boolean; lista?: ListaReserva; /** Tras el texto se muestran otras horas reales de ese día. */ reofrecer?: { fecha: string; servicioId?: string } } | null;
 const recorta = (x: string, n: number) => (x.length > n ? x.slice(0, n - 1).trimEnd() + "…" : x);
+/** Filas para tocar con las horas mostradas. El cuerpo es el mismo texto que ya se le escribe. */
+export const listaDeHoras = (o: Oferta, hoy: string): ListaReserva | null => (o.sugeridas?.length ? { cuerpo: "Elige tu hora:", boton: "Elegir hora", filas: o.sugeridas.slice(0, 8).map((s, i) => ({ id: `r${i + 1}`, title: recorta(`${s.hora} · ${s.nombre.trim().split(" ")[0]}`, 24), description: recorta(`${textoDeFecha(s.fecha, hoy)} con ${s.nombre.trim()}`, 72) })) } : null);
+const LISTA_CONFIRMAR: ListaReserva = { cuerpo: "¿La confirmo?", boton: "Confirmar", filas: [{ id: "r1", title: "Sí, confirmar mi hora" }, { id: "r2", title: "Cambiar el servicio" }, { id: "r3", title: "Es para otra persona" }] };
 const listaProfesionales = (xs: Array<{ nombre: string }>): ListaReserva => ({ cuerpo: "Elige con quién:", boton: "Elegir", filas: xs.slice(0, 8).map((x, i) => ({ id: `r${i + 1}`, title: recorta(x.nombre.trim().split(" ").slice(0, 2).join(" "), 24) })) });
 const listaServicios = (xs: Array<{ nombre: string; precio: number | null }>): ListaReserva => ({ cuerpo: "Elige tu servicio:", boton: "Elegir", filas: xs.slice(0, 8).map((x, i) => ({ id: `r${i + 1}`, title: recorta(x.nombre, 24), ...(typeof x.precio === "number" ? { description: `$${moneda.format(x.precio)}` } : {}) })) });
 
@@ -160,13 +169,27 @@ export async function manejarReservaChat(texto: unknown, telefono: string, datos
     if (elegido) servicios = [elegido];
     const abono = elegido ? textoDeAbono(elegido.nombre, datos) : null;
     if (elegido && abono) return await pedirAbono(elegido.nombre, abono, e.nombre, e.fecha, e.hora);
+    // Ya es cliente: se le muestra todo listo y solo confirma.
+    let con: Awaited<ReturnType<NonNullable<DependenciasReserva["conocido"]>>> = null;
+    try { con = deps.conocido ? await deps.conocido() : null; } catch { con = null; }
+    if (con) {
+      const todos = serviciosElegibles(datos, e.nombre);
+      const sv = elegido ?? todos.find((x) => x.id === con!.servicioId && !textoDeAbono(x.nombre, datos)) ?? todos.find((x) => /^(corte|corte de cabello|corte clasico|corte simple)$/.test(normalizar(x.nombre)));
+      const sel: Seleccion = { id: e.id, nombre: e.nombre, duracionMin: e.duracionMin, fecha: e.fecha, hora: e.hora, intentos: 0, cliente: con.cliente, correo: con.correo };
+      await deps.contar("reservas_iniciadas");
+      if (!sv?.id) return await siguientePaso(sel, true, servicios, deps);
+      const listo = { ...sel, servicioId: sv.id, confirmar: true };
+      await deps.guardarEstado({ etapa: "datos", datos: listo });
+      return pedirConfirmacion(listo, sv, hoy, nota);
+    }
     await deps.guardarEstado({ etapa: "datos", datos: { id: e.id, nombre: e.nombre, duracionMin: e.duracionMin, fecha: e.fecha, hora: e.hora, intentos: 0, ...(elegido?.id ? { servicioId: elegido.id } : {}) } });
     await deps.contar("reservas_iniciadas");
     return { texto: `${nota ? nota + "\n\n" : ""}${pedirDatos(e.nombre, textoDeFecha(e.fecha, hoy), e.hora, servicios, elegido?.nombre)}` };
   };
 
   // "no", "no gracias", "mejor no" cancelan; "no sé cuál elegir" o "no tengo correo" son dudas y NO deben cancelar la reserva.
-  const cancela = NEGATIVO.test(t) && t.split(" ").length <= 4 && !/^no (se|sé|estoy seguro|estoy segura|tengo|entiendo|encuentro|puedo|me acuerdo)\b/.test(t);
+  const corrige = estado.etapa === "datos" && !!estado.datos.confirmar && /\b(?:servicio|persona|para (?:mi|un|una)|con|corte|barba|cejas?)\b/.test(t);
+  const cancela = !corrige && NEGATIVO.test(t) && t.split(" ").length <= 4 && !/^no (se|sé|estoy seguro|estoy segura|tengo|entiendo|encuentro|puedo|me acuerdo)\b/.test(t);
   if (cancela) {
     await deps.borrarEstado();
     return { texto: "Sin problema, no agendé nada. Si quieres ver otras horas, escríbeme, por ejemplo: «tienen hora mañana»." };
@@ -197,8 +220,12 @@ export async function manejarReservaChat(texto: unknown, telefono: string, datos
     // "Busco cerca de las 5" es una búsqueda, no una elección: la responde la consulta de disponibilidad (con las horas más cercanas).
     if (q && /\b(cerca|alrededor|aproximad\w*|mas o menos)\b/.test(t)) return null;
     const pend = estado.datos.horaPendiente;
+    // Tocó una de las horas mostradas, o escribió su número.
+    const sug = !pend && (deps.toco || estado.datos.numeradas) ? /^(?:la |el |opcion |numero )?(\d)$/.exec(t) : null;
+    const tocada = sug ? estado.datos.sugeridas?.[Number(sug[1]) - 1] : undefined;
     const numero = pend ? /^\s*(\d)\s*$/.exec(t) : null;
-    if (pend && numero) {
+    if (tocada) elegidas.push({ ...tocada });
+    else if (pend && numero) {
       // Tocó una opción de la lista de profesionales (o escribió su número).
       const cand = op.filter((o) => o.horas.includes(pend));
       const o = cand[Number(numero[1]) - 1];
@@ -296,6 +323,44 @@ export async function manejarReservaChat(texto: unknown, telefono: string, datos
 
   // ---- 2) el cliente envía sus datos
   const sel = estado.datos;
+  const crear = async (servicio: { id?: string; nombre: string }, nombre: string, correo: string): Promise<RespuestaReserva> => {
+    const abonoFinal = textoDeAbono(servicio.nombre, datos);
+    if (abonoFinal) return await pedirAbono(servicio.nombre, abonoFinal, sel.nombre, sel.fecha, sel.hora);
+    // Una falla de la agenda nunca puede perder la reserva en silencio (antes el mensaje caía al menú).
+    let r: ResultadoCreacion;
+    try { r = await deps.crearReserva({ profesionalId: sel.id, fecha: sel.fecha, hora: sel.hora, servicioId: servicio.id!, nombre, correo, telefono }); }
+    catch { r = { ok: false, motivo: "otro" }; }
+    await deps.borrarEstado();
+    if (r.ok) {
+      await deps.contar("reservas_cerradas");
+      // Si venía cambiando su hora (p. ej. eligió otro servicio y hubo que pedir datos), la anterior también se cancela.
+      let anterior = false;
+      try { if (deps.precargado && (await deps.precargado())) { await deps.alReprogramar?.(r.citaId); anterior = true; } } catch { /* la nueva ya quedó: la anterior la ve una persona */ }
+      return { texto: `${anterior ? "Tu hora anterior quedó cancelada.\n\n" : ""}¡Listo, ${nombre.split(" ")[0]}! Tu hora quedó agendada:\n\n• *${sel.nombre}*\n• ${textoDeFecha(sel.fecha, hoy)} a las *${horaAmPm(sel.hora)}*\n• ${servicio.nombre}${lineaCodigo(r.codigo)}\n\nRecomendamos llegar unos minutos antes. Te enviamos el detalle a tu correo. Si necesitas cambiarla, escríbenos por aquí.` };
+    }
+    if (r.motivo === "ocupada") return { texto: "Esa hora se acaba de ocupar. Estas son las que quedan:", reofrecer: { fecha: sel.fecha, ...(servicio.id ? { servicioId: servicio.id } : {}) } };
+    if (r.motivo === "no_cabe") return { texto: `Con *${servicio.nombre}* esa hora no alcanza: el servicio dura más de lo que le queda a *${sel.nombre}*. Estas sí alcanzan:`, reofrecer: { fecha: sel.fecha, ...(servicio.id ? { servicioId: servicio.id } : {}) } };
+    try { await deps.avisarFalla?.(`No se pudo dejar la hora de ${nombre}: ${servicio.nombre} con ${sel.nombre}, ${textoDeFecha(sel.fecha, hoy)} (${sel.fecha}) a las ${horaAmPm(sel.hora)}.`); } catch { /* igual se deriva abajo */ }
+    return { texto: "No pude dejar tu hora. Una persona te ayudará por aquí en breve.", derivar: true };
+  };
+  // Todo listo, falta su "sí".
+  if (sel.confirmar) {
+    const todos = serviciosElegibles(datos, sel.nombre), actual = todos.find((x) => x.id === sel.servicioId);
+    const { confirmar: _c, ...resto } = sel;
+    const cambiarServicio = async () => await siguientePaso({ ...resto, servicioId: undefined }, true, todos.slice(0, MAX_SERVICIOS_MOSTRADOS), deps, "¿Qué servicio quieres?");
+    if (/^2$/.test(t) || /\b(?:cambiar|otro|cambia)\b.{0,14}\bservicio\b/.test(t)) return await cambiarServicio();
+    if (/^3$/.test(t) || /\b(?:otra persona|para mi (?:hij[oa]|hermano|hermana|papa|mama|pareja|pololo|polola|esposo|esposa|amigo|amiga|sobrino|sobrina|primo|prima)|para un amigo)\b/.test(t)) {
+      await deps.guardarEstado({ etapa: "datos", datos: { ...resto, cliente: undefined } });
+      return { texto: "Perfecto. ¿Cuál es el nombre completo de quien viene? (nombre y apellido)" };
+    }
+    const largo = t.split(" ").length, si = /^1$/.test(t) || (AFIRMATIVO.test(t) && largo <= 6);
+    if (actual && si && !/\bpero\b|\?/.test(t)) return await crear(actual, sel.cliente!, sel.correo!);
+    if (PARECE_CONSULTA.test(t)) return null;
+    // "Corte y barba": quiere otro servicio; con eso ya está todo.
+    const otro = servicioEscrito(t, todos);
+    if (otro) { const nueva = { ...sel, servicioId: otro.id }; await deps.guardarEstado({ etapa: "datos", datos: nueva }); return pedirConfirmacion(nueva, otro, hoy); }
+    return null;
+  }
   // Una pregunta nueva ("¿tienen hora a las 5:30?") sin correo no son sus datos: sigue el camino normal.
   if (!CORREO.test(texto) && PARECE_CONSULTA.test(t)) return null;
   if (!CARACTERES.test(texto)) return faltan(sel, deps, "Para confirmar necesito tus datos en texto simple.");
@@ -358,20 +423,7 @@ export async function manejarReservaChat(texto: unknown, telefono: string, datos
     if (!servicio && ambiguos) return await siguientePaso({ ...base, opcionesServicio: ambiguos.map((x) => x.id!).filter(Boolean) }, true, ambiguos, deps, "Hay más de uno parecido, ¿cuál de estos?");
     return await siguientePaso(base, progreso, sel.opcionesServicio?.length ? (sel.opcionesServicio.map((id) => todosServicios.find((x) => x.id === id)).filter(Boolean) as typeof servicios) : servicios, deps);
   }
-  const abonoFinal = textoDeAbono(servicio.nombre, datos);
-  if (abonoFinal) return await pedirAbono(servicio.nombre, abonoFinal, sel.nombre, sel.fecha, sel.hora);
-  const r = await deps.crearReserva({ profesionalId: sel.id, fecha: sel.fecha, hora: sel.hora, servicioId: servicio.id!, nombre, correo, telefono });
-  await deps.borrarEstado();
-  if (r.ok) {
-    await deps.contar("reservas_cerradas");
-    // Si venía cambiando su hora (p. ej. eligió otro servicio y hubo que pedir datos), la anterior también se cancela.
-    let anterior = false;
-    try { if (deps.precargado && (await deps.precargado())) { await deps.alReprogramar?.(r.citaId); anterior = true; } } catch { /* la nueva ya quedó: la anterior la ve una persona */ }
-    return { texto: `${anterior ? "Tu hora anterior quedó cancelada.\n\n" : ""}¡Listo, ${nombre.split(" ")[0]}! Tu hora quedó agendada:\n\n• *${sel.nombre}*\n• ${textoDeFecha(sel.fecha, hoy)} a las *${horaAmPm(sel.hora)}*\n• ${servicio.nombre}${lineaCodigo(r.codigo)}\n\nRecomendamos llegar unos minutos antes. Te enviamos el detalle a tu correo. Si necesitas cambiarla, escríbenos por aquí.` };
-  }
-  if (r.motivo === "ocupada") return { texto: "Esa hora se acaba de ocupar. Escríbeme y te muestro otras, por ejemplo: «tienen hora mañana»." };
-  if (r.motivo === "no_cabe") return { texto: `Con *${servicio.nombre}* esa hora no alcanza: el servicio dura más de lo que le queda a *${sel.nombre}* ese día. Escríbeme «tienen hora para ${servicio.nombre.split(/[\s/]/)[0].toLowerCase()}» y te muestro las horas en que sí cabe.` };
-  return { texto: "No pude dejar tu hora. Una persona te ayudará por aquí en breve.", derivar: true };
+  return await crear(servicio, nombre, correo);
 }
 
 async function faltan(sel: Seleccion, deps: DependenciasReserva, texto: string): Promise<RespuestaReserva> {
@@ -386,6 +438,17 @@ const unirFaltas = (a: string[]) => (a.length <= 1 ? a.join("") : `${a.slice(0, 
 function ejemplo(servicios: Array<{ nombre: string }>): string {
   const ej = servicios.length > 1 ? "Envíamelo todo junto en un solo mensaje, por ejemplo:\nJuan Pérez, juan@correo.cl, 1" : "Envíamelo todo en un solo mensaje, por ejemplo:\nJuan Pérez, juan@correo.cl";
   return `${ej}\n\nEscribe *menú* para volver al inicio.`;
+}
+function pedirConfirmacion(sel: Seleccion, sv: { nombre: string; precio: number | null }, hoy: string, nota?: string): RespuestaReserva {
+  return { texto: `${nota ? nota + "\n\n" : ""}¡Perfecto, ${sel.cliente!.split(" ")[0]}! Te la dejo así:\n\n• *${sel.nombre}*\n• ${textoDeFecha(sel.fecha, hoy)} a las *${horaAmPm(sel.hora)}*\n• ${sv.nombre.trim()}${typeof sv.precio === "number" ? ` ($${moneda.format(sv.precio)})` : ""}\n\n¿La confirmo? Responde *sí*, o dime si quieres otro servicio o es para otra persona.`, lista: LISTA_CONFIRMAR };
+}
+/** El servicio del catálogo que tiene exactamente las palabras escritas ("corte y barba" = "Corte + Barba simple"). null = no queda claro. */
+function servicioEscrito<T extends { nombre: string }>(t: string, todos: T[]): T | null {
+  const FUERA = new Set(["de", "con", "mas", "el", "la", "un", "una", "los", "las", "quiero", "para", "por", "favor", "porfa", "mejor", "pero", "simple", "cabello", "pelo", "solo", "si"]);
+  const toks = (x: string) => normalizar(x).split(/[^a-zñ0-9]+/).filter((w) => w.length >= 3 && !FUERA.has(w));
+  const q = toks(t); if (q.length === 0) return null;
+  const c = todos.filter((x) => { const n = toks(x.nombre); return n.length === q.length && q.every((w) => n.some((v) => servCalza(w, v))); });
+  return c.length === 1 ? c[0] : null;
 }
 /** "\n\n*Tu código de reserva es: XFD4D*" (vacío si el cliente aún no tiene código). */
 const lineaCodigo = (c?: string | null) => (typeof c === "string" && /^[A-Za-z0-9]{3,12}$/.test(c.trim()) ? `\n\n*Tu código de reserva es: ${c.trim().toUpperCase()}*` : "");

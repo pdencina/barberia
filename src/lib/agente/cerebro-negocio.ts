@@ -22,7 +22,7 @@ async function llamarModelo(db: any, tenantId: string, llave: string, a: { siste
     body: JSON.stringify({ model: MODELO_IA, max_tokens: 2500, ...extra, system: [{ type: "text", text: a.sistema, cache_control: { type: "ephemeral" } }], messages: [{ role: "user", content: a.usuario }] }),
     signal: AbortSignal.timeout(Math.max(1000, limite - Date.now())),
   });
-  let res = await pedir({ thinking: { type: "adaptive" }, output_config: { effort: "low" } });
+  let res = await pedir({ thinking: { type: "adaptive" }, output_config: { effort: "medium" } });
   // Si el modelo configurado no acepta pensar antes de responder, se usa como el resto del agente.
   if (res.status === 400) { console.info(lineaError("cerebro", 400, await res.text().catch(() => ""))); res = await pedir({ thinking: { type: "disabled" } }); }
   if (!res.ok) { console.info(lineaError("cerebro", res.status, await res.text().catch(() => ""))); return null; }

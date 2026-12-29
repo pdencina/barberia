@@ -72,15 +72,15 @@ const M = "https://sintetico.invalid/negocio/matias-soto";
   });
   await caso("Sin profesional: quiénes tienen esa hora", async () => {
     const t = await texto("tienen hora mañana a las 4?", { "c|2026-11-04": ["16:00"], "v|2026-11-04": ["16:00", "17:00"] });
-    assert.equal(t, `A las *16:00* mañana (miércoles 4 de noviembre) tienen disponible:\n• *Camila Rojas*\n• *Valentina Paredes*\n\n¿Quieres que te agende? Dime con quién y a qué hora (por ejemplo: «Matías a las 19:00») y te pido tus datos.\nO reserva tú aquí: ${GENERAL}`);
+    assert.equal(t, `Sí, mañana (miércoles 4 de noviembre) a las *16:00* tengo:\n1. *16:00* con Camila Rojas\n2. *16:00* con Valentina Paredes\n\nToca la que te sirva, o escríbeme otra hora, otro día o con quién prefieres.\n\nO reserva tú aquí: ${GENERAL}`);
   });
   await caso("Sin profesional ni hora: hay disponibilidad con", async () => {
     const t = await texto("tienen hora para mañana", { "c|2026-11-04": ["10:00", "11:00"] });
-    assert.equal(t, `Mañana (miércoles 4 de noviembre) tienen horas disponibles:\n• *Camila Rojas*\n\nLa primera hora libre es a las *10:00*.\n¿Con quién te agendo? Dime el nombre (y la hora si ya tienes una en mente) y te muestro sus horas.\n\nO reserva tú aquí: ${GENERAL}`);
+    assert.equal(t, `Mañana (miércoles 4 de noviembre) tengo estas horas:\n1. *10:00* con Camila Rojas\n2. *11:00* con Camila Rojas\n\nToca la que te sirva, o escríbeme otra hora, otro día o con quién prefieres.\n\nO reserva tú aquí: ${GENERAL}`);
   });
   await caso("Sin profesional: nadie ese día, busca los próximos días", async () => {
     const t = await texto("tienen hora hoy a las 3", { "d|2026-11-05": ["15:00"] });
-    assert.ok(t!.startsWith("Hoy no hay horas disponibles.\n\nLa próxima disponibilidad es el jueves 5 de noviembre:\n• *Diego Fuentes*: 15:00"));
+    assert.ok(t!.startsWith("Hoy no hay horas disponibles. Lo más próximo es el jueves 5 de noviembre:\n1. *15:00* con Diego Fuentes"));
   });
   await caso("Nadie en la próxima semana", async () => {
     assert.ok((await texto("tienen hora hoy", {}))!.startsWith("No hay horas disponibles hoy ni en los próximos días.\n\nPuedes revisar la agenda aquí:"));
@@ -109,7 +109,7 @@ const M = "https://sintetico.invalid/negocio/matias-soto";
     assert.ok((await texto("mati tiene hora hoy a las 3", { "m|2026-11-03": ["15:00"] }))!.startsWith("Sí, *Matías Soto*"));
     const d = datos({ profesionales: [{ id: "g", nombre: "Javier García", link: "https://s.invalid/n/javier-garcia" }, { id: "s", nombre: "Javier Soto", link: "https://s.invalid/n/javier-soto" }] });
     const t = await texto("javier tiene hora hoy a las 4", { "g|2026-11-03": ["16:00"], "s|2026-11-03": ["16:00"] }, d);
-    assert.equal(t, `A las *16:00* hoy tienen disponible:\n• *Javier García*\n• *Javier Soto*\n\n¿Quieres que te agende? Dime con quién y a qué hora (por ejemplo: «Matías a las 19:00») y te pido tus datos.\nO reserva tú aquí: ${GENERAL}`);
+    assert.equal(t, `Sí, hoy a las *16:00* tengo:\n1. *16:00* con Javier García\n2. *16:00* con Javier Soto\n\nToca la que te sirva, o escríbeme otra hora, otro día o con quién prefieres.\n\nO reserva tú aquí: ${GENERAL}`);
   });
   await caso("Tiempo base del profesional (30) o el de reserva por defecto (45)", async () => {
     const d = deps({});
@@ -161,9 +161,9 @@ const M = "https://sintetico.invalid/negocio/matias-soto";
   await caso("Muchos profesionales con horas: resume en vez de listar horas", async () => {
     const ag: Agenda = { "m|2026-11-03": ["15:00", "16:00"], "c|2026-11-03": ["15:00"], "d|2026-11-03": ["17:00"], "v|2026-11-03": ["18:00"] };
     const t = await texto("tienen hora hoy", ag);
-    assert.equal(t, `Hoy tienen horas disponibles:\n• *Matías Soto*\n• *Camila Rojas*\n• *Diego Fuentes*\n• *Valentina Paredes*\n\nLa primera hora libre es a las *15:00*.\n¿Con quién te agendo? Dime el nombre (y la hora si ya tienes una en mente) y te muestro sus horas.\n\nO reserva tú aquí: ${GENERAL}`);
+    assert.equal(t, `Hoy tengo estas horas:\n1. *15:00* con Matías Soto\n2. *16:00* con Matías Soto\n3. *17:00* con Diego Fuentes\n4. *18:00* con Valentina Paredes\n\nTambién atiende: Camila Rojas.\n\nToca la que te sirva, o escríbeme otra hora, otro día o con quién prefieres.\n\nO reserva tú aquí: ${GENERAL}`);
     const pocos = await texto("tienen hora hoy", { "m|2026-11-03": ["15:00", "16:00"], "c|2026-11-03": ["15:00"] });
-    assert.ok(pocos !== null && pocos.startsWith("Hoy tienen horas disponibles:\n• *Matías Soto*\n• *Camila Rojas*\n\nLa primera hora libre es a las *15:00*."), "solo nombres, sin listar horarios");
+    assert.ok(pocos !== null && pocos.startsWith("Hoy tengo estas horas:\n1. *15:00* con ") && pocos.includes("Matías") && pocos.includes("Camila"), "horas concretas y todos los que atienden");
   });
   await caso("Hora ambigua: 'a las 6' o '06:00' se entiende de la tarde y se le avisa; con am/pm o franja no", async () => {
     const ag = { "m|2026-11-03": ["18:00", "19:00"] };
@@ -237,17 +237,17 @@ const M = "https://sintetico.invalid/negocio/matias-soto";
     const t = await texto("matias tiene hora hoy MARCADOR_PRIVADO", { "m|2026-11-03": ["15:00"] });
     assert.ok(t !== null && !t.includes("MARCADOR") && !t.toLowerCase().includes("matias tiene"));
   });
-  await caso("'¿Quién atiende?' y 'hoy' dicen solo quiénes tienen horas (sin listar horarios); quien está cerrado o sin horas no aparece", async () => {
+  await caso("'¿Quién atiende?' y 'hoy' dan a lo más 4 horas concretas y nombran a todos los que atienden; quien está cerrado o sin horas no aparece", async () => {
     const a = { "m|2026-11-04": ["10:00", "10:45", "11:30", "12:15"], "c|2026-11-04": ["10:00", "17:00"], "d|2026-11-04": ["10:45"], "v|2026-11-04": ["15:00", "16:00"] };
     for (const msg of ["para el miercoles quien atiende?", "que barberos tienen el miercoles", "quienes atienden mañana"]) {
       const r = await responderDisponibilidad(msg, datos(), deps(a));
       assert.equal(r.tipo, "respuesta", msg); if (r.tipo !== "respuesta") continue;
-      assert.ok(r.texto.includes("tienen horas disponibles:") && r.texto.includes("• *Matías Soto*\n• *Camila Rojas*\n• *Diego Fuentes*\n• *Valentina Paredes*") && !/\d\d:\d\d ·/.test(r.texto) && r.texto.includes("primera hora libre es a las *10:00*"), `${msg} :: ${r.texto}`);
+      assert.ok(r.texto.includes("tengo estas horas:\n1. *10:00* con ") && ["Matías", "Camila", "Diego", "Valentina"].every((x) => r.texto.includes(x)) && !r.texto.includes("\n5. "), `${msg} :: ${r.texto}`);
       assert.ok(r.oferta && r.oferta.opciones.length === 4, msg);
     }
     // Matías cerrado todo el día (bloqueo manual) y Diego sin horas: no aparecen.
     const b = await responderDisponibilidad("tienen hora mañana", datos(), deps({ "c|2026-11-04": ["10:00"], "v|2026-11-04": ["15:00"] }, { cerrado: ["m|2026-11-04"] }));
-    assert.ok(b.tipo === "respuesta" && b.texto.includes("• *Camila Rojas*\n• *Valentina Paredes*") && !b.texto.includes("Matías") && !b.texto.includes("Diego"));
+    assert.ok(b.tipo === "respuesta" && b.texto.includes("1. *10:00* con Camila Rojas\n2. *15:00* con Valentina Paredes") && !b.texto.includes("Matías") && !b.texto.includes("Diego"));
   });
   await caso("Solo el nombre de un profesional ('felipe', 'con Camila Rojas') muestra las horas de esa persona", async () => {
     const a = { "c|2026-11-03": ["15:00", "16:30"] };
