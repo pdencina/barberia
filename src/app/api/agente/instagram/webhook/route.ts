@@ -14,6 +14,8 @@ import { cerebroActivo, consultarCerebro } from "@/lib/agente/cerebro-negocio";
 import { esConsultable } from "@/lib/agente/whatsapp-webhook";
 import { esTextoCurso, esAutorespuestaAjena, opcionMenu } from "@/lib/agente/menu";
 import { enConversacionDeCurso, senalCurso } from "@/lib/agente/curso";
+import { conAmPm } from "@/lib/hora-ampm";
+import { datosBancarios, pideDatosTransferencia, textoTransferencia } from "@/lib/agente/transferencia";
 import { responderCursoInstagram, TEXTO_CURSO_AVISO } from "@/lib/agente/curso-instagram";
 import { tenantAlumnos as tenantCurso } from "@/lib/alumnos";
 import { extraerComentariosInstagram, pideCurso, publicacionEsDeCurso, leyendaPublicacion, textoPrivadoCurso, enviarPrivadoPorComentario, responderComentario, RESPUESTA_PUBLICA_CURSO, TITULO_RESUMEN_CURSO, type ComentarioInstagram } from "@/lib/agente/instagram-comentarios";
@@ -77,6 +79,7 @@ export async function POST(req: NextRequest) {
       const datos = await crearRepositorioDatosNegocio(db).datosDelNegocio(tenantId);
       const menu = respuestaMenuInstagram(m.texto, datos);
       // Modo curso, igual que en WhatsApp: mientras se habla del curso, responde el curso (antes que las preguntas guardadas y el menú).
+      const banco = datosBancarios(datos);
       let avisarCurso = false, curso: string | null = null;
       if (tenantId === tenantCurso() && (menu === null || opcionMenu(m.texto) === 2)) {
         const prev = await db.from("agent_chats").select("texto,direccion").eq("tenant_id", tenantId).eq("contact_hash", hash).gte("created_at", new Date(Date.now() - 24 * 3600000).toISOString()).order("created_at", { ascending: false }).limit(20);
@@ -85,11 +88,11 @@ export async function POST(req: NextRequest) {
         // Quien recibió el curso por un comentario responde sin nombrarlo ("valor", "fechas").
         const recibioCurso = filas.filter((x) => x.direccion === "saliente").slice(-1).some((x) => esTextoCurso(x.texto) || String(x.texto).startsWith(TITULO_RESUMEN_CURSO));
         if (enConversacionDeCurso([...previos, m.texto]) || (recibioCurso && senalCurso(m.texto) !== "barberia")) {
-          const r = await responderCursoInstagram(m.texto, (t) => Promise.race([crearIaNegocio(db)(tenantId, t, datos, hash, { soloCurso: true }), new Promise<null>((ok) => setTimeout(() => ok(null), 26000))]));
+          const r = await responderCursoInstagram(m.texto, (t) => Promise.race([crearIaNegocio(db)(tenantId, t, datos, hash, { soloCurso: true }), new Promise<null>((ok) => setTimeout(() => ok(null), 26000))]), banco);
           curso = r.texto; avisarCurso = r.avisar;
         }
       }
-      let respuesta: string | null = curso ?? menu?.texto ?? responderInstagram(menu?.consulta ?? m.texto, datos);
+      let respuesta: string | null = curso ?? menu?.texto ?? (banco && pideDatosTransferencia(m.texto) ? textoTransferencia(banco, false) : null) ?? responderInstagram(menu?.consulta ?? m.texto, datos);
       let derivar = curso === null && menu?.derivar === true;
       // "Entender antes" (mismo interruptor de Mensajes): si no está claro qué quiere, pregunta; si no está a su alcance, lo ve una persona.
       let paraPersona = false, conCerebro = false;
@@ -123,7 +126,7 @@ export async function POST(req: NextRequest) {
           await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "saliente", tipo: "texto", texto: TEXTO_PEDIR_DETALLE, ...canal });
         continue;
       }
-      const texto = respuesta ?? TEXTO_SIN_RESPUESTA_INSTAGRAM;
+      const texto = conAmPm(respuesta ?? TEXTO_SIN_RESPUESTA_INSTAGRAM);
       const ok = await enviarTextoInstagram({ cuentaId: m.cuentaId, para: m.remitenteId, texto }, { token, version: process.env.INSTAGRAM_API_VERSION || "v21.0", fetch: (u, o) => fetch(u, { ...o, signal: AbortSignal.timeout(5000) }) });
       if (ok) await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "saliente", tipo: "texto", texto, ...canal });
       if (respuesta === null || derivar || avisarCurso) {
