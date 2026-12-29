@@ -14,7 +14,7 @@ const base = (o: any = {}): any => ({
   personalizadas: o.sinBanco ? [] : [{ id: "a", claves: ["abono quimicos"], respuesta: PAGO }], botones: o.botones ?? null,
 });
 const LIBRES: Record<string, string[]> = { p0: ["13:00", "15:15", "16:45"], p1: ["10:15", "17:15"], p2: ["14:30", "18:00", "19:15"] };
-function chat(o: any = {}) {
+export function chat(o: any = {}) {
   const sent: string[] = [], consultas: string[] = [], creadas: any[] = [], toques: string[] = [], archivos: string[] = [], reemplazos: string[] = [], historia: string[] = [], avisos: string[] = [];
   let filas: any[] = [], estado: any = null, serial = 0, ultimo: string | null = null, cambiando = !!o.cambiando;
   const deps: any = {
@@ -121,4 +121,4 @@ async function main() {
   { const o = opcionesDeDia(base(), "2026-09-08", 600); assert.ok(o.lista.filas.every((f) => f.title.length <= 24)); assert.equal(textoDeBotonNuevo("d_2026-13-01"), null); assert.equal(textoDeBotonNuevo("h_pm_2026-12-30"), "tienen horas el 30 de diciembre en la tarde"); const muchos = base(); muchos.profesionales = Array.from({ length: 13 }, (_, i) => ({ id: `x${i}`, nombre: `Persona Número${i} Apellidolargo`, link: "" })); const p = opcionesDeProfesional(muchos, ["x12"])!; assert.equal(p.lista.filas.length, 10); assert.equal(p.lista.filas[0].id, "q_x12"); }
   console.log("OK botones");
 }
-main().catch((e) => { console.error(e); process.exitCode = 1; });
+if (/test-agente-botones/.test(process.argv[1] ?? "")) main().catch((e) => { console.error(e); process.exitCode = 1; });

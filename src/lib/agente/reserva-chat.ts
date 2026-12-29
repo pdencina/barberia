@@ -9,6 +9,7 @@ import { sonido } from "./servicio-profesional";
 import { textoDeAbono } from "./abono";
 import { horaAmPm } from "../hora-ampm";
 import { FILA_OTRO_DIA } from "./botones";
+import { horasALaVista, pideOtroRango, posicionElegida } from "./pedido-hora";
 // Para nombres de servicio no vale el parecido por distancia ("rizos" ≠ "visos"): solo igual, mismo sonido o prefijo de 4+ letras.
 const servCalza = (w: string, tok: string) => { const a = sonido(w), b = sonido(tok); return a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a))); };
 
@@ -66,7 +67,6 @@ export function cuerpoConBotones(texto: string, l: ListaReserva): string {
 }
 /** Filas para tocar con las horas mostradas. El cuerpo es el mismo texto que ya se le escribe. A la vista quedan 2 horas y la salida para quien no puede en ninguna:
  *  en los chats reales, casi la mitad de quienes vieron horas pidió después otro día, otra hora u otra persona. */
-const horasALaVista = (o: Oferta) => (o.sugeridas!.length === 3 ? o.sugeridas!.slice(0, 2) : o.sugeridas!.slice(0, 8));
 export const listaDeHoras = (o: Oferta, hoy: string): ListaReserva | null => (o.sugeridas?.length ? { cuerpo: "Elige tu hora:", boton: "Elegir hora", filas: [...horasALaVista(o).map((s, i) => ({ id: `r${i + 1}`, title: recorta(`${horaAmPm(s.hora).replace(/[()]/g, "")} · ${s.nombre.trim().split(" ")[0]}`, o.sugeridas!.length <= 3 ? 20 : 24), description: recorta(`${textoDeFecha(s.fecha, hoy)} con ${s.nombre.trim()}`, 72) })), { ...FILA_OTRO_DIA }] } : null);
 const LISTA_CONFIRMAR: ListaReserva = { cuerpo: "¿La confirmo?", boton: "Confirmar", filas: [{ id: "r1", title: "Sí, confirmar" }, { id: "r2", title: "Cambiar servicio" }, { id: "r3", title: "Es para otra persona" }] };
 const listaProfesionales = (xs: Array<{ nombre: string }>): ListaReserva => ({ cuerpo: "Elige con quién:", boton: "Elegir", filas: xs.slice(0, 8).map((x, i) => ({ id: `r${i + 1}`, title: recorta(x.nombre.trim().split(" ").slice(0, 2).join(" "), 24) })) });
@@ -226,7 +226,7 @@ export async function manejarReservaChat(texto: unknown, telefono: string, datos
     }
     const admitido = mensajeAdmitido(texto);
     if (!admitido || PARECE_CONSULTA.test(t)) return null; // otra pregunta (o mensaje no admitido): sigue el camino normal
-    const op = estado.datos.opciones;
+    const op = estado.datos.opciones; let conDatos = false;
     // Nombra a un profesional que no está entre los ofrecidos ("quiero reservar rizos con Enzo"): no es elegir una de las horas, lo resuelve el resto del agente.
     if ((datos?.profesionales ?? []).some((p) => !op.some((o) => o.id === p.id) && nombreMencionado(t, p.nombre))) return null;
     const q = horaMencionada(separarHora(t));
@@ -236,12 +236,21 @@ export async function manejarReservaChat(texto: unknown, telefono: string, datos
     if (!q && !estado.datos.horaPendiente && dia !== "invalida" && dia.explicita) return null;
     // "Busco cerca de las 5" es una búsqueda, no una elección: la responde la consulta de disponibilidad (con las horas más cercanas).
     if (q && /\b(cerca|alrededor|aproximad\w*|mas o menos)\b/.test(t)) return null;
+    // "Después de las 6", "antes de las 11": pide otras horas, no una de las mostradas.
+    if (pideOtroRango(texto as string)) return null;
     const pend = estado.datos.horaPendiente;
     // Tocó una de las horas mostradas, o escribió su número.
     const sug = !pend && (deps.toco || estado.datos.numeradas) ? /^(?:la |el |opcion |numero )?(\d)$/.exec(t) : null;
     const tocada = sug ? estado.datos.sugeridas?.[Number(sug[1]) - 1] : undefined;
     const numero = pend ? /^\s*(\d)\s*$/.exec(t) : null;
+    // "La segunda", "la última": cuenta entre las horas que tiene a la vista.
+    const vistas = !pend && estado.datos.sugeridas?.length ? horasALaVista(estado.datos) : [], posicion = posicionElegida(texto as string, vistas.length);
+    // Mandó sus datos de una vez ("Ana Soto ana@correo.cl") teniendo una sola hora en juego: es un sí.
+    const unaHora = op.length === 1 ? (estado.datos.horaExacta && op[0].horas.includes(estado.datos.horaExacta) ? estado.datos.horaExacta : op[0].horas.length === 1 ? op[0].horas[0] : null) : null;
+    conDatos = !pend && !q && !!unaHora && CORREO.test(texto as string);
     if (tocada) elegidas.push({ ...tocada });
+    else if (posicion !== null) elegidas.push({ ...vistas[posicion] });
+    else if (conDatos) elegidas.push({ id: op[0].id, nombre: op[0].nombre, duracionMin: op[0].duracionMin, fecha: op[0].fecha, hora: unaHora! });
     else if (pend && numero) {
       // Tocó una opción de la lista de profesionales (o escribió su número).
       const cand = op.filter((o) => o.horas.includes(pend));
@@ -302,7 +311,7 @@ export async function manejarReservaChat(texto: unknown, telefono: string, datos
         return { texto: `¡Dale! Elige una y te pido tus datos:\n${combos.map((c) => `• *${c.h}* con ${c.o.nombre.split(" ").slice(0, 2).join(" ")} ${textoDeFecha(c.o.fecha, hoy)}`).join("\n")}\n\nEscríbeme, por ejemplo: «la de las ${combos[0].h}».` };
       }
     } else return null;
-    const conNombre = mejoresCoincidencias(t, elegidas);
+    const conNombre = conDatos ? [] : mejoresCoincidencias(t, elegidas);
     if (conNombre.length > 0) elegidas = conNombre;
     const resumen = () => op.slice(0, 4).map((o) => `• *${o.nombre}* ${textoDeFecha(o.fecha, hoy)}: ${o.horas.slice(0, 3).join(" · ")}`).join("\n");
     // Pidió una hora concreta que no está entre las mostradas (solo se muestran algunas): se consulta la disponibilidad real en vez de decir que no existe.
@@ -335,7 +344,10 @@ export async function manejarReservaChat(texto: unknown, telefono: string, datos
       await deps.guardarEstado({ etapa: "oferta", datos: { ...estado.datos, extraPendiente: e } });
       return { texto: `Ya tienes ${futuras} horas agendadas${lista}\n\n¿Quieres agendar otra de todas formas? Responde *sí* o *no*.\nSi prefieres cambiar o cancelar alguna, escríbenos y una persona te ayudará.` };
     }
-    return await empezarDatos(e);
+    const inicio = await empezarDatos(e);
+    if (!conDatos) return inicio;
+    const ahora = await deps.leerEstado(); // sus datos ya venían en el mismo mensaje: se leen al tiro, sin volver a pedirlos
+    return ahora?.etapa === "datos" && !ahora.datos.confirmar ? await manejarReservaChat(texto, telefono, datos, deps) : inicio;
   }
 
   // ---- 2) el cliente envía sus datos

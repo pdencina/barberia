@@ -1,19 +1,19 @@
 // Precio y duración de un servicio con el catálogo REAL, sin IA: "¿cuánto cuesta un corte?", "¿cuánto demora el rizo permanente?".
 // Tolera nombres repetidos (el mismo servicio cargado para varios profesionales) y errores de ortografía. Si no hay una respuesta clara, null.
-import type { DatosFaq } from "./faq-fija";
-import { palabras } from "./servicio-profesional";
+import { mensajeAdmitido, normalizar, type DatosFaq } from "./faq-fija";
+import { palabras, sonido } from "./servicio-profesional";
 
 const PREGUNTA = /\b(cuanto|cuantos)\b.*\b(cuesta|cuestan|vale|valen|sale|salen|cobran|cobra)\b|\b(precio|precios|valor)\b/;
 const DURACION = /\b(cuanto|cuantos)\b.*\b(demora|demoran|dura|duran|tarda|tardan|toma|toman)\b|\b(duracion|cuanto tiempo)\b/;
-const RUIDO = new Set(["cuanto", "cuantos", "cuesta", "cuestan", "vale", "valen", "sale", "salen", "cobran", "cobra", "precio", "precios", "valor", "demora", "demoran", "dura", "duran", "tarda", "tardan", "toma", "toman", "duracion", "tiempo", "con", "para", "del", "los", "las", "una", "uno", "que", "esta", "esto", "hacer", "hacerme", "quiero", "saber", "favor", "por", "hola", "buenas", "tardes", "dias", "noches", "ahora"]);
+const RUIDO = new Set(["cuanto", "cuantos", "cuesta", "cuestan", "vale", "valen", "sale", "salen", "cobran", "cobra", "precio", "precios", "valor", "demora", "demoran", "dura", "duran", "tarda", "tardan", "toma", "toman", "duracion", "tiempo", "con", "para", "del", "los", "las", "una", "uno", "que", "esta", "esto", "hacer", "hacerme", "quiero", "saber", "favor", "por", "hola", "buenas", "tardes", "dias", "noches", "ahora"].map(sonido)); // las palabras del mensaje llegan "por sonido" (vale = bale)
 const calza = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
 const peso = new Intl.NumberFormat("es-CL");
 const limpio = (n: string) => n.replace(/\s+/g, " ").trim();
 const dur = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} ${Math.floor(m / 60) === 1 ? "hora" : "horas"}${m % 60 ? ` y ${m % 60} min` : ""}` : `${m} min`);
 
 export function responderPrecioServicio(texto: string, datos: DatosFaq | null): string | null {
-  if (!datos || typeof texto !== "string" || texto.length > 200) return null;
-  const t = palabras(texto).join(" ");
+  if (!datos || typeof texto !== "string" || texto.length > 200 || !mensajeAdmitido(texto)) return null; // enlaces, código o instrucciones: nunca
+  const t = normalizar(texto); // antes se buscaba "vale", "valor" y "precio" en el texto ya pasado a sonidos ("bale", "balor", "presio") y nunca calzaba
   const pideDur = DURACION.test(t), pidePrecio = PREGUNTA.test(t);
   if (!pideDur && !pidePrecio) return null;
   const q = palabras(texto).filter((w) => w.length >= 3 && !RUIDO.has(w) && !/^\d+$/.test(w));

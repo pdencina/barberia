@@ -108,7 +108,8 @@ async function main(){
   const varias=PREGUNTAS_MULTIPLES.has(entrada);
   await caso(`P-${i+1}`,()=>sinLogs(()=>{const r=responderFaq(entrada,datos());assert.equal(r.tipo,varias?"respuesta":"traspaso");privado(entrada,r);}));
   await caso(`W-${i+1}`,()=>sinLogs(async()=>{const f=fixture(),r=await f.post(entrada);assert.equal(r.status,200);assert.equal(JSON.parse(r.body).fallidos,0);
-   if(varias){assert.equal(f.enviados.length,1);assert.notEqual(f.enviados[0].texto,traspaso);assert.deepEqual(f.avisos,[]);}
+   if(entrada==="💰 precio del corte"){assert.match(f.enviados[0].texto,/Corte: \$10\.000/);assert.deepEqual(f.avisos,[]);} // un emoji no impide dar el precio real
+   else if(varias){assert.equal(f.enviados.length,1);assert.notEqual(f.enviados[0].texto,traspaso);assert.deepEqual(f.avisos,[]);}
    else{assert.deepEqual(f.enviados,[{tenant:"A",texto:traspaso}]);assert.deepEqual(f.avisos,["A"]);}
    assert.equal(f.acciones.length,0);privado(entrada,{r,sent:f.enviados,logs:f.persistido,avisos:f.avisos,consultas:f.consultas});}));
  }

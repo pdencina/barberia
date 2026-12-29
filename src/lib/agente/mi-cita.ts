@@ -24,6 +24,8 @@ const PREGUNTAS = [
   /\b(?:cual(?: es)?|cuál|dame|dime|me das|me pasas|me puedes (?:dar|pasar|decir)|necesito|quiero|mandame|enviame|reenviame) (?:es )?(?:mi |el |tu )?codigo(?: de (?:reserva|cita))?\b/,
   /\bmi codigo(?: de (?:reserva|cita))?\b.{0,30}\?/,
   /\bcodigo de (?:reserva|cita)\b/,
+  // «¿Mi hora es mañana?», «¿mi cita era a las 5?»
+  /\bmi (?:hora|cita|reserva) (?:es|era|quedo) (?:para |a |el |la |hoy|ma[nñ]ana)/,
 ];
 const CORREO = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
 const PIDE_OTRO = "Si la reservaste con otro número o es para otra persona, envíame el *correo* con el que se reservó o el *código de reserva* (5 letras o números, sale en el correo de confirmación).";

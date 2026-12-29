@@ -83,7 +83,8 @@ export const opcionesCupo = () => armarOpciones("¡Buenísimo! 🙌 Tu cupo qued
 ]);
 /** Tras cada respuesta del curso, el siguiente paso a un toque. No repite lo que se acaba de contestar. */
 export function botonesTrasCurso(id: string | null, respuesta: string): Fila[] {
-  if (id === "c_tarjeta") return [{ id: "c_transf", title: "Prefiero transferir" }, MAS];
+  if (id === "c_tarjeta" || /^💳 Paga aquí/.test(respuesta)) return [{ id: "c_transf", title: "Prefiero transferir" }, MAS];
+  if (/tómate tu tiempo/.test(respuesta)) return [CUPO, { id: "c_malla", title: "Ver la malla" }, MAS];
   const dioPago = /cuotas/i.test(respuesta) && !/INSCR[IÍ]BETE/.test(respuesta), dioFechas = /19:00/.test(respuesta);
   return [CUPO, !dioPago ? { id: "c_valor", title: "Formas de pago" } : !dioFechas ? { id: "c_fechas", title: "Fechas y horarios" } : { id: "c_malla", title: "Ver la malla" }, MAS];
 }
@@ -134,6 +135,11 @@ export function claveDeBoton(id: string, paso?: "hora" | "confirmar" | "datos" |
   if (/^d_/.test(id)) return "d_dia"; if (/^q_/.test(id)) return "q_profesional"; if (/^h_(am|pm|no)_/.test(id)) return "h_franja";
   return /^[a-z]_?[a-z0-9_]{1,20}$/.test(id) ? id : null;
 }
+/** Ventas que el agente siguió solo aunque el cliente escribió en vez de tocar. Se cuentan igual que los botones: sin quién ni qué escribió. */
+export const NOMBRES_ESCRITOS: Record<string, string> = {
+  e_hora: "Pidió hora con sus palabras", e_caro: "Le pareció caro", e_pensar: "Lo va a pensar",
+  e_c_quiere: "Curso: quiere su cupo", e_c_tarjeta: "Curso: paga con tarjeta", e_c_pago: "Curso: dice que ya pagó", e_c_caro: "Curso: le pareció caro", e_c_pensar: "Curso: lo va a pensar",
+};
 export const NOMBRES_BOTONES: Record<string, string> = {
   m1: "Menú: Reservar hora", m2: "Menú: Información del curso", m3: "Menú: Precios y horarios", m4: "Menú: Otras preguntas", m5: "Menú: Manicure",
   p1: "Menú propio: Reservar hora", p2: "Menú propio: opción 2", p3: "Menú propio: opción 3", p4: "Menú propio: opción 4", p5: "Menú propio: opción 5",

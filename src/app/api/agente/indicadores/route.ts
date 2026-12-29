@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { NOMBRES_BOTONES } from "@/lib/agente/botones";
+import { NOMBRES_BOTONES, NOMBRES_ESCRITOS } from "@/lib/agente/botones";
 import { createAdminSupabase, resolveTenantForRequest, isManagerLevel } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -32,8 +32,8 @@ export async function GET(req: NextRequest) {
     const conversion = totales.ofertas_horas > 0 ? Math.round((totales.reservas_cerradas / totales.ofertas_horas) * 100) : null;
     // Cuánto se toca cada botón. null = falta la migración 227.
     const porBoton = new Map<string, number>();
-    for (const t of toques.data ?? []) if (NOMBRES_BOTONES[t.boton]) porBoton.set(t.boton, (porBoton.get(t.boton) ?? 0) + (Number(t.total) || 0));
-    const botones = toques.error ? null : Array.from(porBoton, ([clave, total]) => ({ clave, nombre: NOMBRES_BOTONES[clave], total })).sort((x, y) => y.total - x.total);
+    for (const t of toques.data ?? []) if (NOMBRES_BOTONES[t.boton] || NOMBRES_ESCRITOS[t.boton]) porBoton.set(t.boton, (porBoton.get(t.boton) ?? 0) + (Number(t.total) || 0));
+    const botones = toques.error ? null : Array.from(porBoton, ([clave, total]) => ({ clave, nombre: NOMBRES_BOTONES[clave] ?? NOMBRES_ESCRITOS[clave], total })).sort((x, y) => y.total - x.total);
     return { mes: m, botones, ...totales, citas_whatsapp: lista.length, citas_completadas: completadas, citas_canceladas: canceladas, conversion_pct: conversion };
   }
   try {

@@ -50,14 +50,15 @@ function Tarjeta({ icono, titulo, valor, pie, destacada = false }: { icono: Reac
 }
 
 /** Qué botones usan de verdad los clientes: por pasos, y cuántos del curso llegaron a pedir su cupo. */
-function BotonesTocados({ botones }: { botones: Boton[] }) {
+function BotonesTocados({ botones: contados }: { botones: Boton[] }) {
   const [todos, setTodos] = useState(false);
-  const n = (k: string) => botones.find((b) => b.clave === k)?.total ?? 0;
+  const botones = contados.filter((b) => !b.clave.startsWith("e_")), escritos = contados.filter((b) => b.clave.startsWith("e_"));
+  const n = (k: string) => contados.find((b) => b.clave === k)?.total ?? 0;
   const max = Math.max(1, ...botones.map((b) => b.total));
-  const curso = [{ t: "Pidieron información", v: n("m2") }, { t: "Reservar mi cupo", v: n("c_cupo") }, { t: "Eligieron cómo pagar", v: n("c_tarjeta") + n("c_transf") }];
+  const curso = [{ t: "Pidieron información", v: n("m2") }, { t: "Reservar mi cupo", v: n("c_cupo") + n("e_c_quiere") }, { t: "Eligieron cómo pagar", v: n("c_tarjeta") + n("c_transf") + n("e_c_tarjeta") }];
   return (
     <Panel title="Botones que tocan tus clientes" subtitle="Cuántas veces se tocó cada uno en el mes. Si uno casi no se usa, conviene cambiarlo">
-      {botones.length === 0 ? <p className="text-sm text-brand-gray">Todavía no hay toques este mes. Se cuentan desde que se activó este contador.</p> : (
+      {contados.length === 0 ? <p className="text-sm text-brand-gray">Todavía no hay toques este mes. Se cuentan desde que se activó este contador.</p> : (
         <div className="space-y-4">
           {curso.some((c) => c.v > 0) && (
             <div className="grid grid-cols-3 gap-2">
@@ -73,6 +74,13 @@ function BotonesTocados({ botones }: { botones: Boton[] }) {
             ))}
           </div>
           {botones.length > 8 && <button onClick={() => setTodos((v) => !v)} className="text-sm font-semibold text-brand-blue">{todos ? "Ver menos" : `Ver los ${botones.length}`}</button>}
+          {escritos.length > 0 && (
+            <div className="border-t border-gray-100 pt-3 dark:border-white/10">
+              <p className="text-sm font-semibold text-brand-dark">Lo que escriben sin tocar botones</p>
+              <p className="mb-2 text-xs text-brand-gray">Mensajes que el agente llevó solo a una hora o al cupo del curso, sin pasarlos al equipo</p>
+              <ul className="space-y-1.5">{escritos.map((b) => <li key={b.clave} className="flex items-baseline justify-between gap-2 text-sm text-brand-dark"><span>{b.nombre}</span><b>{b.total}</b></li>)}</ul>
+            </div>
+          )}
         </div>
       )}
     </Panel>

@@ -17,7 +17,9 @@ import { responderMiCita, type BuscarCitas } from "./mi-cita";
 import { servicioPedido, introServicio } from "./servicio-profesional";
 import { responderServicioProfesional, type ServiciosPorProfesional } from "./servicio-profesional";
 import { dudaDeHorario, confirmarHorario, responderHorarioProfesional, type HorariosProfesionales } from "./horario-profesional";
-import { responderDisponibilidad, ahoraChile, sumar, textoDeFecha, type DependenciasDisponibilidad } from "./disponibilidad";
+import { responderDisponibilidad, ahoraChile, sumar, textoDeFecha, type DependenciasDisponibilidad, type Oferta } from "./disponibilidad";
+import { cabeEnRango, horasALaVista, interpretarPedido, type Rango } from "./pedido-hora";
+import { momentoDelCurso, TEXTO_CURSO_CARO, TEXTO_CURSO_PAGO, TEXTO_CURSO_PENSAR } from "./curso-cierre";
 import { conAmPm, horaAmPm } from "../hora-ampm";
 import { manejarAdmin, pideHorario, conAvisos, type OperacionesAdmin } from "./admin";
 import { manejarConsultaAdmin, botonesDeConsulta, esBotonDeConsulta, TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO, TEXTO_IMAGEN_CLIENTE, type OperacionesConsulta } from "./consultas";
@@ -272,7 +274,10 @@ export function crearManejadoresWebhook(config: {
             }
             // «Otro día», «¿qué horas más tienes?», «otro profesional» justo después de ver horas: es lo mismo que tocar el botón (antes repetía la lista o avisaba al equipo).
             if (!porNumero && p.tipo === "text" && deps.chat && deps.horasLibres && pideOtraHora(unido)) {
-              try { if ((await deps.chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()))?.etapa === "oferta") porNumero = pideOtraHora(unido); } catch { porNumero = null; }
+              try {
+                const etapa = (await deps.chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()))?.etapa, otra = /\btiene\b/i.test(String(unido)) ? null : pideOtraHora(unido); // «¿qué horas tiene?» habla de una persona
+                if (etapa === "oferta" || (!etapa && otra === "h_mas" && /\b(?:horas?|horarios?)\b/i.test(String(unido)))) porNumero = otra; // la oferta ya venció, pero sigue buscando hora
+              } catch { porNumero = null; }
             }
             const idBoton = porNumero ?? (tocoBoton ? String(textoRecibido) : null);
             // Los botones de «Otras preguntas» son frases que el agente ya sabe contestar: siguen el camino de un mensaje escrito.
@@ -441,6 +446,7 @@ export function crearManejadoresWebhook(config: {
                 await responder(`${EMPATIA}\n\nComo faltan menos de 3 horas, no puedo cancelar tu cita desde aquí. Si no podrás asistir, cuéntanos por este chat.\n\n${AVISO_PLAZO}`);
               } else {
                 let respuestaFaq: string | null = null;
+                let delCursoYa = false; // la respuesta salió de la conversación del curso, aunque el texto no lo nombre
                 let derivarChat = false;
                 let listaChat: ListaReserva | null = null, respaldo: string | null = null;
                 const mostrar = (o: Opciones) => { respaldo = o.texto; listaChat = o.lista; return o.lista.cuerpo; };
@@ -471,6 +477,7 @@ export function crearManejadoresWebhook(config: {
                     let reiniciado = false;
                     const tocoOpcion = esBoton && /^r[1-8]$/.test(idBoton); // una hora, un profesional o un servicio de la reserva
                     let conCerebro = false;
+                    const contarEscrito = async (clave: string) => { try { await deps.contarBoton?.(n.tenantId,clave,deps.ahora()); } catch { /* sin la migración 227 no se cuenta */ } };
                     // Lo que necesita la conversación de reserva, en un solo lugar.
                     const depsReserva = (toco: boolean) => ({
                       ahora: deps.ahora, contar, toco,
@@ -486,14 +493,16 @@ export function crearManejadoresWebhook(config: {
                       ...(deps.consultas ? { avisarAbono: async (t: string) => { await deps.consultas!.abrir(n,p.remitenteHash,para,t); }, avisarFalla: async (t: string) => { await deps.consultas!.abrir(n,p.remitenteHash,para,`🚨 URGENTE, ${t}`.slice(0,300),undefined,true); } } : {}),
                     });
                     // Horas reales para tocar, listas para seguir reservando. null = no hay o la agenda no respondió.
-                    const ofrecerHoras = async (frase: string, servicioId?: string): Promise<{ texto: string; lista: ListaReserva | null } | null> => {
+                    const ofrecerHoras = async (frase: string, servicioId?: string, solo?: { ids?: string[]; rango?: Rango }): Promise<{ texto: string; lista: ListaReserva | null; oferta: Oferta } | null> => {
                       if (!chat || !deps.horasLibres) return null;
                       const sv = servicioId ? (datosNegocio?.servicios ?? []).find((x) => x.id === servicioId) : undefined;
-                      const d = await conTiempoMaximo(responderDisponibilidad(frase,datosNegocio,{ ahora: deps.ahora, horasLibres: deps.horasLibres, ...(sv && typeof sv.duracionMin === "number" ? { servicio: { id: servicioId as string, nombre: sv.nombre, duracionMin: sv.duracionMin } } : {}) }),6000);
+                      const horasLibres: NonNullable<DependenciasWebhook["horasLibres"]> = solo?.rango ? async (id,f,dur) => { const h = await deps.horasLibres!(id,f,dur); return { ...h, slots: h.slots.filter((x) => cabeEnRango(x.slice(11,16),solo.rango!)) }; } : deps.horasLibres;
+                      const quienes = solo?.ids && datosNegocio ? { ...datosNegocio, profesionales: (datosNegocio.profesionales ?? []).filter((x) => x.id && solo.ids!.includes(x.id)) } : datosNegocio;
+                      const d = await conTiempoMaximo(responderDisponibilidad(frase,quienes,{ ahora: deps.ahora, horasLibres, ...(sv && typeof sv.duracionMin === "number" ? { servicio: { id: servicioId as string, nombre: sv.nombre, duracionMin: sv.duracionMin } } : {}) }),6000);
                       if (d.tipo !== "respuesta" || !d.oferta?.opciones.length) return null;
                       await chat.guardarEstado(n.tenantId,p.remitenteHash,{ etapa: "oferta", datos: d.oferta },deps.ahora() + VIGENCIA_MIN * 60000);
                       await contar("ofertas_horas");
-                      return { texto: d.texto, lista: listaDeHoras(d.oferta,ahoraChile(deps.ahora()).fecha) };
+                      return { texto: d.texto, lista: listaDeHoras(d.oferta,ahoraChile(deps.ahora()).fecha), oferta: d.oferta };
                     };
                     if (deps.cerebro && tipo === "desconocido" && !esBoton) { try { conCerebro = await deps.cerebro.activo(n.tenantId); } catch { conCerebro = false; } }
                     // Modo curso: quien está preguntando por el curso no es llevado a agendar horas.
@@ -506,7 +515,8 @@ export function crearManejadoresWebhook(config: {
                       // Con una reserva casi lista, su nombre o correo son para esa reserva, no para el curso.
                       if (/^c_(?!menu)/.test(idBoton ?? "")) curso = true;
                       else if (tocoOpcion || esBotonDeAgenda(idBoton) || /^o_|^m4$/.test(idBoton ?? "")) curso = false;
-                      else if (curso && chat && !otroTema && senalCurso(text) !== "curso") { try { if (await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora())) curso = false; } catch { /* sin memoria */ } }
+                      // Un número en medio de una reserva es elegir de la lista: el «2» del servicio abría el curso y se perdía la hora.
+                      else if (curso && chat && !otroTema && (senalCurso(text) !== "curso" || /^\s*\d{1,2}\s*[.)]?\s*$/.test(text))) { try { if (await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora())) curso = false; } catch { /* sin memoria */ } }
                     }
                     const banco = datosBancarios(datosNegocio);
                     // Otro día, otra franja u otra persona: horas reales de lo que tocó, conservando el servicio que ya había elegido (o el de la hora que está cambiando).
@@ -539,12 +549,17 @@ export function crearManejadoresWebhook(config: {
                       const avisar = async (motivo: string) => { if (!deps.consultas) return false; try { return await deps.consultas.abrir(n,p.remitenteHash,para,motivo.slice(0,300)); } catch { return false; } };
                       const op = opcionMenu(text), video = enlacesPedidos(text,datosNegocio?.negocio.linkReserva);
                       const archivo = deps.archivos && text.split(/\s+/).filter(Boolean).length <= 10 ? (deps.archivos.pedidos(text,datosNegocio?.negocio.linkReserva) as any[])[0] : undefined;
-                      if (idBoton === "c_cupo" || (!esBoton && quiereInscribirse(text) && text.split(/\s+/).length <= 8 && !/[?¿]|\bpero\b|transf|tarjeta|cuota|deposit/i.test(text))) {
+                      delCursoYa = true;
+                      let momento: ReturnType<typeof momentoDelCurso> = null;
+                      if (!esBoton) { let ultimo: string | null = null; try { ultimo = (await deps.ultimoMensajeAgente?.(n.tenantId,p.remitenteHash,360)) ?? null; } catch { /* sin memoria */ } momento = momentoDelCurso(text,ultimo); if (momento) await contarEscrito(`e_c_${momento}`); }
+                      if (momento === "pago") { await avisar(`🔥 CURSO, dice que ya pagó: ${text}`); respuestaFaq = TEXTO_CURSO_PAGO; delCursoYa = false; await contar("respuestas_automaticas"); }
+                      else if (momento === "caro" || momento === "pensar") { respuestaFaq = momento === "caro" ? TEXTO_CURSO_CARO : TEXTO_CURSO_PENSAR; await contar("respuestas_automaticas"); }
+                      else if (idBoton === "c_cupo" || momento === "quiere" || (!esBoton && quiereInscribirse(text) && text.split(/\s+/).length <= 8 && !/[?¿]|\bpero\b|transf|tarjeta|cuota|deposit/i.test(text))) {
                         // Quiere su cupo: se cierra aquí mismo, y el equipo se entera para acompañar la venta.
-                        respuestaFaq = mostrar(opcionesCupo());
+                        respuestaFaq = mostrar(opcionesCupo()); if (!esBoton && momento !== "quiere") await contarEscrito("e_c_quiere");
                         await avisar(`🔥 CURSO, quiere inscribirse${esBoton ? " (tocó «Reservar mi cupo»)" : `: ${text}`}`); await contar("respuestas_automaticas");
                       }
-                      else if (idBoton === "c_tarjeta") { respuestaFaq = TEXTO_PAGO_TARJETA; await contar("respuestas_automaticas"); }
+                      else if (idBoton === "c_tarjeta" || momento === "tarjeta") { respuestaFaq = TEXTO_PAGO_TARJETA; await contar("respuestas_automaticas"); }
                       else if (idBoton === "c_transf") { respuestaFaq = banco ? textoTransferencia(banco,true) : respuestaDelCurso("como me inscribo al curso","whatsapp"); await contar("respuestas_automaticas"); }
                       else if (idBoton === "c_mas" || idBoton === "c_otras") { respuestaFaq = mostrar(opcionesDudaCurso()); await contar("respuestas_automaticas"); }
                       else if (idBoton === "c_nogracias") { respuestaFaq = "¡Sin problema! 🙌 Si más adelante te interesa, escríbeme por aquí."; await contar("respuestas_automaticas"); }
@@ -748,6 +763,10 @@ export function crearManejadoresWebhook(config: {
                         await contar("respuestas_automaticas");
                       }
                     }
+                    // «Lo voy a pensar», «después te aviso»: se le deja la puerta abierta, sin insistir ni molestar al equipo.
+                    if (!curso && !reiniciado && !otroTema && respuestaFaq === null && tipo === "desconocido" && entradaTexto && !esBoton && momentoDelCurso(text) === "pensar") {
+                      respuestaFaq = "¡Claro, sin apuro! 🙌 Cuando te decidas, escríbeme *reservar* y te muestro las horas que queden."; reiniciado = true; await contarEscrito("e_pensar"); await contar("respuestas_automaticas");
+                    }
                     if (chat && !reiniciado && !otroTema && respuestaFaq === null) {
                       try {
                         const rc = await manejarReservaChat(text,para,datosNegocio,depsReserva(esBoton));
@@ -760,6 +779,32 @@ export function crearManejadoresWebhook(config: {
                           }
                         }
                       } catch { /* memoria o agenda no disponible: se sigue como antes */ }
+                    }
+                    // Pidió hora con sus palabras («corte y barba hoy en la tarde», «después de las 6», «y Pablo o Enzo?»): horas reales al tiro, sin gastar IA.
+                    if (chat && deps.horasLibres && !reiniciado && !otroTema && respuestaFaq === null && tipo === "desconocido" && entradaTexto && !esBoton) {
+                      try {
+                        const ah = ahoraChile(deps.ahora()), previo = await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora());
+                        const cambiando = chat.precargado ? await chat.precargado(n.tenantId,p.remitenteHash,deps.ahora()) : null;
+                        const pedido = previo?.etapa === "datos" ? null : interpretarPedido(text,datosNegocio,previo?.etapa === "oferta" ? previo.datos : null,ah.fecha,!!cambiando);
+                        if (pedido) {
+                          const servicioId = pedido.servicioId ?? cambiando?.servicioId;
+                          let o = await ofrecerHoras(pedido.consulta,servicioId,pedido);
+                          if (!o && pedido.ids && !pedido.nombro) o = await ofrecerHoras(pedido.consulta,servicioId,{ rango: pedido.rango }); // esa persona no tiene: quizás otra sí
+                          if (o && (pedido.todas || (pedido.ids?.length ?? 0) === 2)) {
+                            // Todas las horas de esa persona, o una de cada uno si nombró a dos.
+                            const ops = o.oferta.opciones, sugeridas = (pedido.todas ? ops.slice(0,1).flatMap((x) => x.horas.map((hora) => ({ x, hora }))) : ops.map((x) => ({ x, hora: x.horas[0] }))).slice(0,8).map(({ x, hora }) => ({ id: x.id, nombre: x.nombre, duracionMin: x.duracionMin, fecha: x.fecha, hora }));
+                            const oferta = { ...o.oferta, sugeridas, numeradas: true, ...(pedido.todas ? { completa: true } : {}) };
+                            if (sugeridas.length) { await chat.guardarEstado(n.tenantId,p.remitenteHash,{ etapa: "oferta", datos: oferta },deps.ahora() + VIGENCIA_MIN * 60000); const lista = listaDeHoras(oferta,ah.fecha); o = { ...o, oferta, lista }; if (lista && ops.length > 1) o.texto = `${textoDeFecha(ops[0].fecha,ah.fecha).replace(/^./,(c) => c.toUpperCase())} tengo estas horas:\n${sugeridas.map((x,i) => `${i + 1}. *${x.hora}* con ${x.nombre.trim().split(" ").slice(0,2).join(" ")}`).join("\n")}\n\n¿Cuál te acomoda?`; }
+                          }
+                          const uno = o?.oferta.opciones.length === 1 ? o.oferta.opciones[0] : null, fecha = o?.oferta.opciones[0]?.fecha;
+                          if (o && fecha) {
+                            const deUno = uno && o.lista && !/\bno (?:tiene|atiende|hay)\b/.test(o.texto) ? horasDeUno(o.lista,uno.nombre) : null;
+                            const dicho = pedido.rango ? o.texto.replace(/no hay horas disponibles\./,`no me quedan horas ${pedido.rango.texto}.`).replace(/no tiene horas disponibles/,`no tiene horas ${pedido.rango.texto}`) : o.texto;
+                            respuestaFaq = deUno && dicho === o.texto ? mostrar(deUno) : dicho; if (!respaldo) listaChat = o.lista;
+                          } else if (pedido.rango) respuestaFaq = mostrar(opcionesDeDia(datosNegocio,ah.fecha,ah.minutos,`No encontré horas ${pedido.rango.texto}. ¿Probamos con otra opción?`));
+                          if (respuestaFaq !== null) { await contar("consultas_disponibilidad"); await contarEscrito("e_hora"); }
+                        }
+                      } catch { /* agenda no disponible: sigue el camino de siempre */ }
                     }
                     // Tocó una opción de una lista vencida (o la agenda falló): nunca se lee como el menú (el "2" abría el curso); se le muestran las horas de ahora.
                     if (tocoOpcion && !reiniciado && respuestaFaq === null) {
@@ -799,6 +844,11 @@ export function crearManejadoresWebhook(config: {
                           }
                         }
                       } catch { /* sin IA o demora: responde el agente de siempre */ }
+                    }
+                    // «Uf, es caro» sin IA que lo lea: la lista de precios reales, por si le acomoda otra opción. Nunca se ofrece un descuento.
+                    if (!curso && !conCerebro && !reiniciado && respuestaFaq === null && tipo === "desconocido" && entradaTexto && !esBoton && momentoDelCurso(text) === "caro") {
+                      const precios = listaDePrecios(datosNegocio);
+                      if (precios) { respuestaFaq = `Te entiendo 🙌 Estos son los precios, por si te acomoda otra opción:\n\n${precios}`; esListaPrecios = true; await contarEscrito("e_caro"); await contar("respuestas_automaticas"); }
                     }
                     if (respuestaFaq === null && tipo === "desconocido" && deps.conMenu) {
                       // Respuesta a las opciones del menú: 1 reservar, 2 curso, 3 precios/horarios/ubicación, 4 una persona.
@@ -939,6 +989,9 @@ export function crearManejadoresWebhook(config: {
                             const intro = svTxt && sv && typeof sv.duracionMin === "number" ? introServicio({ id: svId as string, nombre: sv.nombre, duracionMin: sv.duracionMin },datosNegocio) : null;
                             respuestaFaq = intro ? `${intro}\n\n${d.texto}` : d.texto;
                             if (d.oferta) listaChat = listaDeHoras(d.oferta,ahoraChile(deps.ahora()).fecha);
+                            // «¿Vicente tiene horas?»: se muestran para tocar, en vez de preguntarle en qué horario busca (en un chat real se le preguntó dos veces seguidas).
+                            const uno = !intro && listaChat && d.oferta?.opciones.length === 1 && /¿En qué horario buscas\?/.test(d.texto) ? horasDeUno(listaChat,d.oferta.opciones[0].nombre) : null;
+                            if (uno) { respuestaFaq = mostrar(uno); respaldo = d.texto; }
                             await contar("consultas_disponibilidad");
                             if (chat && d.oferta) {
                               try { await chat.guardarEstado(n.tenantId,p.remitenteHash,{ etapa: "oferta", datos: d.oferta },deps.ahora() + VIGENCIA_MIN * 60000); await contar("ofertas_horas"); } catch { /* sin memoria: igual se muestra la respuesta */ }
@@ -1006,7 +1059,7 @@ export function crearManejadoresWebhook(config: {
                 }
                 // El curso siempre deja el siguiente paso a un toque (en el mismo mensaje; si va la malla en PDF, justo después).
                 const delCurso = respuestaFaq !== null && !listaChat && !derivarChat && p.tipo !== "button" && deps.responderLista && negocioConArchivos(datosMenu?.negocio.linkReserva) && respuestaFaq !== TEXTO_AL_CLIENTE && idBoton !== "c_nogracias" && idBoton !== "c_persona"
-                  && !esTextoCurso(respuestaFaq) && !esTextoTransferencia(respuestaFaq) && !esCierreConversacion(consulta) && (DEL_CURSO.test(respuestaFaq) || DEL_CURSO.test(consulta)) && !esTextoMenu(respuestaFaq);
+                  && !esTextoCurso(respuestaFaq) && !esTextoTransferencia(respuestaFaq) && !esCierreConversacion(consulta) && (delCursoYa || DEL_CURSO.test(respuestaFaq) || DEL_CURSO.test(consulta)) && respuestaFaq !== TEXTO_CURSO_PAGO && !esTextoMenu(respuestaFaq);
                 let trasElArchivo: Opciones | null = null;
                 if (delCurso && respuestaFaq !== null) {
                   const filas = botonesTrasCurso(idBoton,respuestaFaq);

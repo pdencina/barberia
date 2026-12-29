@@ -20,7 +20,7 @@ export interface DependenciasDisponibilidad {
 // Lo que se le ofreció al cliente, para que su siguiente mensaje ("quiero la de las 15:15") se entienda sin que nadie intervenga.
 // No guarda texto del cliente: solo profesional, fecha y horas libres ofrecidas.
 export interface OpcionOfrecida { id: string; nombre: string; duracionMin: number; fecha: string; horas: string[] }
-export interface Oferta { horaExacta: string | null; opciones: OpcionOfrecida[]; /** Servicio que pidió el cliente (se conserva hasta el cierre: no se le vuelve a preguntar). */ servicioId?: string; /** Horas concretas que se le mostraron para elegir tocando (fila 1, 2, 3...). */ sugeridas?: Sugerida[]; /** true = van numeradas en el texto: un "2" escrito también elige. */ numeradas?: boolean }
+export interface Oferta { /** Se muestran todas las sugeridas (pidió ver todas las horas de alguien). */ completa?: boolean; horaExacta: string | null; opciones: OpcionOfrecida[]; /** Servicio que pidió el cliente (se conserva hasta el cierre: no se le vuelve a preguntar). */ servicioId?: string; /** Horas concretas que se le mostraron para elegir tocando (fila 1, 2, 3...). */ sugeridas?: Sugerida[]; /** true = van numeradas en el texto: un "2" escrito también elige. */ numeradas?: boolean }
 export interface Sugerida { id: string; nombre: string; duracionMin: number; fecha: string; hora: string }
 export type ResultadoDisponibilidad = { tipo: "respuesta"; texto: string; oferta?: Oferta } | { tipo: "sin_consulta" };
 
@@ -43,7 +43,10 @@ export function sugerir(xs: Array<{ p: { id: string; nombre: string; duracionMin
     usos.set(quien.p.id, (usos.get(quien.p.id) ?? 0) + 1);
     salida.push({ id: quien.p.id, nombre: quien.p.nombre, duracionMin: quien.p.duracionMin, fecha, hora: h });
   }
-  return salida.sort((a, b) => a.hora.localeCompare(b.hora));
+  salida.sort((a, b) => a.hora.localeCompare(b.hora));
+  // Con 3 quedan 2 a la vista: van primero las dos más cercanas a la hora pedida (antes la más cercana podía quedar escondida).
+  if (hora !== null && salida.length === 3) { const lejos = salida.reduce((x, s) => (Math.abs(min(s.hora) - hora) > Math.abs(min(x.hora) - hora) ? s : x)); return [...salida.filter((s) => s !== lejos), lejos]; }
+  return salida;
 }
 const TOCA = "¿Cuál te acomoda? Si prefieres otro día, hora o profesional, dímelo.";
 const filasSugeridas = (xs: Sugerida[]) => xs.map((s, i) => `${i + 1}. *${s.hora}* con ${s.nombre.trim().split(" ").slice(0, 2).join(" ")}`).join("\n");

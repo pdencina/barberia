@@ -4,6 +4,7 @@ import { quiereInscribirse, TEXTO_CURSO_SI } from "./curso";
 import { conDatosBancarios, pideDatosTransferencia, textoTransferencia } from "./transferencia";
 import { directaDelCurso, respuestaDelCurso, pideTodoElCurso, MALLA_CURSO, PAGINA_CURSO, TEXTO_CURSO_QUE_SABER } from "./curso-datos";
 import { TEXTO_SIN_RESPUESTA_INSTAGRAM } from "./instagram";
+import { momentoDelCurso, TEXTO_CURSO_CARO, TEXTO_CURSO_PAGO, TEXTO_CURSO_PENSAR, TEXTO_CURSO_QUIERE_IG } from "./curso-cierre";
 
 export const TEXTO_CURSO_AVISO = TEXTO_SIN_RESPUESTA_INSTAGRAM;
 export const resumenCursoInstagram = () => textoResumenCurso().replace(/📄[^\n]*/, `📄 *MALLA:*\n${MALLA_CURSO}`);
@@ -11,6 +12,11 @@ export const resumenCursoInstagram = () => textoResumenCurso().replace(/📄[^\n
 /** `avisar` = además lo ve el dueño (quiere inscribirse, pide una persona, o nadie supo el dato). */
 export async function responderCursoInstagram(texto: string, ia: (t: string) => Promise<string | null>, banco: string | null = null): Promise<{ texto: string; avisar: boolean }> {
   if (pideHumano(texto)) return { texto: TEXTO_CURSO_AVISO, avisar: true };
+  const momento = momentoDelCurso(texto);
+  if (momento === "pago") return { texto: TEXTO_CURSO_PAGO, avisar: true };
+  if (momento === "quiere") return { texto: TEXTO_CURSO_QUIERE_IG(PAGINA_CURSO), avisar: true };
+  if (momento === "caro") return { texto: `${TEXTO_CURSO_CARO}\n\nPara reservar tu cupo: ${PAGINA_CURSO}`, avisar: false };
+  if (momento === "pensar") return { texto: `${TEXTO_CURSO_PENSAR.replace("aquí mismo", "aquí")}\n${PAGINA_CURSO}`, avisar: false };
   if (banco && pideDatosTransferencia(texto, true)) return { texto: textoTransferencia(banco, true), avisar: quiereInscribirse(texto) };
   if (opcionMenu(texto) === 2 || pideTodoElCurso(texto) || pideInfoCursoGeneral(texto)) return { texto: resumenCursoInstagram(), avisar: false };
   if (!/[a-záéíóúüñ0-9]/i.test(texto)) return { texto: TEXTO_CURSO_QUE_SABER, avisar: false };

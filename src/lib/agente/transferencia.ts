@@ -18,7 +18,8 @@ const OTRA_COSA = /\b(?:transferi|transferido|deposite|depositado|abone|abonado|
 /** `palabraSuelta`: "transferencia" o "datos" a secas solo significan esto hablando del curso. */
 export function pideDatosTransferencia(texto: string, palabraSuelta = false): boolean {
   const t = limpio(texto);
-  if (!t || t.split(" ").length > 30 || OTRA_COSA.test(t)) return false;
+  // "Info, precio, formas de pago y malla" pide información: antes recibía los datos del banco.
+  if (!t || t.split(" ").length > 30 || OTRA_COSA.test(t) || (/\b(?:formas?|medios?|metodos?|modos?) de pago\b/.test(t) && !new RegExp(`\\b(?:${TRANSFERIR}|cuenta|banco|rut)\\b`).test(t))) return false;
   return PIDE.slice(0, palabraSuelta ? undefined : -1).some((r) => r.test(t));
 }
 
