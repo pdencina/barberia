@@ -8,8 +8,13 @@ import { servicioPedido } from "./servicio-profesional";
 
 export interface Rango { desde?: number; hasta?: number; /** Cómo se le dice a la persona: "después de las 06:00 PM". */ texto: string }
 export interface PedidoHora { consulta: string; servicioId?: string; ids?: string[]; /** Nombró a esas personas; si no, se dedujo de lo que venían hablando. */ nombro?: boolean; rango?: Rango; /** Pide ver todas las horas de esa persona. */ todas?: boolean }
-/** Con 3 horas sugeridas quedan 2 a la vista (el tercer botón es «Otro día u hora»). */
-export const horasALaVista = (o: Pick<Oferta, "sugeridas" | "completa">): Sugerida[] => (o.sugeridas ?? []).slice(0, o.sugeridas?.length === 3 && !o.completa ? 2 : 8);
+/** Con 3 horas sugeridas quedan 2 a la vista (el tercer botón es «Otro día u hora»): no se muestra la de quien tiene más citas; si van iguales, la última. */
+export const horasALaVista = (o: Pick<Oferta, "sugeridas" | "completa">): Sugerida[] => {
+  const xs = (o.sugeridas ?? []).slice(0, 8);
+  if (xs.length !== 3 || o.completa) return xs;
+  const mas = Math.max(...xs.map((s) => s.carga ?? 0)), sale = xs.filter((s) => (s.carga ?? 0) === mas).pop();
+  return xs.filter((s) => s !== sale);
+};
 
 const plano = (t: string) => normalizar(t).replace(/ñ/g, "n").replace(/\+/g, " y ").replace(/[^a-z0-9: ]+/g, " ").replace(/\s+/g, " ").trim();
 const SALUDO = /^(?:(?:hola+|holi|ola|buenos dias|buen dia|buenas tardes|buenas noches|buenas|que tal|como estas?|disculpa|oye|amigo|bro|hermano|rey) )+/;
@@ -101,6 +106,8 @@ export function interpretarPedido(texto: unknown, datos: DatosFaq | null, previo
   const susHoras = !!previo && previo.opciones.length === 1 && !n.ids.length && !cuando && !deServicio.length && /\b(?:que|cuales) (?:horas?|horarios?)\b/.test(t);
   const vale = (deServicio.length > 0 && (cuando || pariente || n.ids.length > 0)) || (pariente && pide) || (soloNombres && !hora) || ((!!previo || pide) && !!rango) || (!!previo && cerca) || susHoras;
   if (!vale) return null;
+  // «¿Y Vicente o Bleiner?» a secas: la consulta de disponibilidad ya muestra las horas de cada quien, con botones.
+  if (soloNombres && !rango) return null;
   const ids = n.ids.length ? n.ids : susHoras || (previo && (rango || cerca) && previo.opciones.length === 1) ? [previo!.opciones[0].id] : undefined;
   // Si no dijo otro día, se sigue hablando del que estaba viendo.
   const fecha = !dia && previo?.opciones[0] ? previo.opciones[0].fecha : null;

@@ -103,7 +103,7 @@ export function crearRepositorioDatosNegocio(db:any,dependencias:{enlace?:typeof
       const origen=new URL(linkReserva).origin;
       const perfiles=await filas("profiles",tenantId,"id,tenant_id,name,booking_slug,active,role,also_attends_clients,slot_duration");
       if(!perfiles.some(r=>r.tenant_id!==tenantId)){
-       const lista:{id:string;nombre:string;link:string;duracionMin:number|null;serviciosIds?:string[]|null}[]=[];
+       const lista:{id:string;nombre:string;link:string;duracionMin:number|null;serviciosIds?:string[]|null;citas?:number}[]=[];
        for(const r of perfiles){
         const reservable=r.active===true&&(r.role==="barber"||((r.role==="admin"||r.role==="super_admin")&&r.also_attends_clients===true));
         const nombre=texto(r.name),corto=texto(r.booking_slug);
@@ -121,6 +121,19 @@ export function crearRepositorioDatosNegocio(db:any,dependencias:{enlace?:typeof
          for(const x of lista)x.serviciosIds=m.get(x.id)??null;
         }
        }catch{/* sin asignaciones: todos hacen todo */}
+       // Cuántas citas tiene cada uno (7 días atrás a 7 adelante): el agente ofrece primero a quien va más vacío. Si falla, se ofrece como siempre.
+       try{
+        if(lista.length>1){
+         const dia=(n:number)=>new Date(Date.now()+n*86400000).toISOString().slice(0,10),cuenta=new Map<string,number>();
+         for(let i=0;i<5;i++){
+          const r=await db.from("appointments").select("barber_id,status").eq("tenant_id",tenantId).gte("start_time",`${dia(-7)}T00:00:00`).lt("start_time",`${dia(8)}T00:00:00`).order("id",{ascending:true}).range(i*1000,i*1000+999);
+          if(r.error||!Array.isArray(r.data)){cuenta.clear();break;}
+          for(const x of r.data as any[])if(x&&typeof x.barber_id==="string"&&!/cancel|no_?show/i.test(String(x.status)))cuenta.set(x.barber_id,(cuenta.get(x.barber_id)??0)+1);
+          if(r.data.length<1000)break;
+         }
+         if(cuenta.size)for(const x of lista)x.citas=cuenta.get(x.id)??0;
+        }
+       }catch{/* sin conteo */}
        profesionales=lista;
       }
      }

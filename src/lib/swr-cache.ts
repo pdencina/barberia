@@ -8,6 +8,7 @@
 
 const PREFIX = "rb-cache:";
 const MAX_ENTRIES = 30;
+const MAX_MEMORY = 80;
 export const DEFAULT_MAX_AGE_MS = 10 * 60 * 1000;
 
 export type CacheStore = "session" | "memory";
@@ -40,9 +41,10 @@ export function writeCache(key: string | null, data: unknown, store: CacheStore 
   if (!key) return;
   if (store === "memory") {
     try {
+      memory.delete(key); // así lo recién usado queda al final y no es lo primero en salir
       memory.set(key, JSON.stringify({ at: Date.now(), data }));
       // Tope de entradas: Map conserva el orden de insercion, se borran las primeras (mas antiguas).
-      while (memory.size > MAX_ENTRIES) {
+      while (memory.size > MAX_MEMORY) {
         const first = memory.keys().next().value;
         if (first === undefined) break;
         memory.delete(first);

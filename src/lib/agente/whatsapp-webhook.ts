@@ -275,8 +275,10 @@ export function crearManejadoresWebhook(config: {
             // «Otro día», «¿qué horas más tienes?», «otro profesional» justo después de ver horas: es lo mismo que tocar el botón (antes repetía la lista o avisaba al equipo).
             if (!porNumero && p.tipo === "text" && deps.chat && deps.horasLibres && pideOtraHora(unido)) {
               try {
-                const etapa = (await deps.chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()))?.etapa, otra = /\btiene\b/i.test(String(unido)) ? null : pideOtraHora(unido); // «¿qué horas tiene?» habla de una persona
-                if (etapa === "oferta" || (!etapa && otra === "h_mas" && /\b(?:horas?|horarios?)\b/i.test(String(unido)))) porNumero = otra; // la oferta ya venció, pero sigue buscando hora
+                const e = await deps.chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()), otra = pideOtraHora(unido);
+                // «¿Qué horas tiene?» hablando de UNA persona pide las de ella, no otro día.
+                const deElla = (!e || (e.etapa === "oferta" && e.datos.opciones.length === 1)) && /\b(?:tiene|tendra|tendría|le quedan?)\b/i.test(String(unido));
+                if (!deElla && (e?.etapa === "oferta" || (!e && otra === "h_mas" && /\b(?:horas?|horarios?)\b/i.test(String(unido))))) porNumero = otra; // sin oferta vigente (venció), sigue buscando hora
               } catch { porNumero = null; }
             }
             const idBoton = porNumero ?? (tocoBoton ? String(textoRecibido) : null);
@@ -790,6 +792,8 @@ export function crearManejadoresWebhook(config: {
                           const servicioId = pedido.servicioId ?? cambiando?.servicioId;
                           let o = await ofrecerHoras(pedido.consulta,servicioId,pedido);
                           if (!o && pedido.ids && !pedido.nombro) o = await ofrecerHoras(pedido.consulta,servicioId,{ rango: pedido.rango }); // esa persona no tiene: quizás otra sí
+                          // Más horas que las que caben en una lista: las escribe todas la consulta de disponibilidad, por franja.
+                          const muchas = !!pedido.todas && (o?.oferta.opciones[0]?.horas.length ?? 0) > 8; if (muchas) o = null;
                           if (o && (pedido.todas || (pedido.ids?.length ?? 0) === 2)) {
                             // Todas las horas de esa persona, o una de cada uno si nombró a dos.
                             const ops = o.oferta.opciones, sugeridas = (pedido.todas ? ops.slice(0,1).flatMap((x) => x.horas.map((hora) => ({ x, hora }))) : ops.map((x) => ({ x, hora: x.horas[0] }))).slice(0,8).map(({ x, hora }) => ({ id: x.id, nombre: x.nombre, duracionMin: x.duracionMin, fecha: x.fecha, hora }));
@@ -799,7 +803,7 @@ export function crearManejadoresWebhook(config: {
                           const uno = o?.oferta.opciones.length === 1 ? o.oferta.opciones[0] : null, fecha = o?.oferta.opciones[0]?.fecha;
                           if (o && fecha) {
                             const deUno = uno && o.lista && !/\bno (?:tiene|atiende|hay)\b/.test(o.texto) ? horasDeUno(o.lista,uno.nombre) : null;
-                            const dicho = pedido.rango ? o.texto.replace(/no hay horas disponibles\./,`no me quedan horas ${pedido.rango.texto}.`).replace(/no tiene horas disponibles/,`no tiene horas ${pedido.rango.texto}`) : o.texto;
+                            const dicho = pedido.todas && uno ? `Estas son todas las horas de *${uno.nombre.trim()}* ${textoDeFecha(uno.fecha,ah.fecha)}. ¿Cuál te acomoda?` : pedido.rango ? o.texto.replace(/no hay horas disponibles\./,`no me quedan horas ${pedido.rango.texto}.`).replace(/no tiene horas disponibles/,`no tiene horas ${pedido.rango.texto}`) : o.texto;
                             respuestaFaq = deUno && dicho === o.texto ? mostrar(deUno) : dicho; if (!respaldo) listaChat = o.lista;
                           } else if (pedido.rango) respuestaFaq = mostrar(opcionesDeDia(datosNegocio,ah.fecha,ah.minutos,`No encontré horas ${pedido.rango.texto}. ¿Probamos con otra opción?`));
                           if (respuestaFaq !== null) { await contar("consultas_disponibilidad"); await contarEscrito("e_hora"); }
@@ -996,7 +1000,7 @@ export function crearManejadoresWebhook(config: {
                             if (chat && d.oferta) {
                               try { await chat.guardarEstado(n.tenantId,p.remitenteHash,{ etapa: "oferta", datos: d.oferta },deps.ahora() + VIGENCIA_MIN * 60000); await contar("ofertas_horas"); } catch { /* sin memoria: igual se muestra la respuesta */ }
                               // Cierre rápido: si ya dijo con quién y a qué hora quiere agendar y esa hora está libre, se piden los datos de una vez.
-                              if (d.oferta.horaExacta && d.oferta.opciones.length === 1 && INTENCION_AGENDAR.test(normalizar(text))) {
+                              if (d.oferta.horaExacta && d.oferta.opciones.length === 1 && INTENCION_AGENDAR.test(normalizar(text)) && !/\b(?:cer[cd]a|cercan[oa]s?|algo|saber|ver|mas o menos)\b/.test(normalizar(text))) {
                                 try {
                                   const rc = await manejarReservaChat("si",para,datosNegocio,depsReserva(false));
                                   if (rc) { respuestaFaq = rc.texto; derivarChat = !!rc.derivar; listaChat = rc.lista ?? null; }

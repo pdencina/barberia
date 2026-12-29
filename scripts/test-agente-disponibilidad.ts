@@ -189,7 +189,7 @@ const M = "https://sintetico.invalid/negocio/matias-soto";
   await caso("Un profesional con muchas horas: rango y pregunta el horario; con franja, lista", async () => {
     const horas = ["10:00", "10:45", "11:30", "12:15", "13:00", "13:45", "14:30", "15:15", "16:00", "17:30"];
     const t = await texto("matias tiene hora hoy", { "m|2026-11-03": horas });
-    assert.equal(t, `Sí, *Matías Soto* tiene horas hoy.\n¿En qué horario buscas? (en la mañana, en la tarde o una hora, por ejemplo «a las 15:00»)\n\nTe dejo su link para que veas todos los horarios:\n${M}`);
+    assert.equal(t, `Sí, *Matías Soto* tiene horas hoy. Algunas son:\n• En la mañana: 10:00 · 10:45 · 11:30\n• En la tarde: 12:15 · 14:30 · 17:30\n\n¿Cuál te acomoda? Si buscas otra, dime a qué hora.\nTodas sus horas: ${M}`);
     const f = await texto("matias tiene hora hoy en la tarde", { "m|2026-11-03": horas });
     assert.ok(f !== null && f.startsWith("*Matías Soto* tiene disponible hoy en la tarde:\n12:15 · 13:00 · 13:45 · 14:30 · 15:15 · 16:00 · y 1 más"));
     const pocas = await texto("matias tiene hora hoy", { "m|2026-11-03": horas.slice(0, 6) });

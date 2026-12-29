@@ -16,6 +16,11 @@ export async function fichaDelContacto(db: any, tenantId: string, telefono: stri
   const f: FichaContacto = { cliente: null, proximas: [], interesado: null };
   const tel = (telefono ?? "").replace(/\D/g, "");
   if (tel.length < 8) return f;
+  await Promise.all([datosDeCliente(db, tenantId, tel, f), datosDeInteresado(db, tenantId, tel, f)]); // a la vez: no dependen entre sí
+  return f;
+}
+
+async function datosDeCliente(db: any, tenantId: string, tel: string, f: FichaContacto): Promise<void> {
   try {
     const variantes = Array.from(new Set([tel, `+${tel}`, formatPhoneCL(tel), tel.replace(/^56/, "")]));
     const cl = await db.from("clients").select("id,name,phone").eq("tenant_id", tenantId).in("phone", variantes).limit(10);
@@ -23,14 +28,20 @@ export async function fichaDelContacto(db: any, tenantId: string, telefono: stri
     if (clientes[0]) f.cliente = String(clientes[0].name ?? "") || null;
     if (clientes.length) {
       const hoy = ahoraChile(Date.now()).fecha;
-      const ap = await db.from("appointments").select("start_time,status,barber:profiles!barber_id(name)").eq("tenant_id", tenantId).in("client_id", clientes.map((c) => c.id)).gte("start_time", hoy).in("status", ["scheduled", "confirmed"]).order("start_time", { ascending: true }).limit(3);
       const ESTADOS: Record<string, string> = { completed: "atendida", confirmed: "confirmada", scheduled: "agendada", cancelled: "cancelada", no_show: "no vino" };
-      const ul = await db.from("appointments").select("start_time,status,barber:profiles!barber_id(name)").eq("tenant_id", tenantId).in("client_id", clientes.map((c) => c.id)).lte("start_time", ahoraChile(Date.now()).fecha + "T23:59:59").neq("status", "cancelled").order("start_time", { ascending: false }).limit(5);
+      const citas = () => db.from("appointments").select("start_time,status,barber:profiles!barber_id(name)").eq("tenant_id", tenantId).in("client_id", clientes.map((c) => c.id));
+      const [ap, ul] = await Promise.all([
+        citas().gte("start_time", hoy).in("status", ["scheduled", "confirmed"]).order("start_time", { ascending: true }).limit(3),
+        citas().lte("start_time", hoy + "T23:59:59").neq("status", "cancelled").order("start_time", { ascending: false }).limit(5),
+      ]);
       const pasada = ((ul.data ?? []) as any[]).find((a) => a.status === "completed" || a.status === "no_show" || String(a.start_time).slice(0, 10) < hoy);
       if (pasada) f.ultima = { inicio: String(pasada.start_time).slice(0, 16).replace(" ", "T"), profesional: String(uno(pasada.barber)?.name ?? "—"), estado: ESTADOS[pasada.status] ?? String(pasada.status) };
       f.proximas = ((ap.data ?? []) as any[]).map((a) => ({ inicio: String(a.start_time).slice(0, 16).replace(" ", "T"), profesional: String(uno(a.barber)?.name ?? "—"), estado: a.status === "confirmed" ? "confirmada" : "agendada" }));
     }
   } catch { /* sin datos de cliente */ }
+}
+
+async function datosDeInteresado(db: any, tenantId: string, tel: string, f: FichaContacto): Promise<void> {
   try {
     const l = await db.from("agent_leads").select("tema,primera_vez,origen,mensajes").eq("tenant_id", tenantId).eq("telefono", tel).maybeSingle();
     if (l.data) f.interesado = { tema: String(l.data.tema), primeraVez: String(l.data.primera_vez), origen: l.data.origen ?? null, mensajes: Number(l.data.mensajes ?? 1) };
@@ -39,5 +50,4 @@ export async function fichaDelContacto(db: any, tenantId: string, telefono: stri
       if (l2.data) f.interesado = { tema: String(l2.data.tema), primeraVez: String(l2.data.primera_vez), origen: null, mensajes: Number(l2.data.mensajes ?? 1) };
     }
   } catch { /* sin lista de interesados */ }
-  return f;
 }

@@ -25,7 +25,7 @@ async function main() {
   {
     const c = chat({ ia: null }); await c.escribe("quiero reservar"); await c.escribe("tienes mas tarde?"); assert.ok(c.estado().datos.sugeridas.every((s: any) => s.hora > "16:45"));
     const r = await c.escribe("despues de las 6"); assert.deepEqual(c.estado().datos.sugeridas.map((s: any) => s.hora), ["18:00", "19:15"], r);
-    const d = chat({ ia: null }); await d.escribe("quiero reservar"); await d.escribe("Y pablo? O enzo?"); assert.deepEqual(d.estado().datos.sugeridas.map((s: any) => s.id), ["p1", "p2"]); assert.equal(d.consultas.length, 0);
+    const d = chat({ ia: null }); await d.escribe("quiero reservar"); await d.escribe("Y pablo? O enzo?"); assert.deepEqual(Array.from(new Set(d.estado().datos.sugeridas.map((s: any) => s.id))), ["p1", "p2"]); assert.equal(d.consultas.length, 0);
     await d.escribe("Osea javier"); await d.escribe("Que horas tiene?"); assert.equal(d.ids().filter((x) => /^r\d/.test(x)).length, 3, "todas las horas de Javier");
     await d.escribe("algo cerca de las 5"); assert.ok(d.estado().datos.sugeridas.slice(0, 2).some((s: any) => s.hora === "16:45"), "la más cercana queda a la vista"); assert.equal(d.consultas.length, 0);
     const e = chat({ ia: null }); await e.escribe("quiero reservar"); await e.escribe("y mañana temprano?"); await e.escribe("despues de las 6"); assert.equal(e.estado().datos.sugeridas[0].fecha, "2026-12-30", "sigue en el día que estaba viendo");
