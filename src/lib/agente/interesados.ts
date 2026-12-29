@@ -57,6 +57,7 @@ export function aceptaPromociones(texto: string): boolean {
   if (/\b(no|nada de|sin)\b.{0,20}\b(promo|oferta|novedad|descuento)/.test(n)) return false;
   return /\b(quiero|quisiera|me gustaria|me interesa\w*|mandame|enviame|avisame|si)\b.{0,30}\b(promo\w*|ofertas?|novedades|descuentos?)\b/.test(n) || /^(promos?|promociones|novedades|ofertas)$/.test(n);
 }
+export const INVITACION_PROMOS = "🔔 ¿Quieres que te avise de las próximas fechas y promociones? Responde *promos*.";
 export const textoAceptaPromociones = (negocio?: string | null) => `¡Listo! Te avisaremos de promociones y novedades${negocio?.trim() ? ` de ${negocio.trim()}` : ""}. Si ya no quieres recibirlas, escribe *baja* y lo registramos.`;
 
 /** Marca el permiso (o la baja) del contacto. Mejor esfuerzo: nunca rompe la atención. */

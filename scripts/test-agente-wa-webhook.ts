@@ -111,6 +111,9 @@ async function pruebasDisponibilidad(){
     check("menu: la opción 2 da el resumen del curso (sin IA ni derivar)",consultaIA===""&&/CURSO DE BARBERÍA INICIAL/.test(mu.sent[0])&&mu.notices.length===0);
     mu=await menu("opcion 2");
     check("menu: 'opcion 2' también da el resumen del curso",/CURSO DE BARBERÍA INICIAL/.test(mu.sent[0])&&mu.notices.length===0);
+    check("sin registro de permisos no se invita a promos",!/\*promos\*/.test(mu.sent[0]));
+    mu=await menu("2",(f)=>{f.deps.promociones=async()=>{};});
+    check("el resumen del curso invita a recibir promos",/Responde \*promos\*/.test(mu.sent[0])&&mu.notices.length===0);
     mu=await menu("quiero la malla del curso de barbería",(f)=>{f.deps.ia=async(_t:string,txt:string)=>{consultaIA=txt;return "El programa incluye las bases del corte.";};});
     check("menu: una pregunta concreta del curso va a la IA (no abre el submenú)",consultaIA==="quiero la malla del curso de barbería"&&mu.sent[0]==="El programa incluye las bases del corte.");
     { let env=0,iaLlamada=false;
