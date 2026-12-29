@@ -38,7 +38,7 @@ import { nombreTrasSuHora } from "./mensaje-suelto";
 import { intencionDeDerivacion, esManipulacion, TEXTO_DERIVADO } from "./derivacion";
 import { anunciosDelAviso } from "./embudo-anuncios";
 import { armarOpciones, botonesTrasCurso, claveDeBoton, esBotonDeAgenda, filaPorNumero, horasDeUno, opcionesCancelar, pideOtraHora, opcionesCupo, opcionesDeDia, opcionesDeProfesional, opcionesDudaCurso, opcionesOtras, TEXTO_CUENTAME, type Opciones } from "./botones";
-import { origenesDelAviso, aceptaPromociones, textoAceptaPromociones } from "./interesados";
+import { origenesDelAviso, aceptaPromociones, textoAceptaPromociones, INVITACION_PROMOS } from "./interesados";
 import { responderAviso, tipoDeAviso, estaAfuera } from "./aviso-cliente";
 import { pideAgregarCejas, agregarCejas, type OperacionesAgregar } from "./agregar-servicio";
 import { esPedidoGeneral, preguntaPreferencia, consultaDePreferencia, pideHoraYLlegada, preguntaOrdenDeLlegada, precioSinServicio, PREGUNTA_PRECIO } from "./pedir-hora";
@@ -1026,7 +1026,11 @@ export function crearManejadoresWebhook(config: {
                   if (listaChat && deps.responderLista && !derivarChat) {
                     try { if (await habilitado(false)) { const cuerpo = conAmPm(respuestaFaq), r: any = await deps.responderLista(n,para,{ ...listaChat, cuerpo: conAmPm(cuerpoConBotones(respuestaFaq,listaChat)) }); comoLista = !!(r && r.estado === "aceptado"); if (comoLista) await guardar("saliente","lista",conAmPm(respaldo ?? cuerpo)); } } catch { /* se envía el texto */ }
                   }
-                  if (!comoLista) await responder(respaldo ?? respuestaFaq);
+                  if (!comoLista) {
+                    // Con el resumen del curso va la invitación: sin un «sí» no se le puede escribir promociones (ver aceptaPromociones).
+                    const salida = respaldo ?? respuestaFaq;
+                    await responder(deps.promociones && salida.includes(textoResumenCurso()) ? `${salida}\n\n${INVITACION_PROMOS}` : salida);
+                  }
                   if (recordarReserva && !derivarChat) await responder(recordarReserva);
                   if (deps.archivos && !derivarChat && entradaTexto) {
                     try {
