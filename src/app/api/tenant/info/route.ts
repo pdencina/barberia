@@ -1,5 +1,4 @@
-import { esAsistente } from "@/lib/asistente-whatsapp";
-import { type AppTheme, isAppTheme } from "@/lib/themes";
+import { leerInfoNegocio } from "@/lib/tenant-info";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, getCurrentUserRoleAndTenant, resolveTenantForRequest } from "@/lib/supabase/server";
 
@@ -19,55 +18,6 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ tenant: null, features: [] });
   }
 
-  // Get tenant
-  const { data: tenant } = await supabase
-    .from("tenants")
-    .select("id, name, slug, plan, status, max_professionals, max_branches, trial_ends_at, theme, onboarding_completed, onboarding_step")
-    .eq("id", tenantId)
-    .single();
-
-  if (!tenant) {
-    return NextResponse.json({ tenant: null, features: [] });
-  }
-  // Complemento de agente WhatsApp comprado (migración 194). Sin la columna, no hay complemento.
-  const addon = await supabase.from("tenants").select("whatsapp_addon").eq("id", tenantId).maybeSingle();
-  (tenant as any).agente_complemento = !addon.error && esAsistente((addon.data as any)?.whatsapp_addon);
-
-  // Get plan features
-  const { data: planConfig } = await supabase
-    .from("plan_limits")
-    .select("features")
-    .eq("plan", tenant.plan)
-    .single();
-
-  // plan_limits.features es JSONB: supabase-js lo devuelve ya como array. Antes se hacia
-  // JSON.parse() directo, que revienta (500 sin cuerpo) cuando llega un array; aqui se
-  // aceptan ambas formas (array o string JSON) y nunca se lanza.
-  const rawFeatures: unknown = planConfig?.features;
-  let features: string[] = [];
-  if (Array.isArray(rawFeatures)) {
-    features = rawFeatures as string[];
-  } else if (typeof rawFeatures === "string") {
-    try {
-      const parsed = JSON.parse(rawFeatures);
-      if (Array.isArray(parsed)) features = parsed;
-    } catch {
-      features = [];
-    }
-  }
-
-  // Tema propio del usuario (migracion 086). Si la columna aun no existe en la base o falla
-  // la consulta, se ignora y se usa el tema del negocio: nunca debe romper la carga.
-  let userTheme: AppTheme | null = null;
-  try {
-    const { userId } = await getCurrentUserRoleAndTenant();
-    if (userId) {
-      const { data: prof, error } = await supabase.from("profiles").select("theme").eq("id", userId).single();
-      if (!error && isAppTheme(prof?.theme)) userTheme = prof.theme;
-    }
-  } catch {
-    userTheme = null;
-  }
-
-  return NextResponse.json({ tenant, features, userTheme });
+  const { userId } = await getCurrentUserRoleAndTenant();
+  return NextResponse.json((await leerInfoNegocio(supabase, tenantId, userId)) ?? { tenant: null, features: [] });
 }

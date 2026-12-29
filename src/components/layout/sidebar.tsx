@@ -614,7 +614,7 @@ export function Sidebar({ userName, userRole, tenantName, isSoloBusiness }: Side
       </div>
 
       {/* Mobile overlay */}
-      {mobileOpen && <div className="lg:hidden fixed inset-0 z-50 bg-black/30 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />}
+      {mobileOpen && <div className="lg:hidden fixed inset-0 z-50 bg-black/40" onClick={() => setMobileOpen(false)} />}
 
       {/* Mobile drawer */}
       <div className={cn(

@@ -1,8 +1,9 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useRef, ReactNode } from "react";
 import { type AppTheme, isAppTheme, normalizeTheme, applyColorTheme, clearColorTheme } from "@/lib/themes";
 import { instalarVerComo } from "@/lib/ver-como";
+import type { InfoNegocio } from "@/lib/tenant-info";
 import { useAuth } from "@/lib/auth-context";
 import { setTenantId as setGlobalTenantId } from "@/lib/api-fetch";
 
@@ -55,12 +56,17 @@ const TenantContext = createContext<TenantContextType>({
   exitTenant: () => {},
 });
 
-export function TenantProvider({ children, serverTenantId }: { children: ReactNode; serverTenantId?: string | null }) {
-  const [tenant, setTenant] = useState<TenantInfo | null>(null);
-  const [userTheme, setUserTheme] = useState<AppTheme | null>(null);
-  const [planFeatures, setPlanFeatures] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
+export function TenantProvider({ children, serverTenantId, serverTenantInfo }: { children: ReactNode; serverTenantId?: string | null; serverTenantInfo?: InfoNegocio | null }) {
   const { effectiveRole } = useAuth();
+  // El super admin puede estar mirando otro negocio: a esa persona los datos se le piden como siempre.
+  const inicial = effectiveRole !== "super_admin" && serverTenantInfo?.tenant && serverTenantInfo.tenant.id === serverTenantId ? serverTenantInfo : null;
+  const [tenant, setTenant] = useState<TenantInfo | null>(inicial ? { ...inicial.tenant, theme: normalizeTheme(inicial.tenant.theme) } : null);
+  const [userTheme, setUserTheme] = useState<AppTheme | null>(inicial && isAppTheme(inicial.userTheme) ? inicial.userTheme : null);
+  const [planFeatures, setPlanFeatures] = useState<string[]>(inicial?.features ?? []);
+  const [loading, setLoading] = useState(!inicial);
+  const yaVino = useRef<string | null>(inicial ? serverTenantId ?? null : null);
+  // Las pantallas leen el negocio activo en sus propios efectos, que corren antes que los de aquí.
+  if (inicial && yaVino.current && typeof window !== "undefined") setGlobalTenantId(yaVino.current);
 
   // Only a super_admin may view the app "as" another business. The override lives in
   // localStorage, which survives logout — so if a super_admin switched to business A
@@ -109,6 +115,8 @@ export function TenantProvider({ children, serverTenantId }: { children: ReactNo
       return;
     }
 
+    if (yaVino.current === activeTenantId) return; // ya llegó con la página
+    yaVino.current = null;
     setLoading(true);
     fetch(`/api/tenant/info?tenantId=${activeTenantId}`)
       .then((r) => (r.ok ? r.json() : null))
