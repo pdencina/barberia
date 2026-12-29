@@ -12,6 +12,12 @@ export default function CancelPage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [motivo, setMotivo] = useState("");
   const [nota, setNota] = useState("");
+  // Hora nueva cuando el cliente ya cambió la cita aquí mismo. Desde ese momento la página no ofrece cancelar:
+  // antes seguía mostrando «Sí, cancelar» y un cliente que quería cambiar de horario canceló la cita que recién había movido.
+  const [reagendada, setReagendada] = useState<string | null>(null);
+  // Cada aumento vuelve a montar el selector de hora ya abierto (botón «Cambiar la hora» del aviso de abajo).
+  const [abrirCambio, setAbrirCambio] = useState(0);
+  const quiereOtroHorario = motivo === "otro_horario";
   // Negocio de la cita: los botones de reagendar llevan SIEMPRE a ese negocio (antes iban a /booking sin negocio y la página quedaba cargando).
   const [negocio, setNegocio] = useState<{ name: string; slug: string } | null>(null);
   useEffect(() => {
@@ -22,6 +28,7 @@ export default function CancelPage() {
   const [aviso, setAviso] = useState("");
   const handleCancel = async () => {
     setAviso("");
+    if (reagendada) return; // la cita ya se movió: no se cancela desde esta misma pantalla
     if (motivo === "otro" && nota.trim().length < NOTA_MINIMA) { setAviso(`Cuéntanos brevemente el motivo (al menos ${NOTA_MINIMA} letras) o elige otra opción.`); return; }
     setStatus("loading");
 
@@ -56,7 +63,14 @@ export default function CancelPage() {
               <EmptyIcons.agendaEmpty className="w-6 h-6 text-amber-600" strokeWidth={1.75} />
             </div>
             <h2 className="text-lg font-bold text-brand-dark">Gestionar tu cita</h2>
-            <div className="mt-4 mb-5"><BookingReschedule appointmentId={String(params.id)} /></div>
+            <div className="mt-4 mb-5">
+              <BookingReschedule key={abrirCambio} appointmentId={String(params.id)} initialOpen={abrirCambio > 0} onDone={(s) => setReagendada(s)} />
+            </div>
+            {reagendada ? (
+              <p className="text-sm text-brand-gray">
+                Listo, tu cita quedó en la nueva hora y te enviamos un correo con el cambio. No necesitas hacer nada más.
+              </p>
+            ) : (<>
             <h3 className="text-sm font-semibold text-brand-dark">¿Prefieres cancelar?</h3>
             <p className="text-sm text-brand-gray mt-2 mb-4">
               Estas seguro que deseas cancelar tu cita? Esta accion no se puede deshacer.
@@ -71,6 +85,15 @@ export default function CancelPage() {
                 <textarea value={nota} onChange={(e) => setNota(e.target.value)} maxLength={300} rows={2} placeholder="Cuéntanos brevemente cuál fue el motivo"
                   className="mt-2 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-brand-dark" />
               )}
+              {quiereOtroHorario && (
+                <div className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  Para cambiar de horario no necesitas cancelar: cambia la hora y conservas tu cita y tu abono.
+                  <button type="button" onClick={() => { setMotivo(""); setAbrirCambio((n) => n + 1); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+                    className="mt-2 block w-full rounded-lg bg-brand-blue py-2 text-sm font-semibold text-white">
+                    Cambiar la hora
+                  </button>
+                </div>
+              )}
             </div>
             {aviso && <p role="alert" className="mb-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">{aviso}</p>}
             <div className="flex gap-3">
@@ -83,9 +106,10 @@ export default function CancelPage() {
                 onClick={handleCancel}
                 className="flex-1 py-2.5 bg-red-500 text-white rounded-xl text-sm font-medium hover:bg-red-600"
               >
-                Si, cancelar
+                {quiereOtroHorario ? "Cancelar de todas formas" : "Si, cancelar"}
               </button>
             </div>
+            </>)}
           </>
         )}
 

@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 
-export function BookingReschedule({ appointmentId }: { appointmentId: string }) {
-  const [open, setOpen] = useState(false);
+// onDone avisa a la página que la hora ya cambió, para que deje de ofrecer cancelar esa misma cita.
+// initialOpen abre el selector de inmediato (lo usa la página cuando el cliente elige «Quiero cambiar de horario»).
+export function BookingReschedule({ appointmentId, onDone, initialOpen = false }: { appointmentId: string; onDone?: (start: string) => void; initialOpen?: boolean }) {
+  const [open, setOpen] = useState(initialOpen);
   const [date, setDate] = useState("");
   const [expectedStart, setExpectedStart] = useState("");
   const [slots, setSlots] = useState<string[]>([]);
@@ -35,6 +37,7 @@ export function BookingReschedule({ appointmentId }: { appointmentId: string }) 
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "No se pudo cambiar la hora");
       setDone(true);
+      onDone?.(start);
     } catch (e: any) { setError(e.message || "No se pudo cambiar la hora"); }
     finally { setSaving(false); }
   }
