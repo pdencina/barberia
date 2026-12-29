@@ -14,6 +14,8 @@ Encargo de Nico: cerrar más ventas (cortes y curso), botones, investigar cómo 
 - Pruebas: `scripts/test-agente-botones.ts`, `scripts/test-agente-seguimiento-curso.ts`.
 - **Migración 227:** probada en pruebas. **En producción falta aplicarla**; sin ella todo funciona, pero no se cuentan los toques ni aparece el interruptor «Recordar curso».
 
+- **Parte 0. Investigación:** `docs/agente/INVESTIGACION-CONECTAR-WHATSAPP.md`.
+
 ## Falta
-- Parte 0 (investigación), sección Mensajes, otros negocios.
+- Sección Mensajes y otros negocios.
 - Ojo: el curso parte el 4 de enero de 2027. Al abrir otra fecha hay que cambiar `curso-datos.ts`, `textoResumenCurso()` y el contexto del agente.
