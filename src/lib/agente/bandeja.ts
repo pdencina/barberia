@@ -1,10 +1,11 @@
 // Bandeja de Mensajes: de qué se trata cada conversación, qué botones recibió y tocó el cliente, y qué se muestra en cada filtro. Puro, sin red.
 import { enConversacionDeCurso, quiereInscribirse, senalCurso } from "./curso";
+import { esCierreConversacion } from "./menu";
 import { estaAfuera, tipoDeAviso } from "./aviso-cliente";
 
 export interface MensajeBandeja { direccion: "entrante" | "saliente"; tipo: string; texto: string; created_at: string }
 export type TemaChat = "curso" | "cita" | null;
-export interface Clasificada { tema: TemaChat; /** Solo recibió o respondió confirmaciones: nada que leer. */ soloConfirmacion: boolean; /** Quiere inscribirse o pagar el curso. */ caliente: boolean }
+export interface Clasificada { tema: TemaChat; /** Solo recibió o respondió confirmaciones: nada que leer. */ soloConfirmacion: boolean; /** Quiere inscribirse o pagar el curso. */ caliente: boolean; /** Preguntó por el curso, el agente contestó y no siguió ni le escribió nadie: hora de su último mensaje. */ retomar: string | null }
 
 const DE_RECORDATORIO = /^(?:confirmo mi cita|cancelo mi cita|modificar mi cita|confirmo|s[ií])$/i;
 const HABLA_DE_CITA = /\b(?:hora|horas|cita|reserv\w*|agend\w*|corte|cortar\w*|barba|cejas|cancel\w*|cambiar|atrasad\w*|atraso|disponible)\b/i;
@@ -15,7 +16,10 @@ export function clasificar(mensajes: readonly MensajeBandeja[], tieneCurso: bool
   const escribio = entrantes.some((m) => !(m.tipo === "boton" && DE_RECORDATORIO.test(m.texto.trim())));
   const contesto = orden.some((m) => m.direccion === "saliente" && /^\[(?:manual|tel[eé]fono)\]/i.test(m.texto));
   const curso = tieneCurso && enConversacionDeCurso(textos);
+  const ultimo = entrantes[entrantes.length - 1], despues = ultimo ? orden.filter((m) => m.direccion === "saliente" && m.created_at > ultimo.created_at) : [];
+  const loVioAlguien = despues.some((m) => /^\[(?:manual|tel[eé]fono)\]/i.test(m.texto)), seDespidio = !!ultimo && (esCierreConversacion(ultimo.texto) || /^no,? gracias|\bno me interesa\b/i.test(ultimo.texto));
   return {
+    retomar: curso && despues.length > 0 && !loVioAlguien && !seDespidio ? ultimo.created_at : null,
     tema: curso ? "curso" : textos.some((t) => !DE_RECORDATORIO.test(t.trim()) && (HABLA_DE_CITA.test(t) || estaAfuera(t) || tipoDeAviso(t) !== null || (tieneCurso && senalCurso(t) === "barberia"))) ? "cita" : null,
     soloConfirmacion: !escribio && !contesto,
     caliente: curso && textos.slice(-6).some((t) => quiereInscribirse(t) || /transferir el abono|abono del curso/i.test(t)),
@@ -64,12 +68,18 @@ export function publicidadPorTelefono(filas: readonly { telefono: string | null;
   return m;
 }
 
-export interface ConvOrden extends ConvBandeja { caliente?: boolean; espera?: { desde: string; urgente: boolean } | null; ultimo: { created_at: string } }
+export interface ConvOrden extends ConvBandeja { retomar?: string | null; caliente?: boolean; espera?: { desde: string; urgente: boolean } | null; ultimo: { created_at: string } }
 const DIA = 86400000;
-/** Primero quien espera a una persona (urgente, quiere su cupo, vino por publicidad, el resto; de más a menos espera). Después quien vino por publicidad y escribió hoy. Al final, lo más reciente. */
+/** Del curso, sin seguir: horas que quedan para escribirle desde aquí (WhatsApp corta a las 24). 0 = ya pasó. null = no corresponde, o escribió hace menos de una hora. */
+export function horasParaRetomar(c: Pick<ConvOrden, "retomar" | "etiquetas">, ahora = Date.now()): number | null {
+  if (!c.retomar || espera(c)) return null;
+  const pasado = ahora - Date.parse(c.retomar); if (pasado < 3600000) return null;
+  return pasado >= DIA ? 0 : Math.max(1, Math.floor((DIA - pasado) / 3600000));
+}
+/** Primero quien espera a una persona (urgente, quiere su cupo, vino por publicidad, el resto; de más a menos espera). Después quien preguntó por el curso y no siguió, si aún se le puede escribir (primero al que le queda menos tiempo). Luego quien vino por publicidad y escribió hoy. Al final, lo más reciente. */
 export function ordenarBandeja<T extends ConvOrden>(l: readonly T[], ahora = Date.now()): T[] {
-  const nivel = (c: T) => (espera(c) ? (c.espera?.urgente ? 0 : c.caliente ? 1 : c.publicidad ? 2 : 3) : c.publicidad && ahora - Date.parse(c.ultimo.created_at) < DIA ? 4 : 5);
-  return [...l].sort((a, b) => nivel(a) - nivel(b) || (nivel(a) < 4 ? (a.espera?.desde ?? "").localeCompare(b.espera?.desde ?? "") : Date.parse(b.ultimo.created_at) - Date.parse(a.ultimo.created_at)));
+  const nivel = (c: T) => (espera(c) ? (c.espera?.urgente ? 0 : c.caliente ? 1 : c.publicidad ? 2 : 3) : (horasParaRetomar(c, ahora) ?? 0) > 0 ? 4 : c.publicidad && ahora - Date.parse(c.ultimo.created_at) < DIA ? 5 : 6);
+  return [...l].sort((a, b) => nivel(a) - nivel(b) || (nivel(a) < 4 ? (a.espera?.desde ?? "").localeCompare(b.espera?.desde ?? "") : nivel(a) === 4 ? Date.parse(a.retomar!) - Date.parse(b.retomar!) : Date.parse(b.ultimo.created_at) - Date.parse(a.ultimo.created_at)));
 }
 /** Las personas de cada anuncio juntas; primero el anuncio con el mensaje más reciente. */
 export function agruparPorAnuncio<T extends ConvOrden>(l: readonly T[], ahora = Date.now()): { clave: string; nombre: string; personas: T[] }[] {

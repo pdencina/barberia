@@ -90,6 +90,8 @@ async function main() {
     const d = chat(); await d.escribe("info del curso"); r = await d.escribe("quiero inscribirme"); assert.match(r, /Cómo prefieres pagarlo/); assert.equal(d.consultas.length, 1);
     assert.match(await chat({ sinBanco: true }).toca("c_transf"), /estudiolevels\.cl\/cursos/);
   }
+  // Caso real (26 dic 2026): en el curso mandó «4» dos veces y recibió dos veces «Escribe tu consulta». Ahora siempre salen opciones.
+  { const c = chat(); await c.escribe("Hola, quiero información sobre el curso de barbería"); for (const t of ["44", "44", "55"]) { const r = await c.escribe(t); assert.doesNotMatch(r, /Escribe tu consulta/); assert.match(r, /Qué te gustaría saber/, t); assert.ok(c.ids().includes("c_cupo") && c.ids().includes("c_persona"), t); } assert.match(await c.escribe("7"), /youtu/, "con la lista a la vista, 7 es la opción 7"); }
   // 7. Volver al menú a mitad de camino, y pasar del curso a una hora.
   {
     const c = chat(); await c.toca("m2"); await c.toca("c_mas"); let r = await c.toca("c_menu"); assert.match(r, /Elige una opción/); r = await c.toca("m1"); assert.match(r, /tengo estas horas/); r = await c.toca("h_mas"); assert.match(r, /Qué te acomoda/); r = await c.toca("m4"); assert.match(r, /qué necesitas/i); r = await c.escribe("menú"); assert.match(r, /Elige una opción/);
