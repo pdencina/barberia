@@ -25,7 +25,7 @@ export interface Sugerida { id: string; nombre: string; duracionMin: number; fec
 export type ResultadoDisponibilidad = { tipo: "respuesta"; texto: string; oferta?: Oferta } | { tipo: "sin_consulta" };
 
 export const MAX_HORAS_OFRECIDAS = 40;
-export const MAX_SUGERIDAS = 4;
+export const MAX_SUGERIDAS = 3; // WhatsApp muestra hasta 3 botones a la vista: se elige de un toque, sin abrir una lista
 /** Horas concretas repartidas para elegir de un toque: con hora pedida, las más cercanas; sin ella, la primera y otras más tarde. Cada una, en lo posible, con alguien distinto. */
 export function sugerir(xs: Array<{ p: { id: string; nombre: string; duracionMin: number }; horas: string[] }>, fecha: string, hora: number | null, max = MAX_SUGERIDAS): Sugerida[] {
   const horas = Array.from(new Set(xs.flatMap((x) => x.horas))).sort();
@@ -45,7 +45,7 @@ export function sugerir(xs: Array<{ p: { id: string; nombre: string; duracionMin
   }
   return salida.sort((a, b) => a.hora.localeCompare(b.hora));
 }
-const TOCA = "Toca la que te sirva, o escríbeme otra hora, otro día o con quién prefieres.";
+const TOCA = "¿Cuál te acomoda? Si prefieres otro día, hora o profesional, dímelo.";
 const filasSugeridas = (xs: Sugerida[]) => xs.map((s, i) => `${i + 1}. *${s.hora}* con ${s.nombre.trim().split(" ").slice(0, 2).join(" ")}`).join("\n");
 const SIN: ResultadoDisponibilidad = { tipo: "sin_consulta" };
 export const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"] as const;
@@ -427,7 +427,7 @@ async function responderDisponibilidadBase(texto: unknown, datos: DatosFaq | nul
   const ofrecer = (xs: typeof con, f: string, titulo: string, exacta: string | null): ResultadoDisponibilidad => {
     const sugeridas = sugerir(xs, f, q.hora);
     const otros = xs.filter((x) => !sugeridas.some((s) => s.id === x.p.id)).slice(0, 10).map((x) => corto(x.p.nombre));
-    return { tipo: "respuesta", texto: bloque(`${titulo}\n${filasSugeridas(sugeridas)}`, otros.length > 0 && `También ${otros.length === 1 ? "atiende" : "atienden"}: ${otros.join(", ")}.`, conNota(TOCA), `O reserva tú aquí: ${general}`), oferta: { horaExacta: exacta, opciones: opcionesDe(xs, f), sugeridas, numeradas: true } };
+    return { tipo: "respuesta", texto: bloque(`${titulo}\n${filasSugeridas(sugeridas)}`, otros.length > 0 && `También ${otros.length === 1 ? "atiende" : "atienden"}: ${otros.join(", ")}.`, conNota(`${TOCA}\nO reserva tú aquí: ${general}`)), oferta: { horaExacta: exacta, opciones: opcionesDe(xs, f), sugeridas, numeradas: true } };
   };
   if (hh !== null) {
     const exactos = con.filter((x) => x.horas.includes(hh));

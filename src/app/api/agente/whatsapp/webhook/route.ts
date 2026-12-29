@@ -28,6 +28,7 @@ import { TEXTOS_DERIVADOS } from "@/lib/agente/derivacion";
 import { TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO, botonesDeConsulta, avisoDeConsulta, avisoDeImagen, sistemaRedactor, ORDEN_SABER_CHAT, MAX_PREGUNTA } from "@/lib/agente/consultas";
 import { avisoCancelacion, crearRepositorioAccionesCita, EMPATIA, AVISO_PLAZO, HORAS_MIN_CANCELAR } from "@/lib/agente/acciones-cita";
 import { anticipacionCita } from "@/lib/agente/recordatorios-whatsapp";
+import { botonesDeLista } from "@/lib/agente/reserva-chat";
 import { textoDeFecha } from "@/lib/agente/disponibilidad";
 import { registrarChat, purgarChats, registraChats } from "@/lib/agente/chats";
 import { registrarInteresado, marcarPromociones } from "@/lib/agente/interesados";
@@ -554,10 +555,12 @@ const handlers = () => crearManejadoresWebhook({
         token: tokenMeta(negocio), version: process.env.WHATSAPP_API_VERSION ?? "", phone_number_id: negocio.phoneNumberId,
         fetch: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(5000) }),
       }),
-      responderLista: (negocio, para, l) => enviarLista({ para, ...l }, {
-        token: tokenMeta(negocio), version: process.env.WHATSAPP_API_VERSION ?? "", phone_number_id: negocio.phoneNumberId,
-        fetch: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(5000) }),
-      }),
+      responderLista: async (negocio, para, l) => {
+        const meta = { token: tokenMeta(negocio), version: process.env.WHATSAPP_API_VERSION ?? "", phone_number_id: negocio.phoneNumberId, fetch: (url: any, options: any) => fetch(url, { ...options, signal: AbortSignal.timeout(5000) }) };
+        const botones = botonesDeLista(l);
+        if (botones) { const r = await enviarBotones({ para, cuerpo: l.cuerpo, botones }, meta); if (r.estado !== "fallido") return r.estado === "aceptado" ? r : { ...r, estado: "aceptado" as const }; } // si quedó incierto no se manda otra vez
+        return enviarLista({ para, ...l }, meta);
+      },
       archivos: {
         pedidos: (consulta, link) => archivosPedidos(consulta, link),
         enviar: async (negocio, para, a: any) => {
