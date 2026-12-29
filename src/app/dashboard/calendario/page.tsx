@@ -637,6 +637,15 @@ export default function CalendarioPage() {
     }
   };
 
+  // Si Oti agenda, mueve o cancela una cita mientras se mira el calendario, se vuelve a leer con el día y los filtros que se están viendo.
+  const releerRef = useRef(fetchAppointments);
+  releerRef.current = fetchAppointments;
+  useEffect(() => {
+    const f = () => { void releerRef.current(); };
+    window.addEventListener("citas-changed", f);
+    return () => window.removeEventListener("citas-changed", f);
+  }, []);
+
   // Si Oti quita o devuelve bloqueos mientras se mira el calendario, se vuelven a leer.
   useEffect(() => {
     const f = () => setBlocksRefresh((n) => n + 1);

@@ -50,7 +50,7 @@ export function OtiIaCard() {
           <div key={t} className="rounded-xl bg-brand-light/70 px-2 py-3"><p className="text-lg font-bold text-brand-dark">{n(v)}</p><p className="text-[11px] text-brand-gray">{t}</p></div>
         ))}
       </div>
-      {d.hechas > 0 && <p className="text-xs text-brand-gray">Este mes: {Object.entries(d.porTarea as Record<string, number>).map(([k, v]) => `${n(v)} ${TAREA[k] || k}`).join(" · ")}{d.deshechas ? ` · ${n(d.deshechas)} deshechas` : ""}</p>}
+      {d.hechas > 0 && <p className="text-xs text-brand-gray">Este mes: {Object.entries(d.porTarea as Record<string, number>).map(([k, v]) => `${n(v)} ${TAREA[k] || k}`).join(" · ")}{d.deshechas ? ` · ${n(d.deshechas)} ${d.deshechas === 1 ? "deshecha" : "deshechas"} después` : ""}</p>}
       <div>
         <div className="h-2 overflow-hidden rounded-full bg-gray-100"><div className={`h-full ${pct >= 90 ? "bg-red-500" : "bg-brand-blue"}`} style={{ width: `${pct}%` }} /></div>
         <p className="mt-1 text-[11px] text-brand-gray">{n(d.tokens)} de {n(d.tope)} tokens del mes. Al llegar al tope, Oti sigue con sus reglas hasta el día 1.</p>
