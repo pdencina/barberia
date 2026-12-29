@@ -7,7 +7,7 @@ import { enviarLista } from "../src/lib/agente/whatsapp-meta";
 (async () => {
   for (const t of ["hola", "holla", "holaa", "ola", "hoola", "hola!", "holi", "holla!!"]) { assert.ok(esSaludo(t), t); assert.ok(esSoloSaludo(t), t); }
   assert.ok(!esSoloSaludo("hola quiero reservar"));
-  const datos: any = { negocio: { nombre: "Estudio Levels", telefono: "+56 9 4266 6172", linkReserva: "https://x.cl/b/y" } };
+  const datos: any = { negocio: { nombre: "Estudio Levels", telefono: "+56 9 4266 6172", linkReserva: "https://www.re-booking.cl/estudiolevels" } };
   const txt = textoMenu(datos, "saludo");
   assert.ok(esTextoMenu(txt)); assert.ok(!esTextoMenu("Hola, ¿en qué te ayudo?"));
   const l = listaDeMenu(txt);

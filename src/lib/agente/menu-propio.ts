@@ -1,6 +1,7 @@
 // Menú propio de cada negocio (migración 203, agent_whatsapp_settings.botones_menu).
 // Siempre: 1 = Reservar hora, último = Otras preguntas. En medio, hasta 3 botones del negocio.
 // Sin botones configurados el negocio ve el menú de siempre (igual que hoy).
+import { negocioConArchivos } from "./archivos";
 export interface BotonMenu { titulo: string; respuesta: string }
 export const MAX_BOTONES = 3;
 export const MAX_TITULO = 24; // WhatsApp admite 24 caracteres por título de fila
@@ -20,6 +21,15 @@ export function botonesValidos(raw: unknown): BotonMenu[] {
   }
   return out;
 }
+
+/** Menú de quien no ha elegido el suyo: lo que sirve a cualquier rubro. El curso y la manicure son solo del negocio que los tiene (negocioConArchivos). */
+export const MENU_GENERAL: BotonMenu[] = [{ titulo: "Precios y horarios", respuesta: "" }];
+export function menuDelNegocio(datos: { botones?: unknown; negocio?: { linkReserva?: string | null } } | null | undefined): BotonMenu[] {
+  const propios = botonesValidos(datos?.botones);
+  return propios.length || !datos || negocioConArchivos(datos.negocio?.linkReserva) ? propios : MENU_GENERAL;
+}
+/** "Precios y horarios" sin respuesta escrita: se contesta con el catálogo, el horario y la dirección reales. */
+export const pideInfoGeneral = (b: BotonMenu) => !b.respuesta && /^(?:precios|horarios|informacion|información)\b/i.test(b.titulo);
 
 /** Números del menú propio: 1 reservar, 2..n+1 botones, n+2 otras preguntas. */
 export type OpcionPropia = { tipo: "reservar" } | { tipo: "boton"; boton: BotonMenu } | { tipo: "otras" } | null;

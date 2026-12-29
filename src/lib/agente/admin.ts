@@ -32,7 +32,7 @@ export interface OperacionesAdmin {
 const GUARDAR = /^(?:guardar|guardalo|guardala)$/;
 const DESCARTAR = /^(?:descartar|descartalo|descartala)$/;
 const INSTRUCCION = /^(?:aviso|avisar|instrucci[oó]n|anota|anotar)\s*:?\s+([\s\S]+)$/i;
-const AYUDA = "Modo administrador de Estudio Levels (solo tu número lo ve):\n\n• *resumen*: lo de hoy (clientes nuevos, pendientes, no entendidos y fallas)\n• *reporte*: resumen de los últimos 7 días (también *reporte hoy* o *reporte mes*)\n• *aviso: el viernes 27 cerramos a las 13:00*: te lo muestro y lo guardo cuando escribas *guardar* (o *descartar*)\n• *avisos*: lista de avisos vigentes\n• *borrar 2*: quita el aviso 2\n\nLos avisos solo informan a los clientes que preguntan por horarios u horas; no bloquean la agenda. Todo lo demás que escribas, el agente lo responde como a un cliente.";
+const AYUDA = "Modo administrador (solo tu número lo ve):\n\n• *resumen*: lo de hoy (clientes nuevos, pendientes, no entendidos y fallas)\n• *reporte*: resumen de los últimos 7 días (también *reporte hoy* o *reporte mes*)\n• *aviso: el viernes 27 cerramos a las 13:00*: te lo muestro y lo guardo cuando escribas *guardar* (o *descartar*)\n• *avisos*: lista de avisos vigentes\n• *borrar 2*: quita el aviso 2\n\nLos avisos solo informan a los clientes que preguntan por horarios u horas; no bloquean la agenda. Todo lo demás que escribas, el agente lo responde como a un cliente.";
 
 const limpiar = (s: string) => s.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
 

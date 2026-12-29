@@ -5,7 +5,7 @@ import { respuestaManicure, textoManicure, esTextoManicure, esRespuestaManicure,
 import { textoDeBoton, textoMenu, listaDeMenu } from "../src/lib/agente/menu";
 
 // Menú: Manicure es de las últimas y la primera fila dice Barbería.
-const l = listaDeMenu(textoMenu({ negocio: { nombre: "Estudio Levels", telefono: null, linkReserva: "https://x.cl" } } as any, "saludo"));
+const l = listaDeMenu(textoMenu({ negocio: { nombre: "Estudio Levels", telefono: null, linkReserva: "https://www.re-booking.cl/estudiolevels" } } as any, "saludo"));
 assert.deepEqual(l.filas.map((f) => f.title), ["Reservar hora | Barbería", "Información del curso", "Precios y horarios", "Otras preguntas", "Manicure"]);
 assert.ok(l.filas.every((f) => f.title.length <= 24));
 

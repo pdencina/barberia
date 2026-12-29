@@ -1,6 +1,6 @@
 import { listaDePrecios } from "./lista-precios";
 import { FILAS_CURSO, textoDeBotonNuevo } from "./botones";
-import { botonesValidos, lineasMenuPropio, filasDesdeTexto } from "./menu-propio";
+import { menuDelNegocio, lineasMenuPropio, filasDesdeTexto } from "./menu-propio";
 // Menú de opciones cuando el agente no entiende o el cliente solo saluda. Sin memoria: cada número se interpreta solo, y
 // solo si no hay una reserva en curso (esa conversación se atiende antes).
 import { normalizar, datoSeguro, responderFaq, type DatosFaq } from "./faq-fija";
@@ -63,7 +63,7 @@ export function textoMenu(datos: DatosFaq | null, tipo: "saludo" | "no_entendi" 
   const encabezado = tipo === "saludo"
     ? `¡Hola! ${nombre ? `Soy el asistente de ${nombre}. ` : ""}¿En qué te puedo ayudar? Elige una opción:`
     : tipo === "volver" ? "Volvamos al inicio. Elige una opción:" : "No entendí lo que me escribes. Por favor elige una de estas opciones:";
-  const botones = botonesValidos(datos?.botones);
+  const botones = menuDelNegocio(datos);
   const opciones = botones.length ? lineasMenuPropio(botones) : "1. Deseo reservar.\n2. Quiero información del curso.\n3. Quiero información de precios, horarios y ubicación.\n4. Otras preguntas.\n5. Manicure.";
   return `${encabezado}\n\n${opciones}${tel ? `\n\nSi tienes dudas, llámanos al ${tel}, con gusto te atenderemos.` : ""}`;
 }

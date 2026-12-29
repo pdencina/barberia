@@ -1,5 +1,5 @@
 import { tokenDesdeCifrado } from "./token-meta";
-import { opcionPropia, botonesValidos } from "./menu-propio";
+import { opcionPropia, menuDelNegocio, pideInfoGeneral } from "./menu-propio";
 import { multiPreguntaActivo, responderPartes } from "./multi-pregunta";
 import { responderFaq, normalizar, type DatosFaq } from "./faq-fija";
 const INTENCION_AGENDAR = /\b(agendar|agendame|agendarme|reservar|reservame|reserva|agenda|confirmo|quiero)\b/;
@@ -38,7 +38,7 @@ import { nombreTrasSuHora } from "./mensaje-suelto";
 import { intencionDeDerivacion, esManipulacion, TEXTO_DERIVADO } from "./derivacion";
 import { anunciosDelAviso } from "./embudo-anuncios";
 import { armarOpciones, botonesTrasCurso, claveDeBoton, esBotonDeAgenda, filaPorNumero, horasDeUno, opcionesCancelar, pideOtraHora, opcionesCupo, opcionesDeDia, opcionesDeProfesional, opcionesDudaCurso, opcionesOtras, TEXTO_CUENTAME, type Opciones } from "./botones";
-import { origenesDelAviso, aceptaPromociones, TEXTO_ACEPTA_PROMOCIONES } from "./interesados";
+import { origenesDelAviso, aceptaPromociones, textoAceptaPromociones } from "./interesados";
 import { responderAviso, tipoDeAviso, estaAfuera } from "./aviso-cliente";
 import { pideAgregarCejas, agregarCejas, type OperacionesAgregar } from "./agregar-servicio";
 import { esPedidoGeneral, preguntaPreferencia, consultaDePreferencia, pideHoraYLlegada, preguntaOrdenDeLlegada, precioSinServicio, PREGUNTA_PRECIO } from "./pedir-hora";
@@ -375,7 +375,7 @@ export function crearManejadoresWebhook(config: {
               await responder("Tu solicitud de baja quedó registrada.",true);
             } else if (deps.promociones && typeof text === "string" && aceptaPromociones(text)) {
               try { await deps.promociones(n.tenantId,para,"acepta"); } catch { /* extra */ }
-              await responder(TEXTO_ACEPTA_PROMOCIONES);
+              await responder(textoAceptaPromociones((await deps.datosDelNegocio?.(n.tenantId).catch(() => null))?.negocio.nombre));
             } else {
               let res: ResultadoAccionCita | null = null;
               // NUNCA extraer appointmentId ni referencia del texto, botón o payload de interacción.
@@ -605,7 +605,7 @@ export function crearManejadoresWebhook(config: {
                     }
                     // 0b) Manicure: otra línea de negocio, aparte de la barbería. Sale de cualquier reserva en curso y NO pasa por disponibilidad, reservas ni IA.
                     if (!reiniciado && deps.conMenu && tipo === "desconocido") {
-                      const mani = respuestaManicure(text);
+                      const mani = negocioConArchivos(datosNegocio?.negocio.linkReserva) ? respuestaManicure(text) : null;
                       if (mani !== null) {
                         if (chat) { try { await chat.borrarEstado(n.tenantId,p.remitenteHash); } catch { /* sin memoria: nada que borrar */ } }
                         respuestaFaq = mani; reiniciado = true;
@@ -803,14 +803,15 @@ export function crearManejadoresWebhook(config: {
                     if (respuestaFaq === null && tipo === "desconocido" && deps.conMenu) {
                       // Respuesta a las opciones del menú: 1 reservar, 2 curso, 3 precios/horarios/ubicación, 4 una persona.
                       const op = opcionMenu(text);
-                      const propia = opcionPropia(op, botonesValidos(datosNegocio?.botones));
+                      const suMenu = menuDelNegocio(datosNegocio), propia = opcionPropia(op, suMenu), conCurso = negocioConArchivos(datosNegocio?.negocio.linkReserva);
                       if (propia?.tipo === "otras") { respuestaFaq = mostrar(opcionesOtras()); await contar("respuestas_automaticas"); }
                       else if (propia?.tipo === "boton" && propia.boton.respuesta) { respuestaFaq = propia.boton.respuesta; await contar("respuestas_automaticas"); }
-                      else if (propia?.tipo === "boton") { consulta = propia.boton.titulo; desdeMenu = true; }
+                      else if (propia?.tipo === "boton" && !(pideInfoGeneral(propia.boton) && infoGeneral(datosNegocio))) { consulta = propia.boton.titulo; desdeMenu = true; }
                       else if (propia?.tipo === "reservar") { consulta = CONSULTA_POR_OPCION[1]; desdeMenu = true; }
                       else if (op === 4) { respuestaFaq = mostrar(opcionesOtras()); await contar("respuestas_automaticas"); }
-                      else if (op === 3 && infoGeneral(datosNegocio)) { const info = infoGeneral(datosNegocio) as string; respuestaFaq = deps.conCta ? conLlamadaAReservar(info,datosNegocio?.negocio.linkReserva) : info; ofrecerDespues = esListaPrecios = true; await contar("respuestas_automaticas"); }
-                      else if (op === 2 || (op === null && pideInfoCursoGeneral(text))) { respuestaFaq = op === 2 && !negocioConArchivos(datosNegocio?.negocio.linkReserva) ? textoCurso() : textoResumenCurso(); await contar("respuestas_automaticas"); }
+                      else if (((op === 3 && !suMenu.length) || (propia?.tipo === "boton" && pideInfoGeneral(propia.boton)) || (op === null && !conCurso && /^(?:hola )?(?:(?:quiero|necesito|me das|dame) )?(?:mas )?(?:info|informacion)$/.test(normalizar(text).replace(/[^a-zñ ]/g," ").replace(/\s+/g," ").trim()))) && infoGeneral(datosNegocio)) { const info = infoGeneral(datosNegocio) as string; respuestaFaq = deps.conCta ? conLlamadaAReservar(info,datosNegocio?.negocio.linkReserva) : info; ofrecerDespues = esListaPrecios = true; await contar("respuestas_automaticas"); }
+                      else if (op !== null && suMenu.length && propia === null) { respuestaFaq = textoMenu(datosNegocio,"no_entendi"); await contar("respuestas_automaticas"); } // un número que su menú no tiene
+                      else if (conCurso && (op === 2 || (op === null && pideInfoCursoGeneral(text)))) { respuestaFaq = textoResumenCurso(); await contar("respuestas_automaticas"); }
                       else if (op === 5) { respuestaFaq = textoManicure(); await contar("respuestas_automaticas"); } // sin reserva en curso, el 5 del menú es Manicure
                       else if (op !== null) {
                         // "1. Deseo reservar" cuando ya vio horas: se le pregunta con quién, en vez de repetir la misma lista.
@@ -864,7 +865,11 @@ export function crearManejadoresWebhook(config: {
                         const texto = o?.texto ?? preguntaPreferencia(datosNegocio);
                         if (texto) { respuestaFaq = `${antes}${texto}`; listaChat = o?.lista ?? null; await contar("respuestas_automaticas"); }
                       }
-                      else if (precioSinServicio(consulta)) consulta = "cuanto sale el corte";
+                      else if (precioSinServicio(consulta)) {
+                        // Barbería: casi siempre preguntan por el corte. En otro rubro va la lista completa.
+                        if ((datosNegocio?.servicios ?? []).some((x) => /\bcortes?\b/i.test(x.nombre))) consulta = "cuanto sale el corte";
+                        else { const l = listaDePrecios(datosNegocio); if (l) { respuestaFaq = l; esListaPrecios = true; await contar("respuestas_automaticas"); } }
+                      }
                       else consulta = consultaDePreferencia(consulta,datosNegocio) ?? consulta;
                     }
                     // 1b) Quién hace qué servicio, con los datos reales de la agenda de cada profesional.

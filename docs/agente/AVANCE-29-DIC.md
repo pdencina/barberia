@@ -17,7 +17,15 @@ Encargo de Nico: cerrar más ventas (cortes y curso), botones, investigar cómo 
 - **Parte 0. Investigación:** `docs/agente/INVESTIGACION-CONECTAR-WHATSAPP.md`.
 - **Mensajes:** filtros «Te necesitan», «Conversaciones», «Curso», «Citas» y «Solo confirmaciones» (343 de 457 personas solo habían tocado botones de confirmación y tapaban a las demás); la búsqueda revisa todos los chats (antes solo los últimos 1.000 mensajes); se ven los botones que recibió y tocó el cliente; respuestas guardadas para contestar; «🔥 Quiere su cupo» arriba. Vista en celular y escritorio con datos inventados.
 - Dato: de 58 veces que se dijo «lo confirmo con el equipo», 14 tuvieron respuesta escrita desde re-booking (mediana 38 minutos). El resto pudo contestarse desde el celular o no contestarse.
+- **Otros negocios:** el menú con curso y manicure, el enlace de Looky, el resumen del curso y los textos con «Estudio Levels» ya no aparecen en otros negocios (antes sí: un salón de uñas habría mandado a sus clientas a Looky). Solo Levels tiene el agente encendido hoy, así que no afectó a nadie. Cada negocio parte con Reservar hora, Precios y horarios y Otras preguntas.
+- **Activación guiada:** Preguntas del agente > «Empezar»: qué falta, costo, conversación de prueba con datos y horas reales (no envía, no agenda, no gasta IA), encender o apagar, y resultados del mes. Preguntas sugeridas según el rubro, con [corchetes] para completar.
+- Aislamiento: las rutas de `/api/agente` revisadas piden sesión y negocio en el servidor; el ensayo solo consulta horas de profesionales del propio negocio.
+- Pruebas: `test-agente-otros-negocios.ts` (barbería sin curso, manicure y kinesiología), `test-agente-activacion.ts`, `test-agente-bandeja.ts`.
 
 ## Falta
-- Otros negocios.
-- Ojo: el curso parte el 4 de enero de 2027. Al abrir otra fecha hay que cambiar `curso-datos.ts`, `textoResumenCurso()` y el contexto del agente.
+- Unir el PR y aplicar la migración 227 en producción.
+- Elegir el tono del agente por negocio: no se hizo.
+- Los botones sugeridos por rubro ya se calculan (`BOTONES_SUGERIDOS`), pero la pantalla de botones aún no los ofrece.
+- «Conectar WhatsApp» depende de Meta (ver la investigación). Hoy, al conectar, el agente queda encendido de inmediato: conviene que parta apagado, pero el traspaso de chats anteriores necesita la fila encendida.
+- El curso parte el 4 de enero de 2027. Al abrir otra fecha hay que cambiar `curso-datos.ts`, `textoResumenCurso()` y el contexto del agente.
+- No probado: WhatsApp real, IA real ni `next build`.
