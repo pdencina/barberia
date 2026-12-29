@@ -22,6 +22,7 @@ import { manejarAdmin, pideHorario, conAvisos, type OperacionesAdmin } from "./a
 import { manejarConsultaAdmin, botonesDeConsulta, esBotonDeConsulta, TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO, TEXTO_IMAGEN_CLIENTE, type OperacionesConsulta } from "./consultas";
 import type { Decision } from "./comprension";
 import type { ResultadoCerebro } from "./cerebro";
+import { directaDelCurso, respuestaDelCurso, pideTodoElCurso, TEXTO_CURSO_QUE_SABER } from "./curso-datos";
 import { manejarAprendizaje, botonesDeAprender, esBotonDeAprender, type OperacionesAprender } from "./aprender-whatsapp";
 import { respuestaDeAtraso, atrasoSobreElMargen, AVISO_ATRASO_LARGO } from "./atraso";
 import { pideCambiar, cambiarPorChat, pideCancelar, cancelarPorChat, ofrecerCancelar, proponerCancelar, type OperacionesCancelar, type RespuestaCancelar } from "./cancelar-chat";
@@ -418,10 +419,14 @@ export function crearManejadoresWebhook(config: {
                       const avisar = async (motivo: string) => { if (!deps.consultas) return false; try { return await deps.consultas.abrir(n,p.remitenteHash,para,motivo.slice(0,300)); } catch { return false; } };
                       const op = opcionMenu(text), video = enlacesPedidos(text,datosNegocio?.negocio.linkReserva);
                       const archivo = deps.archivos && text.split(/\s+/).filter(Boolean).length <= 10 ? (deps.archivos.pedidos(text,datosNegocio?.negocio.linkReserva) as any[])[0] : undefined;
-                      if (op === 2 || esSoloSaludo(text)) respuestaFaq = textoCurso();
+                      if (op === 2 || pideTodoElCurso(text)) respuestaFaq = textoResumenCurso();
+                      else if (esSoloSaludo(text)) respuestaFaq = textoCurso();
+                      else if (!/[a-záéíóúüñ0-9]/i.test(text)) respuestaFaq = TEXTO_CURSO_QUE_SABER; // "????"
                       else if (pideInfoCursoGeneral(text) && /\b(info\w*|saber|conocer|detalles?)\b/.test(normalizar(text))) respuestaFaq = textoResumenCurso();
                       else if (/^(info|informacion|mas info|mas informacion)$/.test(normalizar(text).replace(/[^a-z ]/g," ").replace(/\s+/g," ").trim())) respuestaFaq = textoResumenCurso();
                       else if (op !== 5 && esNumeroEnCurso(text)) respuestaFaq = TEXTO_CURSO_NUMERO;
+                      else if (!pideHumano(text) && !quiereInscribirse(text) && directaDelCurso(text,"whatsapp") !== null) respuestaFaq = directaDelCurso(text,"whatsapp");
+                      else if (esBoton && respuestaDelCurso(text,"whatsapp") !== null && !video.length && !archivo) respuestaFaq = respuestaDelCurso(text,"whatsapp");
                       else if (video.length > 0) respuestaFaq = video[0];
                       else if (typeof archivo?.caption === "string") respuestaFaq = archivo.caption;
                       else if (esCierreConversacion(text)) respuestaFaq = textoDeCierre(text);
@@ -430,6 +435,8 @@ export function crearManejadoresWebhook(config: {
                         const dato = preguntaDatoDelCurso(text), inscribe = !dato && quiereInscribirse(text);
                         if (deps.ia && !pideHumano(text)) { try { respuestaFaq = await conTiempoMaximo(deps.ia(n.tenantId,text,datosNegocio,p.remitenteHash,{ soloCurso: true }),26000); } catch { respuestaFaq = null; } }
                         if (inscribe) await avisar(`🔥 CURSO, quiere inscribirse: ${text}`);
+                        // Sin IA (tope, demora) o si la IA no supo: los datos fijos del curso.
+                        if (respuestaFaq === null && !pideHumano(text)) respuestaFaq = respuestaDelCurso(text,"whatsapp");
                         // Antes de pasarlo al equipo: si no está claro qué quiere, una pregunta corta.
                         if (respuestaFaq === null && !inscribe && conCerebro && !pideHumano(text)) {
                           try { const d = await conTiempoMaximo(deps.cerebro!.pensar(n,p.remitenteHash,para,text,datosNegocio),20000); if (d?.tipo === "responder" || d?.tipo === "preguntar") { respuestaFaq = d.texto; await contar("respuestas_automaticas"); } } catch { /* se deriva como siempre */ }
@@ -645,7 +652,7 @@ export function crearManejadoresWebhook(config: {
                       else if (propia?.tipo === "reservar") { consulta = CONSULTA_POR_OPCION[1]; desdeMenu = true; }
                       else if (op === 4) { respuestaFaq = (deps.derivarAlTelefono && textoDerivacionTelefono(datosNegocio,"Perfecto, para otras consultas te atiende una persona del equipo.")) || RESPUESTA_OTRAS; derivarChat = true; }
                       else if (op === 3 && infoGeneral(datosNegocio)) { const info = infoGeneral(datosNegocio) as string; respuestaFaq = deps.conCta ? conLlamadaAReservar(info,datosNegocio?.negocio.linkReserva) : info; await contar("respuestas_automaticas"); }
-                      else if (op === 2 || (op === null && pideInfoCursoGeneral(text))) { respuestaFaq = op === 2 ? textoCurso() : textoResumenCurso(); await contar("respuestas_automaticas"); }
+                      else if (op === 2 || (op === null && pideInfoCursoGeneral(text))) { respuestaFaq = op === 2 && !negocioConArchivos(datosNegocio?.negocio.linkReserva) ? textoCurso() : textoResumenCurso(); await contar("respuestas_automaticas"); }
                       else if (op === 5) { respuestaFaq = textoManicure(); await contar("respuestas_automaticas"); } // sin reserva en curso, el 5 del menú es Manicure
                       else if (op !== null) {
                         // "1. Deseo reservar" cuando ya vio horas: se le pregunta con quién, en vez de repetir la misma lista.
@@ -823,7 +830,7 @@ export function crearManejadoresWebhook(config: {
                     try {
                     // Quien pide información general del curso recibe también la malla en PDF, sin tener que pedirla.
                     const link = datosMenu?.negocio.linkReserva, lista = [...deps.archivos.pedidos(typeof text === "string" ? text : "", link)] as any[];
-                    if (typeof text === "string" && respuestaFaq !== TEXTO_AL_CLIENTE && (pideInfoCursoGeneral(text) || /^(info|informacion|mas info|mas informacion)$/.test(normalizar(text).replace(/[^a-z ]/g," ").replace(/\s+/g," ").trim())) && !lista.some((x) => x?.clave === "malla-curso")) lista.push(...(deps.archivos.pedidos("malla", link) as any[]));
+                    if (typeof text === "string" && respuestaFaq !== TEXTO_AL_CLIENTE && (respuestaFaq === textoResumenCurso() || pideInfoCursoGeneral(text) || /^(info|informacion|mas info|mas informacion)$/.test(normalizar(text).replace(/[^a-z ]/g," ").replace(/\s+/g," ").trim())) && !lista.some((x) => x?.clave === "malla-curso")) lista.push(...(deps.archivos.pedidos("malla", link) as any[]));
                     for (const a of lista) { await deps.archivos.enviar(n,para,a); await guardar("saliente","archivo",`[archivo enviado: ${String((a as any)?.nombre ?? "documento")}]`); } } catch { /* el texto ya salió; el archivo es un extra */ }
                   }
                   // Tras una respuesta del curso, la lista de lo que suele querer ver el cliente: camino directo, sin preguntas abiertas.
