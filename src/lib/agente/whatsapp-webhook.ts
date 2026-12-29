@@ -37,8 +37,8 @@ import { diceConfirmarHora, respuestaConfirmaHora, pideCotizacionSinDetalle, pre
 import { nombreTrasSuHora } from "./mensaje-suelto";
 import { intencionDeDerivacion, esManipulacion, TEXTO_DERIVADO } from "./derivacion";
 import { anunciosDelAviso } from "./embudo-anuncios";
-import { armarOpciones, botonesTrasCurso, claveDeBoton, esBotonDeAgenda, filaPorNumero, horasDeUno, opcionesCancelar, pideOtraHora, opcionesCupo, opcionesDeDia, opcionesDeProfesional, opcionesDudaCurso, opcionesOtras, TEXTO_CUENTAME, type Opciones } from "./botones";
-import { origenesDelAviso, aceptaPromociones, textoAceptaPromociones, INVITACION_PROMOS } from "./interesados";
+import { armarOpciones, botonesTrasCurso, FILAS_PROMO_CURSO, claveDeBoton, esBotonDeAgenda, filaPorNumero, horasDeUno, opcionesCancelar, pideOtraHora, opcionesCupo, opcionesDeDia, opcionesDeProfesional, opcionesDudaCurso, opcionesOtras, TEXTO_CUENTAME, type Opciones } from "./botones";
+import { origenesDelAviso, aceptaPromociones, textoAceptaPromociones, PREGUNTA_PROMO_CURSO, TEXTO_PROMO_SI, TEXTO_PROMO_NO } from "./interesados";
 import { responderAviso, tipoDeAviso, estaAfuera } from "./aviso-cliente";
 import { pideAgregarCejas, agregarCejas, type OperacionesAgregar } from "./agregar-servicio";
 import { esPedidoGeneral, preguntaPreferencia, consultaDePreferencia, pideHoraYLlegada, preguntaOrdenDeLlegada, precioSinServicio, PREGUNTA_PRECIO } from "./pedir-hora";
@@ -380,7 +380,9 @@ export function crearManejadoresWebhook(config: {
               await responder("Tu solicitud de baja quedó registrada.",true);
             } else if (deps.promociones && typeof text === "string" && aceptaPromociones(text)) {
               try { await deps.promociones(n.tenantId,para,"acepta"); } catch { /* extra */ }
-              await responder(textoAceptaPromociones((await deps.datosDelNegocio?.(n.tenantId).catch(() => null))?.negocio.nombre));
+              await responder(idBoton === "c_promos" ? TEXTO_PROMO_SI : textoAceptaPromociones((await deps.datosDelNegocio?.(n.tenantId).catch(() => null))?.negocio.nombre));
+            } else if (idBoton === "c_sinpromo") {
+              await responder(TEXTO_PROMO_NO);
             } else {
               let res: ResultadoAccionCita | null = null;
               // NUNCA extraer appointmentId ni referencia del texto, botón o payload de interacción.
@@ -1016,7 +1018,9 @@ export function crearManejadoresWebhook(config: {
                 if (delCurso && respuestaFaq !== null) {
                   const filas = botonesTrasCurso(idBoton,respuestaFaq);
                   const conMalla = respuestaFaq === textoResumenCurso() || /\bmalla\b/i.test(consulta) || (!esBoton && pideInfoCursoGeneral(consulta));
-                  if (conMalla || respuestaFaq.length > 900) trasElArchivo = armarOpciones("¿Te ayudo con algo más del curso?",filas);
+                  // Tras el resumen se pide el permiso para la promoción: sin un «sí» no se le puede escribir después.
+                  if (deps.promociones && respuestaFaq.includes(textoResumenCurso())) trasElArchivo = armarOpciones(PREGUNTA_PROMO_CURSO,FILAS_PROMO_CURSO);
+                  else if (conMalla || respuestaFaq.length > 900) trasElArchivo = armarOpciones("¿Te ayudo con algo más del curso?",filas);
                   else respuestaFaq = mostrar(armarOpciones(respuestaFaq,filas));
                 }
                 if (respuestaFaq !== null) {
@@ -1026,11 +1030,7 @@ export function crearManejadoresWebhook(config: {
                   if (listaChat && deps.responderLista && !derivarChat) {
                     try { if (await habilitado(false)) { const cuerpo = conAmPm(respuestaFaq), r: any = await deps.responderLista(n,para,{ ...listaChat, cuerpo: conAmPm(cuerpoConBotones(respuestaFaq,listaChat)) }); comoLista = !!(r && r.estado === "aceptado"); if (comoLista) await guardar("saliente","lista",conAmPm(respaldo ?? cuerpo)); } } catch { /* se envía el texto */ }
                   }
-                  if (!comoLista) {
-                    // Con el resumen del curso va la invitación: sin un «sí» no se le puede escribir promociones (ver aceptaPromociones).
-                    const salida = respaldo ?? respuestaFaq;
-                    await responder(deps.promociones && salida.includes(textoResumenCurso()) ? `${salida}\n\n${INVITACION_PROMOS}` : salida);
-                  }
+                  if (!comoLista) await responder(respaldo ?? respuestaFaq);
                   if (recordarReserva && !derivarChat) await responder(recordarReserva);
                   if (deps.archivos && !derivarChat && entradaTexto) {
                     try {
