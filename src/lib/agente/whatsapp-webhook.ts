@@ -17,7 +17,7 @@ import { servicioPedido, introServicio } from "./servicio-profesional";
 import { responderServicioProfesional, type ServiciosPorProfesional } from "./servicio-profesional";
 import { dudaDeHorario, confirmarHorario, responderHorarioProfesional, type HorariosProfesionales } from "./horario-profesional";
 import { responderDisponibilidad, ahoraChile, sumar, textoDeFecha, type DependenciasDisponibilidad } from "./disponibilidad";
-import { horaAmPm } from "../hora-ampm";
+import { conAmPm, horaAmPm } from "../hora-ampm";
 import { manejarAdmin, pideHorario, conAvisos, type OperacionesAdmin } from "./admin";
 import { manejarConsultaAdmin, botonesDeConsulta, esBotonDeConsulta, TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO, TEXTO_IMAGEN_CLIENTE, type OperacionesConsulta } from "./consultas";
 import type { Decision } from "./comprension";
@@ -288,6 +288,7 @@ export function crearManejadoresWebhook(config: {
               if (deps.responderLista && (esTextoMenu(body) || esTextoCurso(body) || esTextoManicure(body))) {
                 try { const r: any = await deps.responderLista(n,para,esTextoCurso(body) ? listaDeCurso() : esTextoManicure(body) ? listaDeManicure() : listaDeMenu(body)); if (r && r.estado === "aceptado") { await guardar("saliente","lista",body); return; } } catch { /* se envía el menú de texto */ }
               }
+              body = conAmPm(body); // toda hora sale con AM o PM
               await deps.responder(n,para,body);
               await guardar("saliente","texto",body);
             };
@@ -887,7 +888,7 @@ export function crearManejadoresWebhook(config: {
                     // A punto de contestar exactamente lo mismo que recién: no le sirvió. La IA lo mira con la conversación completa.
                     if (respuestaFaq !== null && conCerebro && !listaChat && !derivarChat && entradaTexto && !esBoton && deps.ultimoMensajeAgente && respuestaFaq !== TEXTO_AL_CLIENTE && !esCierreConversacion(text) && !esSoloSaludo(text)) {
                       try {
-                        if (await deps.ultimoMensajeAgente(n.tenantId,p.remitenteHash,30) === respuestaFaq) {
+                        if (await deps.ultimoMensajeAgente(n.tenantId,p.remitenteHash,30) === conAmPm(respuestaFaq)) {
                           const d = await conTiempoMaximo(deps.cerebro!.pensar(n,p.remitenteHash,para,text,datosNegocio),20000);
                           if (d?.tipo === "responder" || d?.tipo === "preguntar") respuestaFaq = d.texto;
                         }
@@ -915,7 +916,7 @@ export function crearManejadoresWebhook(config: {
                   // Opciones para tocar (profesional o servicio): se envían como lista con el texto de cuerpo; si falla, va el texto.
                   let comoLista = false;
                   if (listaChat && deps.responderLista && !derivarChat) {
-                    try { if (await habilitado(false)) { const r: any = await deps.responderLista(n,para,{ ...listaChat, cuerpo: respuestaFaq }); comoLista = !!(r && r.estado === "aceptado"); if (comoLista) await guardar("saliente","lista",respuestaFaq); } } catch { /* se envía el texto */ }
+                    try { if (await habilitado(false)) { const cuerpo = conAmPm(respuestaFaq), r: any = await deps.responderLista(n,para,{ ...listaChat, cuerpo }); comoLista = !!(r && r.estado === "aceptado"); if (comoLista) await guardar("saliente","lista",cuerpo); } } catch { /* se envía el texto */ }
                   }
                   if (!comoLista) await responder(respuestaFaq);
                   if (recordarReserva && !derivarChat) await responder(recordarReserva);

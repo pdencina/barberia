@@ -14,6 +14,7 @@ import { cerebroActivo, consultarCerebro } from "@/lib/agente/cerebro-negocio";
 import { esConsultable } from "@/lib/agente/whatsapp-webhook";
 import { esTextoCurso, esAutorespuestaAjena, opcionMenu } from "@/lib/agente/menu";
 import { enConversacionDeCurso, senalCurso } from "@/lib/agente/curso";
+import { conAmPm } from "@/lib/hora-ampm";
 import { datosBancarios, pideDatosTransferencia, textoTransferencia } from "@/lib/agente/transferencia";
 import { responderCursoInstagram, TEXTO_CURSO_AVISO } from "@/lib/agente/curso-instagram";
 import { tenantAlumnos as tenantCurso } from "@/lib/alumnos";
@@ -125,7 +126,7 @@ export async function POST(req: NextRequest) {
           await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "saliente", tipo: "texto", texto: TEXTO_PEDIR_DETALLE, ...canal });
         continue;
       }
-      const texto = respuesta ?? TEXTO_SIN_RESPUESTA_INSTAGRAM;
+      const texto = conAmPm(respuesta ?? TEXTO_SIN_RESPUESTA_INSTAGRAM);
       const ok = await enviarTextoInstagram({ cuentaId: m.cuentaId, para: m.remitenteId, texto }, { token, version: process.env.INSTAGRAM_API_VERSION || "v21.0", fetch: (u, o) => fetch(u, { ...o, signal: AbortSignal.timeout(5000) }) });
       if (ok) await registrarChat(db, { tenantId, contactHash: hash, telefono: null, direccion: "saliente", tipo: "texto", texto, ...canal });
       if (respuesta === null || derivar || avisarCurso) {
