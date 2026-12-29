@@ -161,9 +161,9 @@ const M = "https://sintetico.invalid/negocio/matias-soto";
   await caso("Muchos profesionales con horas: resume en vez de listar horas", async () => {
     const ag: Agenda = { "m|2026-11-03": ["15:00", "16:00"], "c|2026-11-03": ["15:00"], "d|2026-11-03": ["17:00"], "v|2026-11-03": ["18:00"] };
     const t = await texto("tienen hora hoy", ag);
-    assert.equal(t, `Hoy tengo estas horas:\n1. *15:00* con Matías Soto\n2. *17:00* con Diego Fuentes\n3. *18:00* con Valentina Paredes\n\nTambién atiende: Camila Rojas.\n\n¿Cuál te acomoda? Si prefieres otro día, hora o profesional, dímelo.\nO reserva tú aquí: ${GENERAL}`);
+    assert.equal(t, `Hoy tengo estas horas:\n1. *15:00* con Matías Soto\n2. *17:00* con Diego Fuentes\n3. *18:00* con Valentina Paredes\n\n¿Cuál te acomoda? Si prefieres otro día, hora o profesional, dímelo.\nO reserva tú aquí: ${GENERAL}`);
     const pocos = await texto("tienen hora hoy", { "m|2026-11-03": ["15:00", "16:00"], "c|2026-11-03": ["15:00"] });
-    assert.ok(pocos !== null && pocos.startsWith("Hoy tengo estas horas:\n1. *15:00* con ") && pocos.includes("Matías") && pocos.includes("Camila"), "horas concretas y todos los que atienden");
+    assert.ok(pocos !== null && pocos.startsWith("Hoy tengo estas horas:\n1. *15:00* con ") && pocos.includes("Matías") && !pocos.includes("También"), "horas concretas, sin la lista de los demás");
   });
   await caso("Hora ambigua: 'a las 6' o '06:00' se entiende de la tarde y se le avisa; con am/pm o franja no", async () => {
     const ag = { "m|2026-11-03": ["18:00", "19:00"] };

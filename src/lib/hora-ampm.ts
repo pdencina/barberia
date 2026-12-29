@@ -6,7 +6,7 @@ export function horaAmPm(hhmm: string | null | undefined): string {
 }
 
 const HORA_SUELTA = /(?<![\w:/.=-])([01]\d|2[0-3]):([0-5]\d)(?![\d:])(?![*_]*\s*(?:\(?\s*[ap]\.?\s?m\b|de la (?:mañana|tarde|noche|madrugada)))(?:\s*(?:hrs?|horas)\b\.?)?/gi;
-/** Marca AM o PM en todas las horas de un mensaje que aún no lo digan ("19:00" → "19:00 (PM)"). Se aplica justo antes de enviar. */
+/** Marca AM o PM en todas las horas de un mensaje de chat, sin paréntesis para que se lea limpio ("19:00" y "19:00 (PM)" → "19:00 PM"). Se aplica justo antes de enviar. */
 export function conAmPm(texto: string): string {
-  return texto.replace(/(?<=[01]\d:[0-5]\d|2[0-3]:[0-5]\d) ?- ?(?=(?:[01]\d|2[0-3]):[0-5]\d)/g, " a ").replace(HORA_SUELTA, (_t, h, m) => horaAmPm(`${h}:${m}`));
+  return texto.replace(/(?<=[01]\d:[0-5]\d|2[0-3]:[0-5]\d) ?- ?(?=(?:[01]\d|2[0-3]):[0-5]\d)/g, " a ").replace(HORA_SUELTA, (_t, h, m) => horaAmPm(`${h}:${m}`)).replace(/(\d{2}:\d{2}) \((AM|PM)\)/g, "$1 $2");
 }

@@ -75,7 +75,7 @@ async function pruebasDisponibilidad(){
     const llamadas:Array<[string,string,number]>=[];
     const {f}=armar(async(id,fecha,dur)=>{llamadas.push([id,fecha,dur]);return {slots:[`${fecha}T15:00:00`,`${fecha}T17:00:00`],cerrado:false,fueraDeVentana:false};});
     await enviar(f,"matias tiene hora a las 3?");
-    check("disponibilidad: responde con la agenda",f.sent.length===1&&f.sent[0].includes("Sí, *Matías Soto* tiene disponible hoy a las *15:00 (PM)*.")&&f.sent[0].includes("https://synthetic.invalid/local-A/matias-soto")&&f.notices.length===0&&f.actions.length===0);
+    check("disponibilidad: responde con la agenda",f.sent.length===1&&f.sent[0].includes("Sí, *Matías Soto* tiene disponible hoy a las *15:00 PM*.")&&f.sent[0].includes("https://synthetic.invalid/local-A/matias-soto")&&f.notices.length===0&&f.actions.length===0);
     check("disponibilidad: usa el tiempo base del profesional",llamadas.length>0&&llamadas.every(([id,,dur])=>id==="pm"&&dur===45));
     check("disponibilidad: no repite el texto del cliente",!f.sent[0].toLowerCase().includes("matias tiene hora"));
   }
@@ -105,7 +105,7 @@ async function pruebasDisponibilidad(){
     mu=await menu("4");
     check("menu: la opción 4 deriva a una persona",mu.sent[0].startsWith("Perfecto. Escribe tu consulta")&&mu.notices.length===1);
     mu=await menu("3");
-    check("menu: la opción 3 entrega horario, dirección y precio",mu.sent[0].includes("Horario semanal")&&mu.sent[0].includes("Dirección:")&&mu.sent[0].includes("Precio base")&&mu.notices.length===0);
+    check("menu: la opción 3 entrega horario, dirección y precio",mu.sent[0].startsWith("*Precios*\n• Corte A: *$10.000*")&&mu.sent[0].includes("\n\n*Horario*\n• ")&&mu.sent[0].includes("\n\n*Dirección*\n")&&mu.notices.length===0);
     let consultaIA="";
     consultaIA="";mu=await menu("2",(f)=>{f.deps.ia=async(_t:string,txt:string)=>{consultaIA=txt;return "El curso comienza el 11 de noviembre.";};});
     check("menu: la opción 2 abre el submenú del curso (sin IA ni derivar)",consultaIA===""&&/^Sobre el curso de barbería, elige lo que quieres ver:/.test(mu.sent[0])&&/\*malla\*/.test(mu.sent[0])&&mu.notices.length===0);
@@ -206,7 +206,7 @@ async function pruebasDisponibilidad(){
       };
       await enviar(w.f,"matias tiene hora hoy");
       await enviar(w.f,"matias en la tarde");
-      check("seguimiento: 'Matías en la tarde' respeta el horario pedido",w.f.sent[1].includes("en la tarde")&&w.f.sent[1].includes("13:00 (PM) · 16:00 (PM)")&&!w.f.sent[1].includes("10:00")&&!w.f.sent[1].includes("tengo:"));
+      check("seguimiento: 'Matías en la tarde' respeta el horario pedido",w.f.sent[1].includes("en la tarde")&&w.f.sent[1].includes("13:00 PM · 16:00 PM")&&!w.f.sent[1].includes("10:00")&&!w.f.sent[1].includes("tengo:"));
     }
     const g=armar(undefined);(g.f.deps as any).ia=async()=>null;
     await enviar(g.f,"hacen degrade?");
@@ -337,7 +337,7 @@ async function pruebasAdmin(){
     check("admin: con 'guardar' queda guardado",x.f.sent[x.f.sent.length-1].startsWith("Guardado ✅")&&x.avisos[0].estado==="activo");
     const antes=x.f.sent.length;
     await enviar(x.f,"A qué hora cierran?");
-    check("admin: lo demás lo responde como a un cliente (con el aviso vigente)",x.f.sent.length===antes+1&&x.f.sent[antes].includes("📌 Aviso: el viernes 27 cerramos a las 13:00 (PM)")&&!x.f.sent[antes].includes("Modo administrador"));
+    check("admin: lo demás lo responde como a un cliente (con el aviso vigente)",x.f.sent.length===antes+1&&x.f.sent[antes].includes("📌 Aviso: el viernes 27 cerramos a las 13:00 PM")&&!x.f.sent[antes].includes("Modo administrador"));
   }
   { // un cliente cualquiera NO es administrador: nada de lo anterior le funciona ni se le menciona
     const x=armar(false);
@@ -348,7 +348,7 @@ async function pruebasAdmin(){
     const x=armar(false);
     x.avisos.push({id:"a1",texto:"El viernes 27 cerramos a las 13:00",hasta:"2099-01-01",estado:"activo"});
     await enviar(x.f,"A qué hora cierran?");
-    check("admin: el cliente ve el aviso en respuestas de horario",x.f.sent[0].includes("📌 Aviso: El viernes 27 cerramos a las 13:00 (PM)"));
+    check("admin: el cliente ve el aviso en respuestas de horario",x.f.sent[0].includes("📌 Aviso: El viernes 27 cerramos a las 13:00 PM"));
     await enviar(x.f,"cuanto cuesta un corte");
     check("admin: el aviso no se agrega a otras respuestas",!x.f.sent[1]?.includes("📌"));
   }

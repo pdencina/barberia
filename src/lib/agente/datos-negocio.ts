@@ -63,7 +63,7 @@ export function crearRepositorioDatosNegocio(db:any,dependencias:{enlace?:typeof
     // HECHO: business_hours campos en src/app/api/public/business-info/route.ts:50-55;
     // services activos/precio/duración en src/app/api/public/services/route.ts:24-32.
     const hours=await filas("business_hours",tenantId,"id,tenant_id,branch_id,day_of_week,open_time,close_time,is_closed");
-    const services=await filas("services",tenantId,"id,tenant_id,name,price,duration,active");
+    const services=await filas("services",tenantId,"id,tenant_id,name,price,duration,active,internal_only");
     if(hours.some(r=>r.tenant_id!==tenantId)||services.some(r=>r.tenant_id!==tenantId))return null;
     let branches:any[]|null=null;
     // Fuente: src/app/api/branches/route.ts:15-21, 31-32, 47-56 (nombre/dirección, tenant, activo).
@@ -84,7 +84,7 @@ export function crearRepositorioDatosNegocio(db:any,dependencias:{enlace?:typeof
     const horario=adaptarHorario(null);
     const active=services.filter(s=>s.active===true);
     // Sin nombre no se puede demostrar coincidencia única: no publicar catálogo parcial de precios.
-    const catalogo:DatosNegocio["servicios"]=active.some(s=>!texto(s.name))?[]:active.map(s=>({id:texto(s.id)??undefined,nombre:texto(s.name)!,precio:numero(s.price),duracionMin:Number.isInteger(s.duration)?numero(s.duration):null}));
+    const catalogo:DatosNegocio["servicios"]=active.some(s=>!texto(s.name))?[]:active.map(s=>({id:texto(s.id)??undefined,nombre:texto(s.name)!,precio:numero(s.price),duracionMin:Number.isInteger(s.duration)?numero(s.duration):null,...(s.internal_only===true?{interno:true}:{})}));
     let linkReserva:string|null=null;
     const slug=texto(t.slug);
     if(slug&&!/[\s/\\?#\u0000-\u001f\u007f]/.test(slug)){

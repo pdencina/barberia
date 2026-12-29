@@ -14,7 +14,7 @@ const datos: any = {
   profesionales: ["Javier García", "Pablo Yañez", "Enzo Perez", "Vicente Espinosa", "Dylan Rojas"].map((nombre, i) => ({ id: `p${i}`, nombre, duracionMin: 45, link: `https://www.re-booking.cl/${i}` })),
 };
 const LIBRES: Record<string, string[]> = { p0: ["13:00", "15:15", "16:45", "20:15"], p1: ["13:00", "17:15"], p2: ["14:30", "18:00"], p3: ["15:15"], p4: ["19:00"] };
-type Opc = { conocido?: any; reserva?: any; cerebro?: (t: string) => ResultadoCerebro | null };
+type Opc = { conocido?: any; reserva?: any; citas?: any[]; cerebro?: (t: string) => ResultadoCerebro | null };
 function chat(o: Opc = {}) {
   const sent: string[] = [], consultas: string[] = [], creadas: any[] = [], pasos: string[] = [], guardados: any[] = [], pensados: string[] = []; let filas: any[] = [], estado: any = null, serial = 0;
   const deps: any = {
@@ -23,6 +23,7 @@ function chat(o: Opc = {}) {
     accion: async () => ({ motivo: "sin_cita" }), responder: async (_n: any, _p: any, t: string) => { sent.push(t); filas = []; }, avisarAdministrador: async () => {},
     responderLista: async (_n: any, _p: any, l: any) => { assert.ok(l.cuerpo.length <= 1024, "WhatsApp admite 1024 caracteres"); for (const f of l.filas) assert.ok(f.title.length <= 24 && (f.description ?? "").length <= 72, f.title); sent.push(l.cuerpo); filas = l.filas; return { estado: "aceptado" }; },
     registrarChat: async (r: any) => { guardados.push(r); }, datosDelNegocio: async () => datos,
+    ...(o.citas ? { buscarCitas: async () => ({ citas: o.citas }) } : {}),
     horasLibres: async (id: string, f: string) => ({ slots: (LIBRES[id] ?? []).map((h) => `${f}T${h}:00`), cerrado: false, fueraDeVentana: false }),
     chat: { leerEstado: async () => estado, guardarEstado: async (_t: any, _h: any, e: any) => { estado = e; }, borrarEstado: async () => { estado = null; }, reservasFuturas: async () => 0,
       crearReserva: async (_t: any, a: any) => { creadas.push(a); if (o.reserva === "cae") throw new Error("agenda"); return o.reserva ?? { ok: true, citaId: "c1", codigo: "XFD4D" }; }, contar: async (_t: any, c: string) => { pasos.push(c); }, ...(o.conocido ? { conocido: async () => o.conocido } : {}) },
@@ -36,12 +37,12 @@ function chat(o: Opc = {}) {
 }
 const VICENTE = { cliente: "Vicente Zuñiga", correo: "v@correo.cl", servicioId: "cb" };
 
+const primera = (c: { filas: () => readonly { title: string }[] }) => /^13:00 PM · /.test(c.filas()[0]?.title ?? "");
 async function main() {
   // 1. Quien pide hora ve horas concretas para tocar en la PRIMERA respuesta.
   for (const t of ["Hola, quiero reservar una hora", "1", "Tienen horas disponibles para hoy?", "¿Como puedo reservar una hora y puedo llegar por orden de llegada a su salón?📆", "Necesito un corte"]) {
     const c = chat(), r = await c.escribe(t);
-    assert.match(r, /1\. \*13:00 \(PM\)\* con /, `${t} :: ${r}`); assert.equal(botonesDeLista({ filas: c.filas() })?.length, 3, `${t}: tres botones a la vista`); assert.equal(c.consultas.length, 0, t);
-    for (const p of ["Javier", "Pablo", "Enzo", "Vicente", "Dylan"]) assert.ok(r.includes(p), `${t}: falta ${p}`);
+    assert.ok(primera(c), `${t} :: ${r}`); assert.ok(r.includes("tengo estas horas") && !/También atiende|O reserva tú|\n1\. /.test(r) , `${t}: el mensaje no repite lo que ya va en los botones :: ${r}`); assert.equal(botonesDeLista({ filas: c.filas() })?.length, 3, `${t}: tres botones a la vista`); assert.equal(c.consultas.length, 0, t);
   }
   // 2. Cliente de siempre: hora, "sí" y listo. No se le piden nombre, correo ni servicio.
   {
@@ -70,27 +71,30 @@ async function main() {
   {
     const c = chat({ conocido: VICENTE, reserva: "cae" }); await c.escribe("quiero reservar"); await c.toca("r1"); const r = await c.toca("r1");
     assert.match(r, /Una persona te ayudará/); assert.ok(!/curso/i.test(r)); assert.match(c.consultas[0], /URGENTE[\s\S]*Vicente Zuñiga/);
-    const d = chat(); await d.escribe("quiero reservar"); await d.toca("r1"); d.vence(); const v = await d.toca("r2"); assert.ok(!/curso/i.test(v), v); assert.match(v, /1\. \*13:00 \(PM\)\*/);
+    const d = chat(); await d.escribe("quiero reservar"); await d.toca("r1"); d.vence(); const v = await d.toca("r2"); assert.ok(!/curso/i.test(v), v); assert.ok(primera(d), v);
     const e = chat(); await e.escribe("quiero reservar"); await e.toca("r1"); await e.escribe("Ana Soto ana@correo.cl"); await e.toca("m2"); assert.equal(e.estado()?.etapa, "datos"); const s = await e.escribe("corte de cabello"); assert.match(s, /¡Listo, Ana!/);
-    const f = chat({ conocido: VICENTE, reserva: { ok: false, motivo: "ocupada" } }); await f.escribe("quiero reservar"); await f.toca("r1"); const o = await f.escribe("sí"); assert.match(o, /se acaba de ocupar[\s\S]*1\. \*/); assert.equal(f.estado()?.etapa, "oferta");
+    const f = chat({ conocido: VICENTE, reserva: { ok: false, motivo: "ocupada" } }); await f.escribe("quiero reservar"); await f.toca("r1"); const o = await f.escribe("sí"); assert.match(o, /se acaba de ocupar\.\s+Hoy tengo estas horas/); assert.ok(primera(f)); assert.equal(f.estado()?.etapa, "oferta");
   }
   // 6. Precio: la respuesta y, enseguida, horas para tocar.
-  for (const t of ["Hola que valor tiene", "Cuanto cuesta el corte de cabello?", "precio"]) { const c = chat(), r = await c.escribe(t); assert.match(r, /17\.000/, `${t} :: ${r}`); assert.match(r, /1\. \*13:00 \(PM\)\* con /, `${t} :: ${r}`); assert.equal(c.consultas.length, 0, t); }
-  { const c = chat(), r = await c.escribe("cuanto vale el curso de barberia"); assert.ok(!/1\. \*13:00 \(PM\)\*/.test(r), "del curso no se ofrecen cortes"); }
-  { const c = chat({ cerebro: () => ({ tipo: "preguntar", texto: "¿Qué valor?" }) }), r = await c.escribe("Hola que valor tiene"); assert.equal(c.pensados.length, 0); assert.match(r, /17\.000[\s\S]*1\. \*13:00 \(PM\)\*/, "con la IA encendida también da el precio altiro"); }
+  for (const t of ["Hola que valor tiene", "Cuanto cuesta el corte de cabello?", "precio"]) { const c = chat(), r = await c.escribe(t); assert.match(r, /17\.000/, `${t} :: ${r}`); assert.ok(primera(c), `${t} :: ${r}`); assert.ok(r.includes("tengo estas horas") && !/También atiende|O reserva tú|\n1\. /.test(r) , `${t}: el mensaje no repite lo que ya va en los botones :: ${r}`); assert.equal(c.consultas.length, 0, t); }
+  { const c = chat(), r = await c.escribe("cuanto vale el curso de barberia"); assert.ok(!primera(c), "del curso no se ofrecen cortes"); }
+  { const c = chat({ cerebro: () => ({ tipo: "preguntar", texto: "¿Qué valor?" }) }), r = await c.escribe("Hola que valor tiene"); assert.equal(c.pensados.length, 0); assert.ok(/17\.000[\s\S]*\n---\n[\s\S]*tengo estas horas/.test(r) && primera(c), "con la IA encendida también da el precio altiro"); }
   // 7. Seguimientos de hora.
   {
-    const c = chat(); await c.escribe("quiero reservar"); let r = await c.escribe("4 de la tarde ?"); assert.match(r, /15:15|16:45/); assert.match(r, /1\. /);
+    const c = chat(); await c.escribe("quiero reservar"); let r = await c.escribe("4 de la tarde ?"); assert.match(JSON.stringify(c.filas()), /15:15|16:45/);
     r = await c.escribe("con pablo a las 17:15"); assert.match(r, /Pablo Yañez[\s\S]*17:15/);
     const d = chat(); await d.escribe("tienen hora mañana?"); r = await d.toca("r1"); assert.match(r, /mañana a las \*13:00/);
     const e = chat(); await e.escribe("con javier"); r = await e.toca("r2"); assert.match(r, /Javier García[\s\S]*15:15/);
   }
   // 8. Comentarios que no piden nada: no molestan al equipo ni reciben «No entendí».
   for (const t of ["Jajaj", "Ya genial", "No ,muchas gracias y ahí estaré", "Okey 👍", "jajaja 😂"]) { const c = chat(), r = await c.escribe(t); assert.equal(c.consultas.length, 0, t); assert.ok(r && !/No entend|equipo/i.test(r), `${t} :: ${r}`); }
+  // Caso real 29 dic: "¿Y los precios?" da la lista ordenada en un mensaje y las horas en otro; quien ya tiene hora no recibe otra oferta.
+  { const c = chat({ cerebro: () => ({ tipo: "responder", texto: "no debería llegar a la IA" }) }), r = await c.escribe("Y los precios?"); assert.equal(c.pensados.length, 0); assert.match(r, /^\*Cortes\*\n• [\s\S]*\n---\nHoy tengo estas horas/); assert.ok(primera(c)); }
+  { const c = chat({ citas: [{}], cerebro: () => ({ tipo: "responder", texto: "Sí, el corte cuesta *$17.000*." }) }), r = await c.escribe("No que el corte vale 17.000?"); assert.equal(r, "Sí, el corte cuesta *$17.000*."); }
   // 9. Agente inteligente: entiende mensajes de una palabra y ofrece horas cuando ayudan.
   {
-    const c = chat({ cerebro: () => ({ tipo: "responder", texto: "Sí, atendemos niños 🙌", ofrecerHoras: true }) }); let r = await c.escribe("mi hijo tiene 5 años, lo atienden?"); assert.match(r, /niños[\s\S]*1\. \*13:00 \(PM\)\*/); assert.equal(c.estado()?.etapa, "oferta");
-    const d = chat({ cerebro: () => ({ tipo: "accion", accion: "ver_horas", consulta: "tienen horas" }) }); r = await d.escribe("pelito"); assert.deepEqual(d.pensados, ["pelito"]); assert.match(r, /1\. \*13:00 \(PM\)\*/);
+    const c = chat({ cerebro: () => ({ tipo: "responder", texto: "Sí, atendemos niños 🙌", ofrecerHoras: true }) }); let r = await c.escribe("mi hijo tiene 5 años, lo atienden?"); assert.match(r, /niños[\s\S]*\n---\n/); assert.ok(primera(c)); assert.equal(c.estado()?.etapa, "oferta");
+    const d = chat({ cerebro: () => ({ tipo: "accion", accion: "ver_horas", consulta: "tienen horas" }) }); r = await d.escribe("pelito"); assert.deepEqual(d.pensados, ["pelito"]); assert.ok(primera(d), r);
     const e = chat({ cerebro: () => ({ tipo: "accion", accion: "ver_horas", consulta: "tienen horas" }) }); await e.escribe("quiero reservar"); await e.toca("r1"); assert.equal(e.pensados.length, 0, "los pasos claros no gastan IA");
   }
   console.log("OK cierre de citas"); void HOY;
