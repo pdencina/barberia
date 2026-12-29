@@ -54,7 +54,7 @@ export default function ConectarWhatsapp({ alTerminar }: { alTerminar?: () => vo
       // El mensaje con el número llega casi junto con la respuesta: se espera un momento.
       setTimeout(async () => {
         const { phoneNumberId, wabaId } = datos.current;
-        if (!code || !phoneNumberId || !wabaId) { setOcupado(false); setEstado({ ok: false, t: "No se terminó. Inténtalo de nuevo." }); return; }
+        if (!code || (!phoneNumberId && !COEXISTENCIA) || !wabaId) { setOcupado(false); setEstado({ ok: false, t: "No se terminó. Inténtalo de nuevo." }); return; }
         const r = await fetch("/api/agente/conectar-whatsapp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, phoneNumberId, wabaId, reemplazar: confirmar.current }) });
         const j = await r.json().catch(() => ({}));
         setOcupado(false);
