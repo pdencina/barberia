@@ -344,6 +344,21 @@ const handlers = () => crearManejadoresWebhook({
         const r = await db.from("agent_chats").insert({ tenant_id: tenantId, contact_hash: contactHash, telefono: guarda ? telefono : null, direccion: "saliente", tipo: "texto", texto: MARCA_TELEFONO + (guarda ? texto : "") });
         if (r.error) throw new Error("No se pudo anotar el mensaje del teléfono");
       },
+      // Historial al conectar (coexistencia): solo si el negocio guarda conversaciones. Meta puede repetir un envío: no se duplica.
+      importarHistorial: async (tenantId, mensajes) => {
+        if (!(await registraChats(db, tenantId))) return;
+        const filas = mensajes.map((m) => ({ tenant_id: tenantId, contact_hash: m.contactHash, telefono: m.contacto, direccion: m.delNegocio ? "saliente" : "entrante", tipo: "texto", texto: (m.delNegocio ? MARCA_TELEFONO : "") + m.texto, created_at: m.fecha }));
+        for (let i = 0; i < filas.length; i += 200) {
+          const parte = filas.slice(i, i + 200);
+          const ya = await db.from("agent_chats").select("contact_hash,direccion,created_at,texto").eq("tenant_id", tenantId)
+            .in("contact_hash", Array.from(new Set(parte.map((f) => f.contact_hash)))).in("created_at", Array.from(new Set(parte.map((f) => f.created_at))));
+          if (ya.error) throw new Error("Historial no disponible");
+          const clave = (f: any) => `${f.contact_hash}|${f.direccion}|${Date.parse(f.created_at)}|${f.texto}`;
+          const vistos = new Set((ya.data ?? []).map(clave));
+          const nuevas = parte.filter((f) => !vistos.has(clave(f)));
+          if (nuevas.length && (await db.from("agent_chats").insert(nuevas)).error) throw new Error("No se pudo guardar el historial");
+        }
+      },
       contestaDesdeTelefono: async (tenantId, contactHash) => {
         const r = await db.from("agent_chats").select("id").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").like("texto", `${MARCA_TELEFONO.trim()}%`).gte("created_at", new Date(Date.now() - HORAS_SILENCIO_TELEFONO * 3600000).toISOString()).limit(1);
         return !r.error && (r.data?.length ?? 0) > 0;

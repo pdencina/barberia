@@ -27,6 +27,7 @@ import { pideCambiar, cambiarPorChat, pideCancelar, cancelarPorChat, ofrecerCanc
 import { paredSantiago } from "./recordatorios-whatsapp";
 import { TEXTO_COMPROBANTE } from "./pausa";
 import { extraerEcosTelefono } from "./eco-telefono";
+import { extraerHistorial, type MensajeHistorial } from "./historial-coexistencia";
 import { nombreTrasSuHora } from "./mensaje-suelto";
 import { intencionDeDerivacion, esManipulacion, TEXTO_DERIVADO } from "./derivacion";
 import { origenesDelAviso, aceptaPromociones, TEXTO_ACEPTA_PROMOCIONES } from "./interesados";
@@ -106,6 +107,7 @@ export interface DependenciasWebhook {
   pausado?: (tenantId: string, contactHash: string) => Promise<boolean>;
   /** Coexistencia: anota lo que el negocio escribió desde la app del teléfono. */
   anotarDesdeTelefono?: (tenantId: string, contactHash: string, telefono: string, texto: string) => Promise<void>;
+  importarHistorial?: (tenantId: string, mensajes: (MensajeHistorial & { contactHash: string })[]) => Promise<void>;
   /** ¿El negocio contestó hace poco desde el teléfono? Entonces el agente no habla en ese chat. */
   contestaDesdeTelefono?: (tenantId: string, contactHash: string) => Promise<boolean>;
   /** ¿Lo último que se le envió fue la confirmación de su hora? null = no se sabe (sin registro de conversaciones). */
@@ -189,6 +191,15 @@ export function crearManejadoresWebhook(config: {
             const n = await deps.repo.negocio(eco.phoneNumberId);
             if (!n || n.phoneNumberId !== eco.phoneNumberId || !n.enabled || n.tenantId === "ALL") { totals.omitidos++; continue; }
             await deps.anotarDesdeTelefono(n.tenantId, hashContactoWhatsApp(config.salHashes, n.tenantId, eco.para), eco.para, eco.texto);
+            totals.procesados++;
+          } catch { totals.fallidos++; }
+        }
+        for (const lote of extraerHistorial(payload, deps.ahora())) {
+          if (!deps.importarHistorial) break;
+          try {
+            const n = await deps.repo.negocio(lote.phoneNumberId);
+            if (!n || n.phoneNumberId !== lote.phoneNumberId || !n.enabled || n.tenantId === "ALL") { totals.omitidos++; continue; }
+            await deps.importarHistorial(n.tenantId, lote.mensajes.map(m => ({ ...m, contactHash: hashContactoWhatsApp(config.salHashes!, n.tenantId, m.contacto) })));
             totals.procesados++;
           } catch { totals.fallidos++; }
         }
