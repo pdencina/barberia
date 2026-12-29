@@ -1,5 +1,5 @@
 import { negocioConArchivos } from "@/lib/agente/archivos";
-import { clasificar } from "@/lib/agente/bandeja";
+import { clasificar, publicidadPorTelefono } from "@/lib/agente/bandeja";
 import { fichaDelContacto } from "@/lib/agente/ficha";
 import { esMarcaPausa, MARCA_PAUSA } from "@/lib/agente/pausa";
 import { NextRequest, NextResponse } from "next/server";
@@ -104,7 +104,10 @@ export async function GET(req: NextRequest) {
     const tel = normalizarTelefonoWhatsApp(x.appointment?.client?.phone);
     if (tel) porConfirmar.set(tel, x.appointment_id); // queda la cita más próxima
   }
-  const conversaciones = lista.map((g) => ({ ...g, ...clasificar((porContacto.get(g.contacto) ?? []) as any, tieneCurso),
+  // Quién llegó por un anuncio de Meta. Si falta la migración 226, la lista sale igual sin esa marca.
+  const llegadas = await db.from("agent_ad_entradas").select("telefono,anuncio_id,titular,tipo,llegada").eq("tenant_id", c.tenantId).in("tipo", ["ad", "post"]).order("llegada", { ascending: false }).limit(1000);
+  const publicidad = publicidadPorTelefono((llegadas.data ?? []) as any[]);
+  const conversaciones = lista.map((g) => ({ ...g, publicidad: g.telefono ? publicidad.get(String(g.telefono).replace(/\D/g, "")) ?? null : null, ...clasificar((porContacto.get(g.contacto) ?? []) as any, tieneCurso),
     espera: duenos.has(String(g.telefono)) ? null : esperaDe(porContacto.get(g.contacto) ?? [], motivos.get(g.contacto)),
     ultimoCliente: (porContacto.get(g.contacto) ?? []).find((m) => m.direccion === "entrante")?.created_at ?? null, pausado: pausados.has(g.contacto), porConfirmar: g.telefono ? (porConfirmar.get(g.telefono) ?? null) : null, etiquetas: duenos.has(String(g.telefono)) ? [] : etiquetasDe(porContacto.get(g.contacto) ?? [], abiertas.has(g.contacto), ahora, dia), ultimo: { texto: String(g.ultimo.texto).slice(0, 140), direccion: g.ultimo.direccion, created_at: g.ultimo.created_at }, cliente: g.telefono ? (nombres.get(g.telefono) ?? nombres.get(g.telefono.replace(/^56/, "")) ?? null) : null }));
   return NextResponse.json({ registrando, comprension, cerebro, seguimiento, seguimientoCurso, iaAgotada: await sinTokens(db, c.tenantId), dias: DIAS_CONSERVAR_CHATS, conversaciones, resumen, hayMas, tieneCurso });
