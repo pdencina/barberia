@@ -11,6 +11,7 @@ export default function Botones() {
   const [botones, setBotones] = useState<Boton[]>([]);
   const [estado, setEstado] = useState<{ ok: boolean; t: string } | null>(null);
   const [cargado, setCargado] = useState(false);
+  const [sugeridos, setSugeridos] = useState<string[]>([]);
   useEffect(() => {
     fetch("/api/agente/botones", { cache: "no-store" }).then(async (r) => {
       const j = await r.json().catch(() => ({}));
@@ -18,7 +19,11 @@ export default function Botones() {
       else { setBotones(j.botones ?? []); if (!j.conectado) setEstado({ ok: false, t: "Este negocio todavía no tiene su WhatsApp conectado." }); }
       setCargado(true);
     });
+    // Botones que suelen servir en el rubro. Quien ya tiene el menú con curso no los necesita: agregar uno se lo cambiaría.
+    fetch("/api/agente/activacion", { cache: "no-store" }).then(async (r) => { const j = await r.json().catch(() => ({})); if (r.ok && !j.tieneCurso) setSugeridos(j.botonesSugeridos ?? []); }).catch(() => {});
   }, []);
+  const libres = sugeridos.filter((s) => !botones.some((b) => b.titulo.trim().toLowerCase() === s.toLowerCase()));
+  const sinRespuesta = botones.filter((b) => b.titulo.trim() && !b.respuesta.trim() && !/^(?:precios|horarios|informaci[oó]n)/i.test(b.titulo.trim()));
   const cambiar = (i: number, k: keyof Boton, v: string) => setBotones((b) => b.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   const guardar = async () => {
     setEstado(null);
@@ -45,6 +50,12 @@ export default function Botones() {
         {botones.length < MAX && (
           <button onClick={() => setBotones((b) => [...b, { titulo: "", respuesta: "" }])} className="flex items-center gap-1 text-sm font-semibold text-brand-blue"><Plus size={16} /> Agregar botón ({botones.length}/{MAX})</button>
         )}
+        {botones.length < MAX && libres.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-xs"><span className="text-brand-gray">Suelen servir en tu rubro:</span>
+            {libres.map((s) => <button key={s} onClick={() => setBotones((b) => [...b, { titulo: s, respuesta: "" }])} className="rounded-full border border-brand-blue/40 px-3 py-1 font-semibold text-brand-blue hover:bg-brand-blue/5">+ {s}</button>)}
+          </div>
+        )}
+        {sinRespuesta.length > 0 && <p className="text-xs text-amber-700">Escribe qué responde «{sinRespuesta[0].titulo.trim()}». Si lo dejas vacío y el agente no tiene ese dato, te avisará a ti.</p>}
         <div className={`${fila} text-brand-gray`}>{botones.length + 2}. Otras preguntas</div>
         <button onClick={guardar} className="rounded-full bg-brand-blue px-4 py-1.5 text-sm font-semibold text-white">Guardar botones</button>
         {estado && <p className={`text-sm ${estado.ok ? "text-green-600" : "text-red-500"}`}>{estado.t}</p>}

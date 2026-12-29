@@ -30,6 +30,7 @@ export interface EntradaCerebro {
   historial: TurnoReciente[];
   /** Preguntas seguidas que ya se le hicieron. */
   preguntadas: number;
+  tono?: Tono;
   /** Lo que ya se le pasó al equipo y sigue sin respuesta. */
   pendiente?: string | null;
 }
@@ -53,9 +54,15 @@ function datosVivos(d: DatosFaq | null): string {
   return l.join("\n");
 }
 
+/** Cómo habla el agente (lo elige cada negocio, migración 231). */
+export type Tono = "cercano" | "formal";
+const HABLA: Record<Tono, string> = {
+  cercano: "Hablas español de Chile, cercana, breve y clara.",
+  formal: "Hablas español de Chile de manera formal, cordial y breve: trata siempre de usted, sin modismos, diminutivos ni emojis.",
+};
 /** Parte estable (igual para todos los mensajes del negocio): se puede guardar en caché. */
-export function sistemaCerebro(contexto: string, datos: DatosFaq | null): string {
-  return `Eres la recepcionista de ${datos?.negocio.nombre ?? "un negocio de servicios"} y atiendes por mensajes. Hablas español de Chile, cercana, breve y clara. Tienes dos metas: resolver tú misma lo que la persona necesita, sin pasarla al equipo, y que quien quiere atenderse salga con su hora reservada en la menor cantidad de mensajes.
+export function sistemaCerebro(contexto: string, datos: DatosFaq | null, tono: Tono = "cercano"): string {
+  return `Eres la recepcionista de ${datos?.negocio.nombre ?? "un negocio de servicios"} y atiendes por mensajes. ${HABLA[tono]} Tienes dos metas: resolver tú misma lo que la persona necesita, sin pasarla al equipo, y que quien quiere atenderse salga con su hora reservada en la menor cantidad de mensajes.
 
 CÓMO PENSAR: lee TODA la conversación, no solo el último mensaje. Entiende qué quiere de verdad, aunque escriba corto, con errores, sin tildes o con modismos ("oka", "rey", "bro", "voy altiro"). Lo normal es que el último mensaje siga lo que se estaba hablando. Mira sus HORAS AGENDADAS antes de decidir.
 
@@ -164,5 +171,5 @@ export async function pensar(e: EntradaCerebro, llamar: (a: { sistema: string; u
   // Salud, reclamos con abogado, intentos de manipulación o datos sensibles: los ve el flujo de siempre. Un correo suelto se tapa y no bloquea.
   if (mensajeAdmitidoParaIA(sinDatosPersonales(e.texto)) === null) return null;
   if (e.contexto.trim().length < 200) return null;
-  try { return leerCerebro(await llamar({ sistema: sistemaCerebro(e.contexto, e.datos), usuario: usuarioCerebro(e) }), e); } catch { return null; }
+  try { return leerCerebro(await llamar({ sistema: sistemaCerebro(e.contexto, e.datos, e.tono), usuario: usuarioCerebro(e) }), e); } catch { return null; }
 }

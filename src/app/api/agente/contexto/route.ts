@@ -25,7 +25,18 @@ export async function GET(req: NextRequest) {
   const usados = await tokensDelMes(db, c.tenantId);
   const tope = usados === null ? null : await db.from("agent_ai_context").select("limite_tokens_mes").eq("tenant_id", c.tenantId).maybeSingle();
   const tokens = usados === null ? null : { usados, tope: typeof tope?.data?.limite_tokens_mes === "number" ? tope.data.limite_tokens_mes : TOPE_TOKENS_POR_DEFECTO };
-  return NextResponse.json({ tokens, contexto: r.data?.contexto ?? "", iaActiva: r.data?.ia_activa === true, actualizado: r.data?.updated_at ?? null, limiteMensual: r.data?.limite_mensual ?? 300, llaveConfigurada: !!process.env.ANTHROPIC_API_KEY, minimoParaActivar: MIN_PARA_ACTIVAR });
+  const tono = await db.from("agent_ai_context").select("tono").eq("tenant_id", c.tenantId).maybeSingle(); // sin la migración 231 no se ofrece
+  return NextResponse.json({ tono: tono.error ? null : tono.data?.tono === "formal" ? "formal" : "cercano", tokens, contexto: r.data?.contexto ?? "", iaActiva: r.data?.ia_activa === true, actualizado: r.data?.updated_at ?? null, limiteMensual: r.data?.limite_mensual ?? 300, llaveConfigurada: !!process.env.ANTHROPIC_API_KEY, minimoParaActivar: MIN_PARA_ACTIVAR });
+}
+
+/** Cómo habla el agente inteligente de este negocio. */
+export async function PATCH(req: NextRequest) {
+  const c = await contexto(req); if ("error" in c) return c.error;
+  const tono = (await req.json().catch(() => null))?.tono;
+  if (tono !== "cercano" && tono !== "formal") return NextResponse.json({ error: "Elige un tono" }, { status: 400 });
+  const r = await createAdminSupabase().from("agent_ai_context").update({ tono }).eq("tenant_id", c.tenantId).select("tenant_id");
+  if (r.error) return ["42703", "PGRST204"].includes(r.error.code) ? NextResponse.json({ error: "Falta aplicar la migración 231" }, { status: 409 }) : NextResponse.json({ error: "No se pudo guardar" }, { status: 500 });
+  return r.data?.length ? NextResponse.json({ ok: true, tono }) : NextResponse.json({ error: "Guarda primero el contexto" }, { status: 409 });
 }
 
 export async function PUT(req: NextRequest) {

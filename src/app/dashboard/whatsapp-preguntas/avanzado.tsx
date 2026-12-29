@@ -38,6 +38,7 @@ export default function Avanzado() {
   const [cargado, setCargado] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [iaActiva, setIaActiva] = useState(false);
+  const [tono, setTono] = useState<"cercano" | "formal" | null>(null);
   const [llave, setLlave] = useState(true);
   const [limite, setLimite] = useState(300);
   const [tokens, setTokens] = useState<{ usados: number; tope: number } | null>(null);
@@ -46,13 +47,18 @@ export default function Avanzado() {
     fetch("/api/agente/contexto", { cache: "no-store" }).then(async (r) => {
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { setMsg({ ok: false, t: j.error || "No se pudo cargar" }); return; }
-      setContexto(j.contexto ?? ""); setGuardado(j.contexto ?? ""); setIaActiva(j.iaActiva === true); setLlave(j.llaveConfigurada !== false); setLimite(j.limiteMensual ?? 300); setTokens(j.tokens ?? null); setCargado(true);
+      setContexto(j.contexto ?? ""); setGuardado(j.contexto ?? ""); setTono(j.contexto ? j.tono ?? null : null); setIaActiva(j.iaActiva === true); setLlave(j.llaveConfigurada !== false); setLimite(j.limiteMensual ?? 300); setTokens(j.tokens ?? null); setCargado(true);
     }).catch(() => setMsg({ ok: false, t: "No se pudo cargar" }));
   }, []);
 
   const copiar = async () => {
     try { await navigator.clipboard.writeText(PROMPT_CONTEXTO); setMsg({ ok: true, t: "Prompt copiado. Pégalo en tu IA (ChatGPT, Gemini, Claude…)." }); }
     catch { setMsg({ ok: false, t: "No se pudo copiar. Selecciona el texto y cópialo a mano." }); }
+  };
+  const elegirTono = async (t: "cercano" | "formal") => {
+    const antes = tono; setTono(t); setMsg(null);
+    const r = await fetch("/api/agente/contexto", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ tono: t }) });
+    if (!r.ok) { setTono(antes); setMsg({ ok: false, t: (await r.json().catch(() => ({}))).error || "No se pudo guardar" }); }
   };
   const guardar = async (activar?: boolean) => {
     setGuardando(true); setMsg(null);
@@ -89,6 +95,17 @@ export default function Avanzado() {
           <input type="checkbox" className="mt-1" checked={iaActiva} disabled={!cargado || guardando || (contexto !== guardado)} onChange={(e) => guardar(e.target.checked)} />
           <span><b>Activar la IA para entender mensajes</b>{contexto !== guardado && <span className="block text-xs text-amber-700">Guarda el contexto antes de activar.</span>}</span>
         </label>
+        {tono && (
+          <div className="mt-4 border-t border-gray-100 pt-3 dark:border-white/10">
+            <p className="text-sm font-semibold text-brand-dark">Cómo habla tu agente</p>
+            <div role="radiogroup" aria-label="Cómo habla tu agente" className="mt-2 grid gap-2 sm:grid-cols-2">
+              {([["cercano", "Cercano", "¡Hola! Sí, atendemos mañana. ¿Te sirve a las 10:00?"], ["formal", "Formal", "Buenas tardes. Sí, mañana atendemos. ¿Le acomoda a las 10:00?"]] as const).map(([k, nombre, ejemplo]) => (
+                <button key={k} type="button" role="radio" aria-checked={tono === k} onClick={() => elegirTono(k)} className={`rounded-xl border p-3 text-left ${tono === k ? "border-brand-blue bg-brand-blue/5" : "border-gray-200 dark:border-white/10"}`}><span className="block text-sm font-semibold text-brand-dark">{nombre}</span><span className="block text-xs text-brand-gray">{ejemplo}</span></button>
+              ))}
+            </div>
+            <p className="mt-1.5 text-xs text-brand-gray">Vale para lo que redacta el «Agente inteligente». Los botones y mensajes fijos no cambian.</p>
+          </div>
+        )}
         <div className="mt-3 rounded-xl bg-brand-blue/5 p-3 text-xs text-brand-dark/80">
           <b>Aviso de privacidad.</b> Al activarla, el texto de los mensajes que el modo Clásico no puede responder se envía a Anthropic (proveedor de la IA) solo para entender qué pregunta hizo (junto con las líneas de tu contexto). No se guarda el texto de los clientes. Los mensajes con datos como RUT, tarjetas o correos, o sobre salud, reclamos y devoluciones, no se envían: los ve una persona. Recomendamos mencionarlo en tu política de privacidad.
         </div>

@@ -59,8 +59,9 @@ export async function consultarCerebro(db: any, p: PedidoCerebro): Promise<Resul
     if (previo.data && Date.now() - Date.parse(previo.data.updated_at) < 30 * 60000) preguntadas = Number(previo.data.preguntas) || 0;
   }
   const ahora = ahoraChile(Date.now());
-  const [contexto, citas] = await Promise.all([contextoConHorarios(db, tenantId, c.data.contexto), p.citas().catch(() => null)]);
-  const r = await pensar({ texto: p.texto, contexto, datos: p.datos, hoy: ahora.fecha, hora: hhmm(ahora.minutos), citas, historial, preguntadas, pendiente: caso?.pregunta ?? null }, (a) => llamarModelo(db, tenantId, llave, a));
+  const [contexto, citas, t] = await Promise.all([contextoConHorarios(db, tenantId, c.data.contexto), p.citas().catch(() => null), db.from("agent_ai_context").select("tono").eq("tenant_id", tenantId).maybeSingle()]);
+  const tono = t?.data?.tono === "formal" ? "formal" as const : "cercano" as const; // sin la migración 231: cercano, como siempre
+  const r = await pensar({ texto: p.texto, contexto, datos: p.datos, hoy: ahora.fecha, hora: hhmm(ahora.minutos), citas, historial, preguntadas, tono, pendiente: caso?.pregunta ?? null }, (a) => llamarModelo(db, tenantId, llave, a));
   if (r && !p.prueba && contactHash) {
     // La IA ya contestó lo que esperaba al equipo: el caso se cierra solo (nunca lo de dinero, reclamos o imágenes).
     if (r.tipo === "responder" && r.resuelvePendiente && caso && !soloLoCierraUnaPersona(caso)) { try { await cerrarCaso(db, tenantId, caso); } catch { /* sigue abierto */ } }
