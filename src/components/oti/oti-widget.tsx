@@ -17,6 +17,8 @@ import { PIDE_DIAGNOSTICO } from "@/lib/oti/diagnostico";
 import { entenderConsulta, NOMBRE_MEDIO, periodo, type ConsultaOti } from "@/lib/oti/consulta";
 import { entenderDiaExtra, type PedidoDiaExtra } from "@/lib/oti/dia-extra";
 import { DiaExtraCard } from "./dia-extra-card";
+import { PropuestaCard, type PropuestaOti } from "./propuesta-card";
+import { esPreguntaDeUso, primeroIA, respuestaSiNo } from "@/lib/oti/ia/ruta";
 import { useOtiVisible, ocultarOti, mostrarOti, leerPosicion, guardarPosicion, type PosicionOti } from "@/lib/oti/visibilidad";
 import { MEDIOS_PAGO_NEGOCIO, pareceDelNegocio } from "@/lib/oti/negocio";
 import { entenderNota, buscarNotas, estadoVencimiento, ordenarNotas, type NotaOti } from "@/lib/oti/notas";
@@ -29,6 +31,7 @@ type Mensaje =
   | { de: "oti"; tipo: "confirmar"; pedido: Extract<PedidoBloqueo, { ok: true }>; estado: "pendiente" | "hecho" | "cancelado" }
   | { de: "oti"; tipo: "soporte"; pregunta: string }
   | { de: "oti"; tipo: "diaExtra"; pedido: PedidoDiaExtra }
+  | { de: "oti"; tipo: "propuesta"; p: PropuestaOti; estado: "pendiente" | "hecho" | "cancelado" | "deshecho" | "fallo"; seDeshace?: boolean }
   | { de: "oti"; tipo: "quitar"; profesional: MiembroEquipo; total: number; hasta: string; horario: string[]; estado: "pendiente" | "hecho" | "cancelado" | "deshecho"; respaldo?: string }
   | { de: "oti"; tipo: "personal"; mov: MovimientoPersonal; estado: "pendiente" | "hecho" | "cancelado"; destino?: "personal" | "negocio"; medio?: string }
   | { de: "oti"; tipo: "nota"; texto: string; dia: number | null; estado: "pendiente" | "hecho" | "cancelado" }
@@ -49,10 +52,17 @@ const SUGERENCIAS = [
   { titulo: "¿Cuánto vendimos ayer?", frase: "¿Cuánto vendimos ayer?", soloAdmin: true },
   { titulo: "¿Cómo vendo más?", frase: "¿Cómo puedo vender más?", soloAdmin: true },
 ];
+const SUGERENCIAS_IA = [
+  { titulo: "¿Quién viene mañana?", frase: "¿Quién viene mañana?" },
+  { titulo: "Agendar a alguien", frase: "Agenda a " },
+  { titulo: "Mover una cita", frase: "Mueve la cita de " },
+];
 // Ejemplos de pedidos de cierre: se muestran mientras la persona escribe algo parecido.
 const EJEMPLOS_CIERRE = ["Cierra mañana mi agenda", "Cierra el domingo mi agenda", "Cierra del 28 al 30 de octubre mi agenda"];
 const PARECE_CIERRE = /\b(cier|cerr|bloq|ausent|libre|no (?:voy|atiend|trabaj))/;
 const SALUDO: Mensaje = { de: "oti", tipo: "texto", texto: "¡Hola! Soy Oti, tu asistente. Te explico dónde está cada cosa, cierro días de un profesional y anoto tus gastos personales en Mi Billetera (por ejemplo: «pagué la cuenta de la luz $45.000»). Aún estoy en desarrollo y puedo equivocarme." };
+
+const SALUDO_IA = "¡Hola! Soy Oti, tu asistente. Dime qué necesitas como se lo dirías a una persona: «agenda a Pedro mañana a las 4», «¿quién viene hoy?», «bloquéame de 3 a 5». Yo lo hago aquí mismo, y antes de cambiar algo te muestro qué haré para que me digas que sí. Puedo equivocarme: revisa antes de confirmar.";
 
 const falta = (r: Extract<PedidoBloqueo, { ok: false }>): string => {
   switch (r.falta) {
@@ -62,12 +72,16 @@ const falta = (r: Extract<PedidoBloqueo, { ok: false }>): string => {
     case "hasta": return "¿Hasta cuándo? Por ejemplo: «hasta el 15 de noviembre».";
     case "pasado": return "Esa fecha ya pasó. Dime una fecha de hoy en adelante.";
     case "rango": return "No entendí el rango de fechas. Prueba: «del 28 al 30 de octubre».";
-    case "horas": return "A todos a la vez solo puedo cerrarles días completos. Para cerrar unas horas, usa el Calendario.";
+    case "horas": return "Con este pedido solo sé cerrar días completos, y no quiero cerrar de más. Para cerrar unas horas, usa el Calendario.";
     case "largo": return "Es un período muy largo para hacerlo desde aquí (máximo 120 días). Dime un período más corto.";
   }
 };
 
-// Oti: asistente de tareas pequeñas del panel. Sin IA: busca en un catalogo de ayuda hecho con lo que existe en el sistema y entiende pedidos simples de
+// Con «Oti inteligente» encendido (migración 230, por negocio) lo que las reglas no resuelven lo conversa la IA: consulta sola y deja propuestas que
+// se ejecutan con el «sí» de la persona. Apagado, sin tope o con falla, todo sigue como siempre con las reglas.
+const COMPARA = /\b(compar\w*|versus|vs|respecto|anterior(?:es)?)\b/;
+
+// Oti: asistente de tareas pequeñas del panel. Las reglas van primero (rápidas y gratis): busca en un catalogo de ayuda hecho con lo que existe en el sistema y entiende pedidos simples de
 // «cerrar dias». No inventa ni sale a internet; si no sabe, ofrece enviar un reporte a soporte. Cualquier cambio pide confirmacion y se hace con los
 // permisos de quien lo usa (el servidor valida sesion y negocio).
 export function OtiWidget() {
@@ -84,12 +98,21 @@ export function OtiWidget() {
   // Conversación en curso: lo que falta para cerrar una agenda, o lo que Oti todavía no entiende.
   const [cierrePendiente, setCierrePendiente] = useState<string | null>(null);
   const [duda, setDuda] = useState<{ texto: string; tema: string; intentos: number } | null>(null);
+  // Oti inteligente: si el negocio lo tiene encendido, y si la conversación en curso es con la IA (la respuesta a su pregunta vuelve a ella).
+  const [iaActiva, setIaActiva] = useState(false);
+  const [pensando, setPensando] = useState(false);
+  const conversaIA = useRef(false);
   const fin = useRef<HTMLDivElement>(null);
   const campo = useRef<HTMLInputElement>(null);
   const r = effectiveRole || role;
   const esAdmin = r === "admin" || r === "super_admin";
 
-  useEffect(() => { fin.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, abierto, soporte]);
+  useEffect(() => { fin.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, abierto, soporte, pensando]);
+
+  useEffect(() => {
+    if (!abierto || !user?.id) return;
+    fetch("/api/oti/ia", { cache: "no-store" }).then((x) => x.json()).then((d) => setIaActiva(d?.activa === true)).catch(() => {});
+  }, [abierto, user?.id]);
 
   // Historial: los últimos mensajes se guardan en este navegador (por usuario) para verlos al volver a abrir el chat.
   const claveHistorial = user?.id ? `oti-historial-${user.id}` : null;
@@ -108,7 +131,7 @@ export function OtiWidget() {
     const guardables = msgs.slice(1).filter((m) => m.tipo === "texto" || (m.tipo === "personal" && m.estado !== "pendiente")).slice(-40);
     try { localStorage.setItem(claveHistorial, JSON.stringify(guardables)); } catch {}
   }, [msgs, claveHistorial, historialListo]);
-  const borrarHistorial = () => { setMsgs([SALUDO]); setSoporte(null); setFaltaMonto(null); setCierrePendiente(null); setDuda(null); if (claveHistorial) { try { localStorage.removeItem(claveHistorial); } catch {} } };
+  const borrarHistorial = () => { setMsgs([SALUDO]); setSoporte(null); setFaltaMonto(null); setCierrePendiente(null); setDuda(null); conversaIA.current = false; if (claveHistorial) { try { localStorage.removeItem(claveHistorial); } catch {} } };
 
   // ---- Burbuja flotante (como la de Messenger): se arrastra, se pega al borde y se oculta soltándola sobre la «X» de abajo. ----
   const visible = useOtiVisible();
@@ -227,6 +250,44 @@ export function OtiWidget() {
     } catch { setEquipo([]); return []; }
   };
 
+  // Lo conversado, para que «mejor a las 5» o «con Javier» se entiendan. Solo textos: los datos los vuelve a buscar el servidor.
+  const historialIA = () => msgs.slice(1).flatMap((m): { de: "yo" | "oti"; texto: string }[] =>
+    m.tipo === "texto" ? [{ de: m.de, texto: m.texto }]
+      : m.tipo === "propuesta" ? [{ de: "oti", texto: `Propuesta: ${m.p.titulo}. ${m.p.detalle.join(". ")} (${{ pendiente: "sin responder", hecho: "la persona dijo que sí y se hizo", cancelado: "la persona dijo que no", deshecho: "se hizo y se deshizo", fallo: "no se pudo hacer" }[m.estado]})` }]
+      : []).slice(-12);
+
+  /** true = la IA respondió; false = no está disponible y siguen las reglas. */
+  const preguntarIA = async (pregunta: string): Promise<boolean> => {
+    if (!iaActiva) return false;
+    setPensando(true);
+    try {
+      const res = await fetch("/api/oti/ia", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: pregunta, historial: historialIA(), pagina: window.location.pathname }) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d?.ok) { if (d?.motivo === "apagada" || d?.motivo === "sin_cupo") setIaActiva(false); conversaIA.current = false; return false; }
+      const nuevas: Mensaje[] = (d.propuestas || []).map((p: PropuestaOti) => ({ de: "oti" as const, tipo: "propuesta" as const, p, estado: "pendiente" as const }));
+      setDuda(null); setFaltaMonto(null); setCierrePendiente(null);
+      setMsgs((m) => [...(nuevas.length ? m.map((x) => (x.tipo === "propuesta" && x.estado === "pendiente" ? { ...x, estado: "cancelado" as const } : x)) : m),
+        ...(d.texto ? [{ de: "oti" as const, tipo: "texto" as const, texto: d.texto as string }] : []), ...nuevas,
+        ...(d.noPudo ? [{ de: "oti" as const, tipo: "soporte" as const, pregunta }] : [])]);
+      conversaIA.current = nuevas.length > 0 || String(d.texto || "").includes("?"); // si preguntó o propuso algo, lo que venga es para ella
+      return true;
+    } catch { conversaIA.current = false; return false; } finally { setPensando(false); }
+  };
+
+  const accionIA = async (id: string, accion: "confirmar" | "cancelar" | "deshacer") => {
+    conversaIA.current = false;
+    setOcupado(true);
+    const marcar = (estado: Extract<Mensaje, { tipo: "propuesta" }>["estado"], texto: string, seDeshace?: boolean) => setMsgs((m) => m.map((x) => (x.tipo === "propuesta" && x.p.id === id ? { ...x, estado, ...(seDeshace !== undefined ? { seDeshace } : {}) } : x)).concat([{ de: "oti", tipo: "texto", texto }]));
+    try {
+      const res = await fetch("/api/oti/ia/accion", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, accion }) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) { marcar(accion === "deshacer" ? "hecho" : "fallo", d?.error || "No pude hacerlo. Intenta de nuevo.", false); return; }
+      marcar(accion === "confirmar" ? "hecho" : accion === "cancelar" ? "cancelado" : "deshecho", d.texto, accion === "confirmar" && !!d.seDeshace);
+      if (accion !== "cancelar") { for (const e of ["citas-changed", "bloqueos-changed", "notas-changed"]) { try { window.dispatchEvent(new Event(e)); } catch {} } router.refresh(); }
+    } catch { setMsgs((m) => [...m, { de: "oti", tipo: "texto", texto: "Se cortó la conexión. Revisa el Calendario antes de repetirlo." }]); }
+    finally { setOcupado(false); }
+  };
+
   const enviar = async (q: string) => {
     const pregunta = q.trim();
     if (!pregunta || ocupado) return;
@@ -235,6 +296,22 @@ export function OtiWidget() {
     setMsgs((m) => [...m, { de: "yo", tipo: "texto", texto: pregunta }]);
     setOcupado(true);
     try {
+      // Oti inteligente: ¿es el «sí» o el «no» a una propuesta en pantalla? Lo decide esta regla, nunca la IA.
+      const pendientes = msgs.filter((m): m is Extract<Mensaje, { tipo: "propuesta" }> => m.tipo === "propuesta" && m.estado === "pendiente");
+      if (pendientes.length) {
+        const dice = (texto: string) => setMsgs((m) => [...m, { de: "oti", tipo: "texto", texto }]);
+        const sn = respuestaSiNo(pregunta, pendientes.some((m) => m.p.riesgo === "alto") ? "alto" : "normal");
+        if (sn === "no") { for (const m of pendientes) await accionIA(m.p.id, "cancelar"); return; }
+        if (sn && pendientes.length > 1) { dice("Son varios cambios: toca el botón de cada uno para confirmarlo."); return; }
+        if (sn === "falta_confirmo") { dice("Esto es delicado: toca el botón o escribe «confirmo»."); return; }
+        if (sn === "si") { await accionIA(pendientes[0].p.id, "confirmar"); return; }
+      }
+      let iaProbada = false;
+      const conIA = async () => { if (iaProbada) return false; iaProbada = true; return preguntarIA(pregunta); };
+      const personalClaro = !!entenderMovimientoPersonal(pregunta, todayInChile())?.ok || !!entenderResumenPersonal(pregunta, todayInChile(), periodo) || (esAdmin && !!entenderNota(pregunta));
+      if (iaActiva && !personalClaro && (conversaIA.current || /^(y|pero|mejor|entonces)\b/.test(norm(pregunta)) || (primeroIA(pregunta) && !cierrePendiente))) { if (await conIA()) return; }
+      conversaIA.current = false;
+
       // -5) ¿Es la respuesta a lo que Oti preguntó para cerrar una agenda?
       if (cierrePendiente && user?.id) {
         const sigue = completarBloqueo(cierrePendiente, pregunta, todayInChile(), await cargarEquipo(), user.id);
@@ -349,6 +426,7 @@ export function OtiWidget() {
       if (cons) {
         const dice = (texto: string) => setMsgs((m) => [...m, { de: "oti", tipo: "texto", texto }]);
         if (r !== "admin" && r !== "super_admin") { dice("Las cifras del negocio solo las puede ver el administrador. Pídeselas a él."); return; }
+        if ((!cons.ok || COMPARA.test(norm(pregunta))) && await conIA()) return;
         if (!cons.ok) { dice(cons.falta === "periodo" ? "¿De qué período? Por ejemplo: «hoy», «ayer», «esta semana», «la semana pasada», «este mes» o «el mes pasado»." : `Hay más de un profesional con ese nombre (${(cons.candidatos || []).map((c) => c.name).join(", ")}). Escribe el nombre completo.`); return; }
         const c: ConsultaOti = cons.consulta;
         try {
@@ -367,9 +445,12 @@ export function OtiWidget() {
       // 1) ¿Es un pedido de cerrar dias?
       const pedido = entenderBloqueo(pregunta, todayInChile(), eq, user.id);
       if (pedido) {
+        if (!pedido.ok && await conIA()) return;
         responderCierre(pedido, pregunta);
         return;
       }
+      // Lo demás: si no está preguntando «cómo» o «dónde», quiere que se haga (o que se le diga): lo ve la IA.
+      if (!esPreguntaDeUso(pregunta) && await conIA()) return;
       // 2) Ayuda
       const res = buscarAyuda(pregunta);
       if (res.length > 0) {
@@ -377,6 +458,9 @@ export function OtiWidget() {
         setMsgs((m) => [...m, { de: "oti", tipo: "ayuda", entrada: res[0].entrada }]);
         return;
       }
+      if (await conIA()) return;
+      // Se anota lo que no entendió (sin teléfonos, correos ni quién fue) para mejorarlo con lo que de verdad piden.
+      if (!duda) { try { void fetch("/api/oti/sin-respuesta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: pregunta, pagina: window.location.pathname }) }).catch(() => {}); } catch {} }
       // 3) No se: en vez de rendirse, pregunta y junta las respuestas.
       if (duda) {
         const junto = `${duda.texto}. ${pregunta}`;
@@ -575,7 +659,7 @@ export function OtiWidget() {
               <img src="/oti.webp" alt="" className="h-10 w-10 rounded-full border border-brand-blue/30 object-cover" />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold text-brand-dark dark:text-gray-100">Oti</p>
-                <p className="text-[11px] text-brand-gray">Asistente de tareas pequeñas</p>
+                <p className="text-[11px] text-brand-gray">{iaActiva ? "Asistente inteligente" : "Asistente de tareas pequeñas"}</p>
               </div>
               {msgs.length > 1 && <button type="button" onClick={borrarHistorial} className="rounded-lg px-2 py-1 text-[11px] text-brand-gray hover:bg-gray-100 dark:hover:bg-gray-800" title="Borra la conversación guardada en este navegador">Borrar historial</button>}
               <button type="button" onClick={() => { setAbierto(false); ocultarOti(); }} className="rounded-lg px-2 py-1 text-[11px] text-brand-gray hover:bg-gray-100 dark:hover:bg-gray-800" title="Oculta la burbuja; puedes volver a abrirlo desde el menú">Ocultar</button>
@@ -586,7 +670,7 @@ export function OtiWidget() {
               {msgs.map((m, i) => {
                 if (m.tipo === "texto") return (
                   <div key={i} className={`flex ${m.de === "yo" ? "justify-end" : "justify-start"}`}>
-                    <p className={`max-w-[85%] whitespace-pre-line rounded-2xl px-3 py-2 text-sm ${m.de === "yo" ? "bg-brand-blue text-white" : "bg-gray-100 text-brand-dark dark:bg-gray-800 dark:text-gray-100"}`}>{m.texto}</p>
+                    <p className={`max-w-[85%] whitespace-pre-line rounded-2xl px-3 py-2 text-sm ${m.de === "yo" ? "bg-brand-blue text-white" : "bg-gray-100 text-brand-dark dark:bg-gray-800 dark:text-gray-100"}`}>{i === 0 && iaActiva ? SALUDO_IA : m.texto}</p>
                   </div>
                 );
                 if (m.tipo === "ayuda") return (
@@ -707,6 +791,7 @@ export function OtiWidget() {
                     ) : <p className="text-xs text-brand-gray">{m.estado === "deshecho" ? "Deshecho." : "Sin cambios."}</p>}
                   </div>
                 );
+                if (m.tipo === "propuesta") return <PropuestaCard key={i} p={m.p} estado={m.estado} seDeshace={!!m.seDeshace} ocupado={ocupado} onAccion={(a) => accionIA(m.p.id, a)} />;
                 if (m.tipo === "diaExtra") return (
                   <DiaExtraCard key={i} pedido={m.pedido} onVerCalendario={(f) => { window.dispatchEvent(new CustomEvent("calendario-ir", { detail: f })); router.push(`/dashboard/calendario?fecha=${f}`); setAbierto(false); }} />
                 );
@@ -742,13 +827,14 @@ export function OtiWidget() {
                   </div>
                 );
               })}
+              {pensando && <p role="status" className="w-fit animate-pulse rounded-2xl bg-gray-100 px-3 py-2 text-sm text-brand-gray dark:bg-gray-800">Un segundo, lo estoy viendo…</p>}
               {soporte && <ReporteSoporte pregunta={soporte.pregunta} onCerrar={() => setSoporte(null)} onEnviado={() => { setSoporte(null); setMsgs((m) => [...m, { de: "oti", tipo: "texto", texto: "Listo: envié tu reporte a soporte. Te contactarán al número que dejaste." }]); showToast("Reporte enviado a soporte", "success"); }} />}
               <div ref={fin} />
             </div>
 
             {msgs.length === 1 && (
               <div className="flex flex-wrap gap-2 px-4 pb-2">
-                {SUGERENCIAS.filter((s) => !(s as any).soloAdmin || esAdmin).map((s) => <button key={s.titulo} type="button" onClick={() => { setTexto(s.frase); setTimeout(() => { const el = campo.current; if (el) { el.focus(); const n = s.frase.length; el.setSelectionRange(n, n); } }, 0); }} className="rounded-full border border-gray-200 px-3 py-1 text-[11px] font-semibold text-brand-gray hover:border-brand-blue/40 dark:border-gray-700">{s.titulo}</button>)}
+                {(iaActiva ? [...SUGERENCIAS_IA, ...SUGERENCIAS] : SUGERENCIAS).filter((s) => !(s as any).soloAdmin || esAdmin).map((s) => <button key={s.titulo} type="button" onClick={() => { setTexto(s.frase); setTimeout(() => { const el = campo.current; if (el) { el.focus(); const n = s.frase.length; el.setSelectionRange(n, n); } }, 0); }} className="rounded-full border border-gray-200 px-3 py-1 text-[11px] font-semibold text-brand-gray hover:border-brand-blue/40 dark:border-gray-700">{s.titulo}</button>)}
               </div>
             )}
             {texto.trim().length >= 2 && (ideasCierre.length > 0 || ideasAyuda.length > 0) && (

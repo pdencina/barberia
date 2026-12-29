@@ -116,3 +116,7 @@ Cambios de datos hechos con OK de Nico: 2.138 clientes de Levels marcados como "
 
 - 2026-12-26 · Claude · `claude/totem-cancelar-cabecera`: cancelar cobros en la máquina fallaba SIEMPRE desde ad4c659 (MP exige X-Idempotency-Key). Ahora va con llave única y `x-allow-cancelable-status: at_terminal`; 202 se confirma consultando.
 - Antes de un cobro nuevo se cancelan los abandonados (3-30 min) de esa máquina. test-totem-cancelar.ts OK; test-kiosk-terminal.ts tiene 10 fallas previas (desactualizado). No probado en máquina real.
+
+- 2026-12-29 · Claude · `claude/oti-inteligente`: Oti con IA y herramientas acotadas (agenda, citas, bloqueos, día extra, notas, cifras). Apagado por defecto; migración 230 aplicada en pruebas y producción. Guía: `docs/OTI-INTELIGENTE.md`.
+- La IA propone, el servidor ejecuta con el «sí» y se deshace. Arreglado: «bloquea mañana de 3 a 5» cerraba el día completo.
+- Probado con modelo simulado (`scripts/test-oti-ia.ts`); falta probar el modelo real y encender en Estudio Levels.
