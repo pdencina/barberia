@@ -15,7 +15,9 @@ Encargo de Nico: cerrar más ventas (cortes y curso), botones, investigar cómo 
 - **Migración 227:** probada en pruebas. **En producción falta aplicarla**; sin ella todo funciona, pero no se cuentan los toques ni aparece el interruptor «Recordar curso».
 
 - **Parte 0. Investigación:** `docs/agente/INVESTIGACION-CONECTAR-WHATSAPP.md`.
+- **Mensajes:** filtros «Te necesitan», «Conversaciones», «Curso», «Citas» y «Solo confirmaciones» (343 de 457 personas solo habían tocado botones de confirmación y tapaban a las demás); la búsqueda revisa todos los chats (antes solo los últimos 1.000 mensajes); se ven los botones que recibió y tocó el cliente; respuestas guardadas para contestar; «🔥 Quiere su cupo» arriba. Vista en celular y escritorio con datos inventados.
+- Dato: de 58 veces que se dijo «lo confirmo con el equipo», 14 tuvieron respuesta escrita desde re-booking (mediana 38 minutos). El resto pudo contestarse desde el celular o no contestarse.
 
 ## Falta
-- Sección Mensajes y otros negocios.
+- Otros negocios.
 - Ojo: el curso parte el 4 de enero de 2027. Al abrir otra fecha hay que cambiar `curso-datos.ts`, `textoResumenCurso()` y el contexto del agente.
