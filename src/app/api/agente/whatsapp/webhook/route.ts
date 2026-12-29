@@ -21,6 +21,8 @@ import { anotarTokens, sinTokens } from "@/lib/agente/tokens-negocio";
 import { armarSistema, cacheActivo, leerUso, lineaUso, lineaError } from "@/lib/agente/ia-cache";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { crearComprension } from "@/lib/agente/comprender-negocio";
+import { cerebroActivo, consultarCerebro } from "@/lib/agente/cerebro-negocio";
+import { citasPorTelefono } from "@/lib/agente/citas-telefono";
 import { getResendClient } from "@/lib/resend-client";
 import { TEXTOS_DERIVADOS } from "@/lib/agente/derivacion";
 import { TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO, botonesDeConsulta, avisoDeConsulta, avisoDeImagen, sistemaRedactor, ORDEN_SABER_CHAT, MAX_PREGUNTA } from "@/lib/agente/consultas";
@@ -76,6 +78,13 @@ const handlers = () => crearManejadoresWebhook({
       derivacionesRecientes: async (tenantId, contactHash) => {
         const r = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").in("texto", [TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO, ...TEXTOS_DERIVADOS]).gte("created_at", new Date(Date.now() - 6 * 3600000).toISOString()).limit(5);
         return r.error ? 0 : (r.data?.length ?? 0);
+      },
+      cerebro: {
+        activo: (tenantId) => cerebroActivo(db, tenantId),
+        pensar: async (negocio, contactHash, telefono, texto, datos) => {
+          const r = await consultarCerebro(db, { tenantId: negocio.tenantId, contactHash, texto, datos, citas: () => citasPorTelefono(db, negocio.tenantId, telefono) });
+          return r === "sin_cupo" ? null : r;
+        },
       },
       comprender: (negocio, contactHash, texto) => crearComprension(db)(negocio.tenantId, contactHash, texto),
       cancelarChat: (negocio, telefono, contactHash) => {

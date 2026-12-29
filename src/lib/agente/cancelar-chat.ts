@@ -74,6 +74,14 @@ export async function ofrecerCancelar(ahoraPared: string, ops: OperacionesCancel
   return { texto: `Gracias por avisarnos 🙌 Tienes hora ${hora}.\n\nSi quieres que la cancele, responde *cancelar*.` };
 }
 
+/** Cuando quien entendió que quiere cancelar fue la IA: nunca se cancela en este paso, siempre se muestra la hora y se espera su «cancelar». */
+export async function proponerCancelar(ahoraPared: string, ops: OperacionesCancelar): Promise<RespuestaCancelar> {
+  const c = await ops.citas(), hoy = ahoraPared.slice(0, 10);
+  if (c.length === 1) return { texto: `Tienes hora ${describir(c[0], hoy)}.\n\nSi quieres que la cancele, responde *cancelar*. Si prefieres moverla, responde *cambiar mi hora*.` };
+  if (c.length === 0) { const r = await ofrecerCancelar(ahoraPared, ops); if (r) return r; }
+  return cancelarPorChat(null, ahoraPared, ops);
+}
+
 // Cambiar la hora escribiéndolo. No es destructivo: la anterior se cancela recién cuando la nueva queda creada.
 const CAMBIO = /\b(?:cambiar|cambio|cambiarme|mover|moverla|modificar|reagendar|reprogramar|postergar)\b(?: (?:mi|la|de|una|el dia de (?:mi|la)))? (?:hora|cita|reserva)\b|\b(?:reagendar|reagendarme|reprogramar)\b/;
 const NO_CAMBIO = /\bya\b|\bno (?:quiero|necesito|voy a) (?:cambiar|reagendar|modificar|mover|reprogramar)\b|\b(?:precio|cuesta|cobran|abono)\b/;
