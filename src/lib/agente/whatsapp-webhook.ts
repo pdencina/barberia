@@ -22,6 +22,7 @@ import { manejarAdmin, pideHorario, conAvisos, type OperacionesAdmin } from "./a
 import { manejarConsultaAdmin, botonesDeConsulta, esBotonDeConsulta, TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO, TEXTO_IMAGEN_CLIENTE, type OperacionesConsulta } from "./consultas";
 import type { Decision } from "./comprension";
 import type { ResultadoCerebro } from "./cerebro";
+import { pideDatosTransferencia, datosBancarios, textoTransferencia, conDatosBancarios, esTextoTransferencia } from "./transferencia";
 import { directaDelCurso, respuestaDelCurso, pideTodoElCurso, TEXTO_CURSO_QUE_SABER } from "./curso-datos";
 import { manejarAprendizaje, botonesDeAprender, esBotonDeAprender, type OperacionesAprender } from "./aprender-whatsapp";
 import { respuestaDeAtraso, atrasoSobreElMargen, AVISO_ATRASO_LARGO } from "./atraso";
@@ -471,12 +472,19 @@ export function crearManejadoresWebhook(config: {
                       if (tocoOpcion) curso = false;
                       else if (curso && chat && !otroTema && senalCurso(text) !== "curso") { try { if (await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora())) curso = false; } catch { /* sin memoria */ } }
                     }
+                    const banco = datosBancarios(datosNegocio);
                     if (curso) {
                       if (chat && !otroTema) { try { if (await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora())) await chat.borrarEstado(n.tenantId,p.remitenteHash); } catch { /* sin memoria */ } }
                       const avisar = async (motivo: string) => { if (!deps.consultas) return false; try { return await deps.consultas.abrir(n,p.remitenteHash,para,motivo.slice(0,300)); } catch { return false; } };
                       const op = opcionMenu(text), video = enlacesPedidos(text,datosNegocio?.negocio.linkReserva);
                       const archivo = deps.archivos && text.split(/\s+/).filter(Boolean).length <= 10 ? (deps.archivos.pedidos(text,datosNegocio?.negocio.linkReserva) as any[])[0] : undefined;
-                      if (op === 2 || pideTodoElCurso(text)) respuestaFaq = textoResumenCurso();
+                      if (banco && !pideHumano(text) && pideDatosTransferencia(text,true)) {
+                        // Pidió los datos para transferir: se le dan aquí mismo.
+                        respuestaFaq = textoTransferencia(banco,true);
+                        if (quiereInscribirse(text)) await avisar(`🔥 CURSO, quiere inscribirse: ${text}`);
+                        await contar("respuestas_automaticas");
+                      }
+                      else if (op === 2 || pideTodoElCurso(text)) respuestaFaq = textoResumenCurso();
                       else if (esSoloSaludo(text)) respuestaFaq = textoCurso();
                       else if (!/[a-záéíóúüñ0-9]/i.test(text)) respuestaFaq = TEXTO_CURSO_QUE_SABER; // "????"
                       else if (pideInfoCursoGeneral(text) && /\b(info\w*|saber|conocer|detalles?)\b/.test(normalizar(text))) respuestaFaq = textoResumenCurso();
@@ -509,7 +517,13 @@ export function crearManejadoresWebhook(config: {
                           await contar("derivadas_persona");
                         }
                       }
+                      if (respuestaFaq !== null) respuestaFaq = conDatosBancarios(respuestaFaq,banco);
                       reiniciado = true;
+                    }
+                    // Lo mismo fuera del curso (no toca una reserva en curso).
+                    if (!reiniciado && banco && tipo === "desconocido" && entradaTexto && !esBoton && !pideHumano(text) && pideDatosTransferencia(text)) {
+                      respuestaFaq = textoTransferencia(banco,false); reiniciado = true;
+                      await contar("respuestas_automaticas");
                     }
                     // 0) "menú", "volver" o un saludo suelto: se sale de cualquier reserva en curso y se empieza de cero.
                     if (!reiniciado && deps.conMenu && tipo === "desconocido" && (esVolver(text) || esSoloSaludo(text))) {
@@ -913,7 +927,7 @@ export function crearManejadoresWebhook(config: {
                     for (const a of lista) { await deps.archivos.enviar(n,para,a); await guardar("saliente","archivo",`[archivo enviado: ${String((a as any)?.nombre ?? "documento")}]`); } } catch { /* el texto ya salió; el archivo es un extra */ }
                   }
                   // Tras una respuesta del curso, la lista de lo que suele querer ver el cliente: camino directo, sin preguntas abiertas.
-                  if (deps.responderLista && !derivarChat && p.tipo !== "button" && respuestaFaq !== TEXTO_AL_CLIENTE && !esTextoCurso(respuestaFaq) && (DEL_CURSO.test(respuestaFaq) || DEL_CURSO.test(consulta)) && !esTextoMenu(respuestaFaq)) {
+                  if (deps.responderLista && !derivarChat && p.tipo !== "button" && respuestaFaq !== TEXTO_AL_CLIENTE && !esTextoCurso(respuestaFaq) && !esTextoTransferencia(respuestaFaq) && (DEL_CURSO.test(respuestaFaq) || DEL_CURSO.test(consulta)) && !esTextoMenu(respuestaFaq)) {
                     try { if (await habilitado(false)) await deps.responderLista(n,para,listaDeCurso(TITULO_CURSO_SEGUIR)); } catch { /* la respuesta ya salió */ }
                   }
                   if (deps.responderLista && !derivarChat && p.tipo !== "button" && esRespuestaManicure(respuestaFaq)) {
