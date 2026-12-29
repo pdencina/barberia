@@ -77,6 +77,7 @@ async function main() {
   // 6. Precio: la respuesta y, enseguida, horas para tocar.
   for (const t of ["Hola que valor tiene", "Cuanto cuesta el corte de cabello?", "precio"]) { const c = chat(), r = await c.escribe(t); assert.match(r, /17\.000/, `${t} :: ${r}`); assert.match(r, /1\. \*13:00\* con /, `${t} :: ${r}`); assert.equal(c.consultas.length, 0, t); }
   { const c = chat(), r = await c.escribe("cuanto vale el curso de barberia"); assert.ok(!/1\. \*13:00\*/.test(r), "del curso no se ofrecen cortes"); }
+  { const c = chat({ cerebro: () => ({ tipo: "preguntar", texto: "¿Qué valor?" }) }), r = await c.escribe("Hola que valor tiene"); assert.equal(c.pensados.length, 0); assert.match(r, /17\.000[\s\S]*1\. \*13:00\*/, "con la IA encendida también da el precio altiro"); }
   // 7. Seguimientos de hora.
   {
     const c = chat(); await c.escribe("quiero reservar"); let r = await c.escribe("4 de la tarde ?"); assert.match(r, /15:15|16:45/); assert.match(r, /1\. /);

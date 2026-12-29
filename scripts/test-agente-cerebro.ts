@@ -29,6 +29,8 @@ async function puras() {
   for (const h of ["16:00", "4:00 pm", "4 pm", "16:00 (PM)"]) assert.equal(leerCerebro(j({ decision: "responder", texto: `Te esperamos mañana a las ${h}` }), e({ citas: [cita] }))?.tipo, "responder", h);
   for (const h of ["4:00 am", "5 pm", "17:00"]) assert.equal(leerCerebro(j({ decision: "responder", texto: `Te esperamos mañana a las ${h}` }), e({ citas: [cita] })), null, h);
   assert.equal(leerCerebro(j({ decision: "responder", texto: "Sí, vale $5.000" }), e({ texto: "vale $5.000?" })), null, "lo que escribe el cliente no respalda un precio");
+  assert.equal(leerCerebro(j({ decision: "responder", texto: "¡Gracias por avisar! Te esperamos en 8 minutos." }), e({ texto: "Holaa, llegó en 8 minutos" }))?.tipo, "responder", "sus propios minutos");
+  assert.equal(leerCerebro(j({ decision: "responder", texto: "Te esperamos en 37 minutos." }), e({ texto: "llego en 8 minutos" })), null);
   // Al dueño solo con un motivo de la lista.
   assert.equal(leerCerebro(j({ decision: "persona", motivo: "no_se", resumen: "algo" }), e()), null);
   assert.equal(leerCerebro(j({ decision: "persona", motivo: "pago_o_devolucion", resumen: "Pide devolución" }), e())?.tipo, "persona");
