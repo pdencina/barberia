@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Download, Users } from "lucide-react";
 import { PageHeader, Panel } from "@/components/ui/premium";
+import AnunciosPanel from "./anuncios-panel";
 import EnvioMasivoPanel from "./envio-masivo-panel";
 
 type Estado = "nuevo" | "contactado" | "descartado";
@@ -38,6 +39,7 @@ export default function InteresadosPage() {
     <div className="space-y-4">
       <PageHeader title="Interesados" subtitle="Todas las personas que escribieron por WhatsApp, aunque no hayan reservado. Esta lista no se borra sola." />
       {error && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+      <AnunciosPanel />
       <EnvioMasivoPanel />
       <Panel title={`${filas?.length ?? 0} personas`} subtitle="Para escribirles promociones, deben haberte dado permiso (marca «Acepta promociones»). Quien pidió no ser contactado queda excluido.">
         <div className="flex flex-wrap items-center gap-2">
