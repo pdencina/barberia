@@ -89,7 +89,7 @@ async function flujo() {
   r = await conversacion("se podrá mañana tipo cinco", { tipo: "accion", accion: "ver_horas", consulta: "tienen horas con Nico Pérez mañana a las 17:00" });
   assert.match(r.enviados[0], /Nico/); assert.equal(r.estados[0]?.etapa, "oferta", "queda lista para reservar"); assert.equal(r.consultas.length, 0);
   r = await conversacion("es que al final me salió otra cosa", { tipo: "accion", accion: "cancelar" });
-  assert.match(r.enviados[0], /responde \*cancelar\*/); assert.equal(r.canceladas, 0);
+  assert.match(r.enviados[0], /¿Quieres cancelarla\?/); assert.equal(r.canceladas, 0);
   r = await conversacion("podré ir un poco antes", { tipo: "accion", accion: "cambiar" });
   assert.equal(r.enviados.length, 1); assert.equal(r.canceladas, 0);
   r = await conversacion("estamos aca abajito", { tipo: "accion", accion: "llego" });

@@ -103,7 +103,7 @@ async function pruebasDisponibilidad(){
     mu=await menu("asdfgh");
     check("menu: lo que no se entiende pide elegir una opción",mu.sent[0].startsWith("No entendí lo que me escribes.")&&mu.sent[0].includes("2. Quiero información del curso.")&&mu.notices.length===0);
     mu=await menu("4");
-    check("menu: la opción 4 deriva a una persona",mu.sent[0].startsWith("Perfecto. Escribe tu consulta")&&mu.notices.length===1);
+    check("menu: la opción 4 muestra lo que más se necesita, sin avisar a nadie",mu.sent[0].startsWith("Claro, ¿qué necesitas?")&&/7\. Tengo otra pregunta/.test(mu.sent[0])&&mu.notices.length===0);
     mu=await menu("3");
     check("menu: la opción 3 entrega horario, dirección y precio",mu.sent[0].startsWith("*Precios*\n• Corte A: *$10.000*")&&mu.sent[0].includes("\n\n*Horario*\n• ")&&mu.sent[0].includes("\n\n*Dirección*\n")&&mu.notices.length===0);
     let consultaIA="";
@@ -124,7 +124,7 @@ async function pruebasDisponibilidad(){
       mu=await menu("hola buenas tardes quisiera saber si hacen peinados para novias",tel);
       check("piloto: la derivación da el teléfono real con enlace wa.me",/^Para esto te atiende una persona del equipo\.\n\nEscríbenos por WhatsApp al \+56 9 4266 6172 y te ayudamos:\nhttps:\/\/wa\.me\/56942666172$/.test(mu.sent[0])&&mu.notices.length===1);
       mu=await menu("4",tel);
-      check("piloto: la opción 4 también da el teléfono real",mu.sent[0].includes("https://wa.me/56942666172")&&mu.sent[0].startsWith("Perfecto, para otras consultas")&&mu.notices.length===1);
+      check("piloto: la opción 4 muestra las opciones",mu.sent[0].startsWith("Claro, ¿qué necesitas?")&&mu.notices.length===0);
       mu=await menu("hola buenas tardes quisiera saber si hacen peinados para novias",(f:any)=>{(f.deps as any).derivarAlTelefono=true;});
       check("piloto: sin teléfono válido se usa el texto de siempre",mu.sent[0]==="Te contactará una persona."); }
     mu=await (async()=>{const x=armar(undefined);await enviar(x.f,"hola");return x.f;})();

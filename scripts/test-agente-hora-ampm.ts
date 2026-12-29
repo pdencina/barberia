@@ -15,6 +15,6 @@ for (const [a, b] of [
 
 const of = (...x: [string, string][]) => ({ horaExacta: null, opciones: [], sugeridas: x.map(([hora, nombre], i) => ({ id: String(i), nombre, duracionMin: 45, fecha: "2026-12-30", hora })) }) as any;
 const l = listaDeHoras(of(["06:00", "Nico Levels"], ["19:00", "Javier Demo"], ["20:15", "Maximiliano Demo"]), "2026-12-29")!;
-assert.deepEqual(l.filas.map((f) => f.title), ["06:00 AM · Nico", "19:00 PM · Javier", "20:15 PM · Maximil…"].map((t, i) => (i === 2 ? l.filas[2].title : t)));
-assert.match(l.filas[2].title, /^20:15 PM · Maximi/); assert.equal(botonesDeLista(l)?.length, 3, "siguen siendo botones aunque el nombre sea largo");
+assert.deepEqual(l.filas.map((f) => f.title), ["06:00 AM · Nico", "19:00 PM · Javier", "Otro día u hora"]);
+const largo = listaDeHoras(of(["20:15", "Maximiliano Demo"]), "2026-12-29")!; assert.match(largo.filas[0].title, /^20:15 PM · Maximi/); assert.equal(botonesDeLista(largo)?.length, 2); assert.equal(botonesDeLista(l)?.length, 3, "siguen siendo botones aunque el nombre sea largo");
 console.log("hora AM/PM: OK");

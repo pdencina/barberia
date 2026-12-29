@@ -4,12 +4,12 @@ import { multiPreguntaActivo, responderPartes } from "./multi-pregunta";
 import { responderFaq, normalizar, type DatosFaq } from "./faq-fija";
 const INTENCION_AGENDAR = /\b(agendar|agendame|agendarme|reservar|reservame|reserva|agenda|confirmo|quiero)\b/;
 import { conLlamadaAReservar, DE_QUIMICOS, TEXTO_CTA } from "./cta";
-import { esRisa, TEXTO_RISA, esTextoMenu, listaDeMenu, textoDerivacionTelefono, pideHumano, pideCambio, textoCambio, textoNoTexto, esCierreConversacion, textoDeCierre, esAfirmativoSuelto, TEXTO_AFIRMATIVO_SUELTO, esTextoCurso, textoResumenCurso, listaDeCurso, textoCurso, textoDeBoton, pideInfoCursoGeneral, TITULO_CURSO_SEGUIR, esAutorespuestaAjena } from "./menu";
+import { esRisa, TEXTO_RISA, esTextoMenu, listaDeMenu, textoDerivacionTelefono, pideHumano, pideCambio, textoCambio, textoNoTexto, esCierreConversacion, textoDeCierre, esAfirmativoSuelto, TEXTO_AFIRMATIVO_SUELTO, esTextoCurso, textoResumenCurso, listaDeCurso, textoCurso, textoDeBoton, pideInfoCursoGeneral, esAutorespuestaAjena } from "./menu";
 import { DEL_CURSO } from "./cta";
 import { senalCurso, enConversacionDeCurso, quiereInscribirse, TEXTO_CURSO_SI, TEXTO_CURSO_PENDIENTE, TEXTO_CURSO_NUMERO, esNumeroEnCurso } from "./curso";
 import { negocioConArchivos } from "./archivos";
 import { enlacesPedidos } from "./archivos";
-import { opcionMenu, esSaludo, esSoloSaludo, esVolver, esConsultaLarga, textoMenu, infoGeneral, CONSULTA_POR_OPCION, RESPUESTA_OTRAS } from "./menu";
+import { opcionMenu, esSaludo, esSoloSaludo, esVolver, esConsultaLarga, textoMenu, infoGeneral, CONSULTA_POR_OPCION } from "./menu";
 import { manejarReservaChat, listaDeHoras, cuerpoConBotones, VIGENCIA_MIN, type EstadoChat, type CampoIndicador, type ResultadoCreacion, type ListaReserva } from "./reserva-chat";
 import { responderPrecioServicio } from "./precio-servicio";
 import { listaDePrecios, pideListaDePrecios } from "./lista-precios";
@@ -24,7 +24,7 @@ import { manejarConsultaAdmin, botonesDeConsulta, esBotonDeConsulta, TEXTO_AL_CL
 import type { Decision } from "./comprension";
 import type { ResultadoCerebro } from "./cerebro";
 import { pideDatosTransferencia, datosBancarios, textoTransferencia, conDatosBancarios, esTextoTransferencia } from "./transferencia";
-import { directaDelCurso, respuestaDelCurso, pideTodoElCurso, TEXTO_CURSO_QUE_SABER } from "./curso-datos";
+import { directaDelCurso, respuestaDelCurso, pideTodoElCurso, TEXTO_CURSO_QUE_SABER, TEXTO_PAGO_TARJETA } from "./curso-datos";
 import { manejarAprendizaje, botonesDeAprender, esBotonDeAprender, type OperacionesAprender } from "./aprender-whatsapp";
 import { respuestaDeAtraso, atrasoSobreElMargen, AVISO_ATRASO_LARGO } from "./atraso";
 import { pideCambiar, cambiarPorChat, pideCancelar, cancelarPorChat, ofrecerCancelar, proponerCancelar, type OperacionesCancelar, type RespuestaCancelar } from "./cancelar-chat";
@@ -37,6 +37,7 @@ import { diceConfirmarHora, respuestaConfirmaHora, pideCotizacionSinDetalle, pre
 import { nombreTrasSuHora } from "./mensaje-suelto";
 import { intencionDeDerivacion, esManipulacion, TEXTO_DERIVADO } from "./derivacion";
 import { anunciosDelAviso } from "./embudo-anuncios";
+import { armarOpciones, botonesTrasCurso, claveDeBoton, esBotonDeAgenda, filaPorNumero, horasDeUno, opcionesCancelar, pideOtraHora, opcionesCupo, opcionesDeDia, opcionesDeProfesional, opcionesDudaCurso, opcionesOtras, TEXTO_CUENTAME, type Opciones } from "./botones";
 import { origenesDelAviso, aceptaPromociones, TEXTO_ACEPTA_PROMOCIONES } from "./interesados";
 import { responderAviso, tipoDeAviso, estaAfuera } from "./aviso-cliente";
 import { pideAgregarCejas, agregarCejas, type OperacionesAgregar } from "./agregar-servicio";
@@ -152,6 +153,8 @@ export interface DependenciasWebhook {
   };
   /** Botón «Modificar mi cita»: valida el plazo (más de 3 h), anota qué cita se reemplaza y devuelve qué decirle al cliente. */
   modificarCita?: (c: { tenantId: string; clienteId: string; referenciaRecordatorio: string; contactHash: string }) => Promise<{ texto: string }>;
+  /** Cuenta cuántas veces se toca cada botón (migración 227). Sin quién ni cuándo exacto. */
+  contarBoton?: (tenantId: string, boton: string, ahora: number) => Promise<void>;
   accion: (tipo: "confirmar" | "cancelar", c: { tenantId: string; clienteId: string; referenciaRecordatorio: string }) => Promise<ResultadoAccionCita>;
   responder: (negocio: NegocioWebhook, para: string, texto: string) => Promise<unknown>;
   // Archivos (malla del curso, folletos): se envían después del texto cuando el cliente los pide. Opcional.
@@ -224,7 +227,7 @@ export function crearManejadoresWebhook(config: {
           try {
             const p = entry.persistible, textoRecibido = entry.memoria.leerTexto(), para = entry.memoria.leerRemitente();
             // Botones y listas llegan como su id: se traducen al texto que el flujo ya entiende.
-            const textoBoton = textoDeBoton(p.tipo, textoRecibido), esBoton = textoBoton !== null, textoPropio = textoBoton ?? textoRecibido;
+            const textoBoton = textoDeBoton(p.tipo, textoRecibido), tocoBoton = textoBoton !== null, textoPropio = textoBoton ?? textoRecibido;
             if (!para) { totals.omitidos++; continue; }
             const eventKey = crearClaveEventoEntrante({tenantId:n.tenantId,referenciaProveedor:p.id});
             // No se guarda texto: HMAC evita diccionarios de frases frecuentes sobre el hash.
@@ -248,7 +251,7 @@ export function crearManejadoresWebhook(config: {
             };
             const medioEntrante = entry.memoria.leerMedio();
             // De una foto o documento solo se guarda el número de Meta, para poder mostrarlo en la pantalla de conversaciones.
-            await guardar("entrante", tipoEntrante(p.tipo, esBoton), medioEntrante && !(typeof textoPropio === "string" && textoPropio.trim()) ? `[${medioEntrante.tipo === "image" ? "imagen" : "documento"}:${medioEntrante.id}]` : textoEntrante(p.tipo, typeof textoPropio === "string" ? textoPropio : null));
+            await guardar("entrante", tipoEntrante(p.tipo, tocoBoton), medioEntrante && !(typeof textoPropio === "string" && textoPropio.trim()) ? `[${medioEntrante.tipo === "image" ? "imagen" : "documento"}:${medioEntrante.id}]` : textoEntrante(p.tipo, typeof textoPropio === "string" ? textoPropio : null));
             // Varios mensajes cortos seguidos se contestan juntos. Fuera de eso: botones, el número del dueño y una reserva en curso (cada paso se responde solo).
             let unido = textoPropio;
             if (deps.juntar && p.tipo === "text" && typeof textoPropio === "string" && !p.context_id) {
@@ -262,7 +265,28 @@ export function crearManejadoresWebhook(config: {
                 }
               } catch { unido = textoPropio; }
             }
-            const text = unido, tipo = clasificarRespuestaCliente(text);
+            // Responde con el número a una lista de opciones: vale lo mismo que tocarla.
+            let porNumero: string | null = null;
+            if (p.tipo === "text" && typeof unido === "string" && /^\s*\d{1,2}\s*[.)]?\s*$/.test(unido) && deps.ultimoMensajeAgente && deps.datosDelNegocio) {
+              try { porNumero = filaPorNumero(await deps.ultimoMensajeAgente(n.tenantId,p.remitenteHash,360),unido,ahoraChile(deps.ahora()).fecha,await deps.datosDelNegocio(n.tenantId)); } catch { porNumero = null; }
+            }
+            // «Otro día», «¿qué horas más tienes?», «otro profesional» justo después de ver horas: es lo mismo que tocar el botón (antes repetía la lista o avisaba al equipo).
+            if (!porNumero && p.tipo === "text" && deps.chat && deps.horasLibres && pideOtraHora(unido)) {
+              try { if ((await deps.chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()))?.etapa === "oferta") porNumero = pideOtraHora(unido); } catch { porNumero = null; }
+            }
+            const idBoton = porNumero ?? (tocoBoton ? String(textoRecibido) : null);
+            // Los botones de «Otras preguntas» son frases que el agente ya sabe contestar: siguen el camino de un mensaje escrito.
+            const esBoton = idBoton !== null && !/^o_/.test(idBoton);
+            const text = porNumero ? textoDeBoton("interactive",porNumero) ?? unido : unido;
+            // Un toque en «Otras preguntas» nunca se toma como la respuesta al recordatorio (cancelar pide siempre un segundo paso).
+            const tipo = idBoton && /^o_/.test(idBoton) ? "desconocido" : clasificarRespuestaCliente(text);
+            if (deps.contarBoton) {
+              try {
+                const e = idBoton && /^r[1-8]$/.test(idBoton) ? await deps.chat?.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()) : null;
+                const clave = idBoton ? claveDeBoton(idBoton,e?.etapa === "oferta" ? "hora" : e?.datos.confirmar ? "confirmar" : "datos") : p.tipo === "button" && ["confirmar","cancelar","modificar"].includes(tipo) ? `t_${tipo}` : null;
+                if (clave) await deps.contarBoton(n.tenantId,clave,deps.ahora());
+              } catch { /* contador: nunca frena la respuesta */ }
+            }
             // Negocio inactivo o suspendido: no se responde ni se avisa. Solo se conserva una baja pedida por el cliente.
             if (deps.negocioInactivo && await deps.negocioInactivo(n.tenantId)) {
               if (tipo === "no_quiero_mensajes") await deps.repo.guardarBaja(n.tenantId,p.remitenteHash);
@@ -293,6 +317,14 @@ export function crearManejadoresWebhook(config: {
               await deps.responder(n,para,body);
               await guardar("saliente","texto",body);
             };
+            // Opciones para tocar; si WhatsApp no las acepta, sale el mismo mensaje con las opciones numeradas.
+            const responderOpciones = async (o: Opciones) => {
+              if (deps.responderLista) { try { if (await habilitado(false)) { const r: any = await deps.responderLista(n,para,o.lista); if (r?.estado === "aceptado") { await guardar("saliente","lista",o.texto); return; } } } catch { /* sale como texto */ } }
+              await responder(o.texto);
+            };
+            // Tras «¿qué día y hora prefieres?» (cambiar su hora), los días van a un toque.
+            const conDias = async (t: string) => /Dime qué día y hora prefieres/.test(t) && deps.horasLibres && deps.chat
+              ? opcionesDeDia(deps.datosDelNegocio ? await deps.datosDelNegocio(n.tenantId).catch(() => null) : null,ahoraChile(deps.ahora()).fecha,ahoraChile(deps.ahora()).minutos,t.replace(/Dime qué día y hora prefieres[^]*?(?=Apenas quede)/,"¿Para cuándo la quieres? Elige abajo o escríbeme el día y la hora. ")) : null;
             // Número administrador (solo el registrado): sus comandos claros (ayuda, reporte, aviso:, avisos, borrar, guardar) los atiende manejarAdmin; lo demás se responde como a cualquier cliente.
             if (deps.admin && typeof text === "string" && (p.tipo === "text" || esBoton || esBotonDeConsulta(text) || esBotonDeAprender(text))) {
               let esAdmin = false;
@@ -354,7 +386,7 @@ export function crearManejadoresWebhook(config: {
                 if (refM) {
                   let m: { texto: string } | null = null;
                   try { m = await deps.modificarCita({tenantId:n.tenantId,clienteId:refM.clienteId,referenciaRecordatorio:refM.registroId,contactHash:p.remitenteHash}); } catch { m = null; }
-                  if (m) { totals.acciones++; await responder(m.texto); await deps.repo.terminar(n.tenantId,key,"procesado"); totals.procesados++; continue; }
+                  if (m) { totals.acciones++; const op = await conDias(m.texto); if (op) await responderOpciones(op); else await responder(m.texto); await deps.repo.terminar(n.tenantId,key,"procesado"); totals.procesados++; continue; }
                 }
               }
               if (tipo === "confirmar" || tipo === "cancelar") {
@@ -410,14 +442,15 @@ export function crearManejadoresWebhook(config: {
               } else {
                 let respuestaFaq: string | null = null;
                 let derivarChat = false;
-                let listaChat: ListaReserva | null = null;
+                let listaChat: ListaReserva | null = null, respaldo: string | null = null;
+                const mostrar = (o: Opciones) => { respaldo = o.texto; listaChat = o.lista; return o.lista.cuerpo; };
                 let datosMenu: DatosFaq | null = null;
                 let desdeMenu = false;
                 let recordarReserva: string | null = null, otroTema = false, ofrecerDespues = false, esListaPrecios = false, antesDeHoras: string | null = null;
                 let consulta: string = typeof text === "string" ? text : "";
                 const chat = deps.chat;
                 const contar = async (c: CampoIndicador) => { if (chat) { try { await chat.contar(n.tenantId,c,deps.ahora()); if (c === "ofertas_horas") await chat.vioHoras?.(n.tenantId,para); } catch { /* indicador: no debe romper la respuesta */ } } };
-                const entradaTexto = p.tipo === "text" || esBoton; // los botones del menú llegan como su texto equivalente
+                const entradaTexto = p.tipo === "text" || idBoton !== null; // los botones del menú llegan como su texto equivalente
                 if (entradaTexto && typeof text === "string" && deps.datosDelNegocio && (tipo === "desconocido" || chat)) {
                   // Solo una respuesta CITADA al recordatorio lo vincula. Un mensaje suelto ("hola", "tienen hora hoy", "Pablo a las 5") sigue el camino normal del agente:
                   // antes, durante 48 h después de recibir la confirmación, todo lo que escribía el cliente se trataba como respuesta al recordatorio y el agente dejaba de entenderlo.
@@ -427,16 +460,16 @@ export function crearManejadoresWebhook(config: {
                     const datosNegocio = await deps.datosDelNegocio(n.tenantId);
                     datosMenu = datosNegocio;
                     // Tocar un botón es una decisión nueva: se deja atrás cualquier reserva a medias.
-                    if (esBoton && chat && !/^r[1-8]$/.test(String(textoRecibido ?? ""))) {
+                    if (esBoton && chat && !/^r[1-8]$/.test(idBoton) && !esBotonDeAgenda(idBoton)) {
                       try {
                         // Tocó otra cosa del menú con la reserva casi lista: se le responde eso, pero su hora no se pierde.
-                        const enCurso = /^(?:m[2-5]|c_(?!menu))/.test(String(textoRecibido)) ? await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()) : null;
+                        const enCurso = /^(?:m[2-5]|c_(?!menu))/.test(idBoton) ? await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()) : null;
                         if (enCurso?.etapa === "datos") { otroTema = true; recordarReserva = `Tu hora con *${enCurso.datos.nombre}* a las *${horaAmPm(enCurso.datos.hora)}* sigue esperándote. ${enCurso.datos.confirmar ? "Responde *sí* y queda lista." : !enCurso.datos.cliente ? "Mándame tu nombre completo y seguimos." : !enCurso.datos.correo ? "Mándame tu correo y seguimos." : "Dime qué servicio quieres y queda lista."}`; }
                         else await chat.borrarEstado(n.tenantId,p.remitenteHash);
                       } catch { /* sin memoria: nada que borrar */ }
                     }
                     let reiniciado = false;
-                    const tocoOpcion = esBoton && /^r[1-8]$/.test(String(textoRecibido ?? "")); // una hora, un profesional o un servicio de la reserva
+                    const tocoOpcion = esBoton && /^r[1-8]$/.test(idBoton); // una hora, un profesional o un servicio de la reserva
                     let conCerebro = false;
                     // Lo que necesita la conversación de reserva, en un solo lugar.
                     const depsReserva = (toco: boolean) => ({
@@ -471,16 +504,52 @@ export function crearManejadoresWebhook(config: {
                         curso = enConversacionDeCurso(previos[previos.length - 1] === text ? previos : [...previos, text]);
                       } catch { curso = false; }
                       // Con una reserva casi lista, su nombre o correo son para esa reserva, no para el curso.
-                      if (tocoOpcion) curso = false;
+                      if (/^c_(?!menu)/.test(idBoton ?? "")) curso = true;
+                      else if (tocoOpcion || esBotonDeAgenda(idBoton) || /^o_|^m4$/.test(idBoton ?? "")) curso = false;
                       else if (curso && chat && !otroTema && senalCurso(text) !== "curso") { try { if (await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora())) curso = false; } catch { /* sin memoria */ } }
                     }
                     const banco = datosBancarios(datosNegocio);
+                    // Otro día, otra franja u otra persona: horas reales de lo que tocó, conservando el servicio que ya había elegido (o el de la hora que está cambiando).
+                    if (esBotonDeAgenda(idBoton) && chat && deps.horasLibres) {
+                      const ah = ahoraChile(deps.ahora());
+                      const [previo, cambiando] = await Promise.all([chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()).catch(() => null), chat.precargado ? chat.precargado(n.tenantId,p.remitenteHash,deps.ahora()).catch(() => null) : null]);
+                      if (idBoton === "h_mas") respuestaFaq = mostrar(opcionesDeDia(datosNegocio,ah.fecha,ah.minutos));
+                      else if (idBoton === "h_prof") {
+                        const fecha = previo?.etapa === "oferta" ? previo.datos.opciones[0]?.fecha ?? ah.fecha : ah.fecha;
+                        const ps = (datosNegocio?.profesionales ?? []).filter((x) => x.id).slice(0,15);
+                        const con = await Promise.all(ps.map(async (x) => { try { return (await conTiempoMaximo(deps.horasLibres!(x.id!,fecha,x.duracionMin ?? 45),4000)).slots.length ? x.id! : ""; } catch { return ""; } }));
+                        const o = opcionesDeProfesional(datosNegocio,con.filter(Boolean));
+                        respuestaFaq = o ? mostrar(o) : "Dime con quién te gustaría y qué día, y te busco horas.";
+                      } else {
+                        const quien = idBoton!.startsWith("q_") ? (datosNegocio?.profesionales ?? []).find((x) => x.id === idBoton!.slice(2)) : undefined;
+                        const servicioId = previo?.datos.servicioId ?? cambiando?.servicioId ?? undefined;
+                        let o: Awaited<ReturnType<typeof ofrecerHoras>> = null;
+                        if (quien || !idBoton!.startsWith("q_")) { try { o = await ofrecerHoras(quien ? `tienen horas con ${quien.nombre}` : text as string,servicioId); } catch { o = null; } }
+                        const deUno = quien && o?.lista ? horasDeUno(o.lista,quien.nombre) : null;
+                        if (deUno) respuestaFaq = mostrar(deUno);
+                        else if (o) { respuestaFaq = o.texto; listaChat = o.lista; }
+                        else respuestaFaq = mostrar(opcionesDeDia(datosNegocio,ah.fecha,ah.minutos,"No encontré horas para eso. ¿Probamos con otra opción?"));
+                      }
+                      reiniciado = true; await contar("respuestas_automaticas");
+                    }
+                    // «Otras preguntas»: lo que más se necesita, a un toque. Escribir también sirve.
+                    if (!reiniciado && idBoton === "o_persona") { respuestaFaq = textoDerivacionTelefono(datosNegocio,"Claro, te atiende una persona del equipo.") ?? TEXTO_CUENTAME; reiniciado = true; await contar("respuestas_automaticas"); }
                     if (curso) {
                       if (chat && !otroTema) { try { if (await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora())) await chat.borrarEstado(n.tenantId,p.remitenteHash); } catch { /* sin memoria */ } }
                       const avisar = async (motivo: string) => { if (!deps.consultas) return false; try { return await deps.consultas.abrir(n,p.remitenteHash,para,motivo.slice(0,300)); } catch { return false; } };
                       const op = opcionMenu(text), video = enlacesPedidos(text,datosNegocio?.negocio.linkReserva);
                       const archivo = deps.archivos && text.split(/\s+/).filter(Boolean).length <= 10 ? (deps.archivos.pedidos(text,datosNegocio?.negocio.linkReserva) as any[])[0] : undefined;
-                      if (banco && !pideHumano(text) && pideDatosTransferencia(text,true)) {
+                      if (idBoton === "c_cupo" || (!esBoton && quiereInscribirse(text) && text.split(/\s+/).length <= 8 && !/[?¿]|\bpero\b|transf|tarjeta|cuota|deposit/i.test(text))) {
+                        // Quiere su cupo: se cierra aquí mismo, y el equipo se entera para acompañar la venta.
+                        respuestaFaq = mostrar(opcionesCupo());
+                        await avisar(`🔥 CURSO, quiere inscribirse${esBoton ? " (tocó «Reservar mi cupo»)" : `: ${text}`}`); await contar("respuestas_automaticas");
+                      }
+                      else if (idBoton === "c_tarjeta") { respuestaFaq = TEXTO_PAGO_TARJETA; await contar("respuestas_automaticas"); }
+                      else if (idBoton === "c_transf") { respuestaFaq = banco ? textoTransferencia(banco,true) : respuestaDelCurso("como me inscribo al curso","whatsapp"); await contar("respuestas_automaticas"); }
+                      else if (idBoton === "c_mas" || idBoton === "c_otras") { respuestaFaq = mostrar(opcionesDudaCurso()); await contar("respuestas_automaticas"); }
+                      else if (idBoton === "c_nogracias") { respuestaFaq = "¡Sin problema! 🙌 Si más adelante te interesa, escríbeme por aquí."; await contar("respuestas_automaticas"); }
+                      else if (idBoton === "c_persona") { const ok = await avisar("CURSO, quiere hablar con el equipo (tocó el botón)"); respuestaFaq = ok ? "Listo 🙌 Le avisé al equipo y te escriben por aquí. Si quieres, adelántame tu duda." : TEXTO_CURSO_PENDIENTE; await contar("derivadas_persona"); }
+                      else if (banco && !pideHumano(text) && pideDatosTransferencia(text,true)) {
                         // Pidió los datos para transferir: se le dan aquí mismo.
                         respuestaFaq = textoTransferencia(banco,true);
                         if (quiereInscribirse(text)) await avisar(`🔥 CURSO, quiere inscribirse: ${text}`);
@@ -570,7 +639,7 @@ export function crearManejadoresWebhook(config: {
                           const enCurso = chat ? await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()) : null;
                           if (enCurso?.etapa !== "datos") {
                             const r = await cambiarPorChat(cambio.numero,paredSantiago(deps.ahora()),deps.cancelarChat(n,para,p.remitenteHash));
-                            respuestaFaq = r.texto; reiniciado = true;
+                            { const op = r.avisar ? null : await conDias(r.texto); respuestaFaq = op ? mostrar(op) : r.texto; } reiniciado = true;
                             if (chat) { try { await chat.borrarEstado(n.tenantId,p.remitenteHash); } catch { /* sin memoria */ } }
                             if (r.avisar && deps.consultas) { try { await deps.consultas.abrir(n,p.remitenteHash,para,`🚨 URGENTE, ${r.avisar}: ${text}`.slice(0,300),undefined,true); } catch { /* el aviso es un extra */ } }
                             await contar("respuestas_automaticas");
@@ -586,9 +655,9 @@ export function crearManejadoresWebhook(config: {
                           const estadoCancelar = chat ? await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()) : null;
                           if (!estadoCancelar) {
                             const ops = deps.cancelarChat(n,para), ahoraPared = paredSantiago(deps.ahora());
-                            const r: RespuestaCancelar | null = pedido ? await cancelarPorChat(pedido.numero,ahoraPared,ops,pedido.dia) : await ofrecerCancelar(ahoraPared,ops);
+                            const r: RespuestaCancelar | null = idBoton === "o_cancelar" ? await proponerCancelar(ahoraPared,ops) : pedido ? await cancelarPorChat(pedido.numero,ahoraPared,ops,pedido.dia) : await ofrecerCancelar(ahoraPared,ops);
                             if (r) {
-                              respuestaFaq = r.texto; reiniciado = true;
+                              { const op = r.avisar ? null : opcionesCancelar(r.texto); respuestaFaq = op ? mostrar(op) : r.texto; } reiniciado = true;
                               if (r.avisar && deps.consultas) { try { await deps.consultas.abrir(n,p.remitenteHash,para,`🚨 URGENTE, ${r.avisar}: ${text}`.slice(0,300),undefined,true); } catch { /* el aviso es un extra */ } }
                               await contar("respuestas_automaticas");
                             }
@@ -671,6 +740,12 @@ export function crearManejadoresWebhook(config: {
                           if (avisado) respuestaFaq = `${atraso}\n\n${AVISO_ATRASO_LARGO}`;
                         }
                         await contar("respuestas_automaticas");
+                      } else if (idBoton === "o_atraso") {
+                        // El negocio no tiene cargada una regla de espera: no se inventa, se le avisa al equipo.
+                        let ok = false;
+                        if (deps.consultas) { try { ok = await deps.consultas.abrir(n,p.remitenteHash,para,"🚨 URGENTE, avisa que viene con atraso (tocó el botón)",undefined,true); } catch { ok = false; } }
+                        respuestaFaq = ok ? "Gracias por avisar 🙌 Ya le dije al equipo y te responden por aquí." : "Gracias por avisar 🙌 Escríbeme cuántos minutos te faltan para llegar.";
+                        await contar("respuestas_automaticas");
                       }
                     }
                     if (chat && !reiniciado && !otroTema && respuestaFaq === null) {
@@ -717,7 +792,7 @@ export function crearManejadoresWebhook(config: {
                           if (!cambiando) {
                             const pared = paredSantiago(deps.ahora());
                             const r = d.accion === "cambiar" ? await cambiarPorChat(null,pared,deps.cancelarChat(n,para,p.remitenteHash)) : await proponerCancelar(pared,deps.cancelarChat(n,para));
-                            respuestaFaq = r.texto;
+                            { const op = d.accion === "cambiar" && !r.avisar ? await conDias(r.texto) : r.avisar ? null : opcionesCancelar(r.texto); respuestaFaq = op ? mostrar(op) : r.texto; }
                             if (chat) { try { await chat.borrarEstado(n.tenantId,p.remitenteHash); } catch { /* sin memoria */ } }
                             if (r.avisar) await avisar(`🚨 URGENTE, ${r.avisar}: ${text}`,true);
                             await contar("respuestas_automaticas");
@@ -729,12 +804,12 @@ export function crearManejadoresWebhook(config: {
                       // Respuesta a las opciones del menú: 1 reservar, 2 curso, 3 precios/horarios/ubicación, 4 una persona.
                       const op = opcionMenu(text);
                       const propia = opcionPropia(op, botonesValidos(datosNegocio?.botones));
-                      if (propia?.tipo === "otras") { respuestaFaq = (deps.derivarAlTelefono && textoDerivacionTelefono(datosNegocio,"Perfecto, para otras consultas te atiende una persona del equipo.")) || RESPUESTA_OTRAS; derivarChat = true; }
+                      if (propia?.tipo === "otras") { respuestaFaq = mostrar(opcionesOtras()); await contar("respuestas_automaticas"); }
                       else if (propia?.tipo === "boton" && propia.boton.respuesta) { respuestaFaq = propia.boton.respuesta; await contar("respuestas_automaticas"); }
                       else if (propia?.tipo === "boton") { consulta = propia.boton.titulo; desdeMenu = true; }
                       else if (propia?.tipo === "reservar") { consulta = CONSULTA_POR_OPCION[1]; desdeMenu = true; }
-                      else if (op === 4) { respuestaFaq = (deps.derivarAlTelefono && textoDerivacionTelefono(datosNegocio,"Perfecto, para otras consultas te atiende una persona del equipo.")) || RESPUESTA_OTRAS; derivarChat = true; }
-                      else if (op === 3 && infoGeneral(datosNegocio)) { const info = infoGeneral(datosNegocio) as string; respuestaFaq = deps.conCta ? conLlamadaAReservar(info,datosNegocio?.negocio.linkReserva) : info; await contar("respuestas_automaticas"); }
+                      else if (op === 4) { respuestaFaq = mostrar(opcionesOtras()); await contar("respuestas_automaticas"); }
+                      else if (op === 3 && infoGeneral(datosNegocio)) { const info = infoGeneral(datosNegocio) as string; respuestaFaq = deps.conCta ? conLlamadaAReservar(info,datosNegocio?.negocio.linkReserva) : info; ofrecerDespues = esListaPrecios = true; await contar("respuestas_automaticas"); }
                       else if (op === 2 || (op === null && pideInfoCursoGeneral(text))) { respuestaFaq = op === 2 && !negocioConArchivos(datosNegocio?.negocio.linkReserva) ? textoCurso() : textoResumenCurso(); await contar("respuestas_automaticas"); }
                       else if (op === 5) { respuestaFaq = textoManicure(); await contar("respuestas_automaticas"); } // sin reserva en curso, el 5 del menú es Manicure
                       else if (op !== null) {
@@ -904,7 +979,7 @@ export function crearManejadoresWebhook(config: {
                       } catch { /* sale la respuesta que había */ }
                     }
                     // Preguntó un precio (o la IA vio que quiere atenderse) y ya tiene su respuesta: se le muestran horas para que reserve de inmediato. Una vez por conversación.
-                    if (respuestaFaq !== null && chat && !reiniciado && !otroTema && !derivarChat && !listaChat && tipo === "desconocido" && !esBoton && respuestaFaq !== TEXTO_AL_CLIENTE
+                    if (respuestaFaq !== null && chat && !reiniciado && !otroTema && !derivarChat && !listaChat && tipo === "desconocido" && (!esBoton || ofrecerDespues) && respuestaFaq !== TEXTO_AL_CLIENTE
                       && (ofrecerDespues || (PREGUNTA_PRECIO.test(normalizar(text)) && /\$\s?\d/.test(respuestaFaq))) && (esListaPrecios || ![respuestaFaq,text].some((x) => DEL_CURSO.test(x) || DE_QUIMICOS.test(x))) && !esRespuestaManicure(respuestaFaq)) {
                       try {
                         const enCurso = await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora());
@@ -924,26 +999,34 @@ export function crearManejadoresWebhook(config: {
                   // Avisos del dueño (p. ej. "el viernes 27 cerramos a las 13:00") en las respuestas sobre horarios u horas.
                   try { respuestaFaq = conAvisos(respuestaFaq, await deps.admin.avisosVigentes(n.tenantId, ahoraChile(deps.ahora()).fecha)); } catch { /* sin avisos: la respuesta sale igual */ }
                 }
+                // El curso siempre deja el siguiente paso a un toque (en el mismo mensaje; si va la malla en PDF, justo después).
+                const delCurso = respuestaFaq !== null && !listaChat && !derivarChat && p.tipo !== "button" && deps.responderLista && negocioConArchivos(datosMenu?.negocio.linkReserva) && respuestaFaq !== TEXTO_AL_CLIENTE && idBoton !== "c_nogracias" && idBoton !== "c_persona"
+                  && !esTextoCurso(respuestaFaq) && !esTextoTransferencia(respuestaFaq) && !esCierreConversacion(consulta) && (DEL_CURSO.test(respuestaFaq) || DEL_CURSO.test(consulta)) && !esTextoMenu(respuestaFaq);
+                let trasElArchivo: Opciones | null = null;
+                if (delCurso && respuestaFaq !== null) {
+                  const filas = botonesTrasCurso(idBoton,respuestaFaq);
+                  const conMalla = respuestaFaq === textoResumenCurso() || /\bmalla\b/i.test(consulta) || (!esBoton && pideInfoCursoGeneral(consulta));
+                  if (conMalla || respuestaFaq.length > 900) trasElArchivo = armarOpciones("¿Te ayudo con algo más del curso?",filas);
+                  else respuestaFaq = mostrar(armarOpciones(respuestaFaq,filas));
+                }
                 if (respuestaFaq !== null) {
                   // Opciones para tocar (profesional o servicio): se envían como lista con el texto de cuerpo; si falla, va el texto.
                   let comoLista = false;
                   if (antesDeHoras && !derivarChat) await responder(antesDeHoras);
                   if (listaChat && deps.responderLista && !derivarChat) {
-                    try { if (await habilitado(false)) { const cuerpo = conAmPm(respuestaFaq), r: any = await deps.responderLista(n,para,{ ...listaChat, cuerpo: conAmPm(cuerpoConBotones(respuestaFaq,listaChat)) }); comoLista = !!(r && r.estado === "aceptado"); if (comoLista) await guardar("saliente","lista",cuerpo); } } catch { /* se envía el texto */ }
+                    try { if (await habilitado(false)) { const cuerpo = conAmPm(respuestaFaq), r: any = await deps.responderLista(n,para,{ ...listaChat, cuerpo: conAmPm(cuerpoConBotones(respuestaFaq,listaChat)) }); comoLista = !!(r && r.estado === "aceptado"); if (comoLista) await guardar("saliente","lista",conAmPm(respaldo ?? cuerpo)); } } catch { /* se envía el texto */ }
                   }
-                  if (!comoLista) await responder(respuestaFaq);
+                  if (!comoLista) await responder(respaldo ?? respuestaFaq);
                   if (recordarReserva && !derivarChat) await responder(recordarReserva);
                   if (deps.archivos && !derivarChat && entradaTexto) {
                     try {
                     // Quien pide información general del curso recibe también la malla en PDF, sin tener que pedirla.
                     const link = datosMenu?.negocio.linkReserva, lista = [...deps.archivos.pedidos(typeof text === "string" ? text : "", link)] as any[];
-                    if (typeof text === "string" && respuestaFaq !== TEXTO_AL_CLIENTE && (respuestaFaq === textoResumenCurso() || pideInfoCursoGeneral(text) || /^(info|informacion|mas info|mas informacion)$/.test(normalizar(text).replace(/[^a-z ]/g," ").replace(/\s+/g," ").trim())) && !lista.some((x) => x?.clave === "malla-curso")) lista.push(...(deps.archivos.pedidos("malla", link) as any[]));
+                    const deBoton = esBoton && /^c_/.test(idBoton); // «Qué debo llevar» o «Tengo una duda» no piden la malla otra vez
+                    if (typeof text === "string" && respuestaFaq !== TEXTO_AL_CLIENTE && (respuestaFaq === textoResumenCurso() || (!deBoton && pideInfoCursoGeneral(text)) || /^(info|informacion|mas info|mas informacion)$/.test(normalizar(text).replace(/[^a-z ]/g," ").replace(/\s+/g," ").trim())) && !lista.some((x) => x?.clave === "malla-curso")) lista.push(...(deps.archivos.pedidos("malla", link) as any[]));
                     for (const a of lista) { await deps.archivos.enviar(n,para,a); await guardar("saliente","archivo",`[archivo enviado: ${String((a as any)?.nombre ?? "documento")}]`); } } catch { /* el texto ya salió; el archivo es un extra */ }
                   }
-                  // Tras una respuesta del curso, la lista de lo que suele querer ver el cliente: camino directo, sin preguntas abiertas.
-                  if (deps.responderLista && !derivarChat && p.tipo !== "button" && respuestaFaq !== TEXTO_AL_CLIENTE && !esTextoCurso(respuestaFaq) && !esTextoTransferencia(respuestaFaq) && (DEL_CURSO.test(respuestaFaq) || DEL_CURSO.test(consulta)) && !esTextoMenu(respuestaFaq)) {
-                    try { if (await habilitado(false)) await deps.responderLista(n,para,listaDeCurso(TITULO_CURSO_SEGUIR)); } catch { /* la respuesta ya salió */ }
-                  }
+                  if (trasElArchivo) await responderOpciones(trasElArchivo);
                   if (deps.responderLista && !derivarChat && p.tipo !== "button" && esRespuestaManicure(respuestaFaq)) {
                     try { if (await habilitado(false)) await deps.responderLista(n,para,listaDeManicure(TITULO_MANICURE_SEGUIR)); } catch { /* la respuesta ya salió */ }
                   }

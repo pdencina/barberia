@@ -60,7 +60,7 @@ assert.ok(cubiertas >= 48);
       return enviados.slice(antes).join("\n");
     };
     assert.match(await decir("Cuantos cupos quedan"), /quedan pocos/);
-    assert.match(await decir("Valor", "c_valor"), /390\.000[\s\S]*inscribirte/); assert.match(await decir("Fechas", "c_fechas"), /lunes 4 de enero/);
+    assert.match(await decir("Valor", "c_valor"), /390\.000[\s\S]*12 cuotas/); assert.match(await decir("Fechas", "c_fechas"), /lunes 4 de enero/);
     archivos.length = 0; const mv = await decir("Malla valor formas de pago"); assert.match(mv, /malla[\s\S]*|390/); assert.match(mv, /12 cuotas/); assert.deepEqual(archivos, ["malla-curso"], "la malla va una sola vez");
     archivos.length = 0; assert.match(await decir("2"), /CURSO DE BARBERÍA INICIAL/); assert.deepEqual(archivos, ["malla-curso"], "el 2 del menú da todo al tiro");
     assert.match(await decir("????"), /Qué te gustaría saber/);

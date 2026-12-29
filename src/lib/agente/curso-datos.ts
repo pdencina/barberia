@@ -73,4 +73,5 @@ export function directaDelCurso(texto: string, canal: CanalCurso): string | null
 /** Pide todo de una vez: "necesito toda la info", o más de 4 temas juntos. */
 export const pideTodoElCurso = (texto: string) => temasDelCurso(texto).length > 4 || /^(?:info|informacion|mas info|mas informacion|detalles)$/.test(limpio(texto).split(" ").filter((w) => !["hola", "buenas", "nico", "quiero", "necesito", "porfa", "por", "favor", "me", "gustaria", "tener", "dame", "toda", "la"].includes(w)).join(" "));
 
+export const TEXTO_PAGO_TARJETA = `💳 Paga aquí con débito o crédito (*hasta 12 cuotas*):\n${PAGINA_CURSO}\n\nLlenas tus datos, pagas el abono (o el total) y tu cupo queda reservado cuando se aprueba el pago.`;
 export const TEXTO_CURSO_QUE_SABER = "¿Qué te gustaría saber del curso? Puedo contarte el *valor*, las *fechas*, la *malla* o cómo *inscribirte*.";
