@@ -88,12 +88,15 @@ export function botonesTrasCurso(id: string | null, respuesta: string): Fila[] {
   return [CUPO, !dioPago ? { id: "c_valor", title: "Formas de pago" } : !dioFechas ? { id: "c_fechas", title: "Fechas y horarios" } : { id: "c_malla", title: "Ver la malla" }, MAS];
 }
 
+/** Van con PREGUNTA_PROMO_CURSO: el permiso queda dado con un toque. */
+export const FILAS_PROMO_CURSO: readonly Fila[] = [{ id: "c_promos", title: "Sí, quiero la promo" }, { id: "c_cupo", title: "Reservar mi cupo" }, { id: "c_sinpromo", title: "No, gracias" }];
+
 // ---------- a qué equivale cada botón
 const TEXTOS: Record<string, string> = {
   h_mas: "otro día u hora", h_prof: "elegir profesional",
   o_mihora: "¿cuándo es mi hora?", o_si_cancelar: "cancelar mi hora", o_mantener: "no quiero cancelar mi hora", o_cambiar: "quiero cambiar mi hora", o_cancelar: "quiero cancelar mi hora", o_afuera: "ya llegué, estoy afuera", o_atraso: "voy atrasado", o_llegar: "¿dónde están ubicados?", o_persona: "tengo otra pregunta",
   c_cupo: "quiero reservar mi cupo del curso de barbería", c_tarjeta: "quiero pagar el abono del curso con tarjeta", c_transf: "quiero transferir el abono del curso", c_mas: "tengo una duda del curso de barbería",
-  c_llevar: "qué herramientas necesito para el curso de barbería", c_lugar: "dónde son las clases del curso de barbería", c_persona: "quiero hablar con el equipo por el curso de barbería", c_nogracias: "no gracias, por ahora no el curso",
+  c_llevar: "qué herramientas necesito para el curso de barbería", c_lugar: "dónde son las clases del curso de barbería", c_persona: "quiero hablar con el equipo por el curso de barbería", c_promos: "sí, deseo recibir promociones del curso", c_sinpromo: "sin promociones por ahora", c_nogracias: "no gracias, por ahora no el curso",
 };
 const FECHA = "\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])";
 export function textoDeBotonNuevo(id: string): string | null {
