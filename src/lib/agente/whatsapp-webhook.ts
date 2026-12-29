@@ -6,7 +6,7 @@ const INTENCION_AGENDAR = /\b(agendar|agendame|agendarme|reservar|reservame|rese
 import { conLlamadaAReservar, DE_QUIMICOS, TEXTO_CTA } from "./cta";
 import { esRisa, TEXTO_RISA, esTextoMenu, listaDeMenu, textoDerivacionTelefono, pideHumano, pideCambio, textoCambio, textoNoTexto, esCierreConversacion, textoDeCierre, esAfirmativoSuelto, TEXTO_AFIRMATIVO_SUELTO, esTextoCurso, textoResumenCurso, listaDeCurso, textoCurso, textoDeBoton, pideInfoCursoGeneral, esAutorespuestaAjena } from "./menu";
 import { DEL_CURSO } from "./cta";
-import { senalCurso, enConversacionDeCurso, quiereInscribirse, TEXTO_CURSO_SI, TEXTO_CURSO_PENDIENTE, TEXTO_CURSO_NUMERO, esNumeroEnCurso } from "./curso";
+import { senalCurso, enConversacionDeCurso, quiereInscribirse, TEXTO_CURSO_SI, TEXTO_CURSO_PENDIENTE, esNumeroEnCurso } from "./curso";
 import { negocioConArchivos } from "./archivos";
 import { enlacesPedidos } from "./archivos";
 import { opcionMenu, esSaludo, esSoloSaludo, esVolver, esConsultaLarga, textoMenu, infoGeneral, CONSULTA_POR_OPCION } from "./menu";
@@ -560,7 +560,7 @@ export function crearManejadoresWebhook(config: {
                       else if (!/[a-záéíóúüñ0-9]/i.test(text)) respuestaFaq = TEXTO_CURSO_QUE_SABER; // "????"
                       else if (pideInfoCursoGeneral(text) && /\b(info\w*|saber|conocer|detalles?)\b/.test(normalizar(text))) respuestaFaq = textoResumenCurso();
                       else if (/^(info|informacion|mas info|mas informacion)$/.test(normalizar(text).replace(/[^a-z ]/g," ").replace(/\s+/g," ").trim())) respuestaFaq = textoResumenCurso();
-                      else if (op !== 5 && esNumeroEnCurso(text)) respuestaFaq = TEXTO_CURSO_NUMERO;
+                      else if (op !== 5 && esNumeroEnCurso(text)) { respuestaFaq = mostrar(opcionesDudaCurso()); await contar("respuestas_automaticas"); } // un número que no calza con nada: las opciones, nunca una frase sin salida
                       else if (!pideHumano(text) && !quiereInscribirse(text) && directaDelCurso(text,"whatsapp") !== null) respuestaFaq = directaDelCurso(text,"whatsapp");
                       else if (esBoton && respuestaDelCurso(text,"whatsapp") !== null && !video.length && !archivo) respuestaFaq = respuestaDelCurso(text,"whatsapp");
                       else if (video.length > 0) respuestaFaq = video[0];

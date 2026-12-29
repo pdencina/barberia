@@ -1,14 +1,14 @@
 // Bandeja de Mensajes: filtros, tema y botones legibles. npx tsx scripts/test-agente-bandeja.ts
 import assert from "node:assert/strict";
-import { agruparPorAnuncio, clasificar, opcionesEnviadas, ordenarBandeja, publicidadPorTelefono, pasaFiltro, textoTocado } from "../src/lib/agente/bandeja";
+import { agruparPorAnuncio, horasParaRetomar, clasificar, opcionesEnviadas, ordenarBandeja, publicidadPorTelefono, pasaFiltro, textoTocado } from "../src/lib/agente/bandeja";
 let n = 0; const m = (direccion: any, texto: string, tipo = "texto") => ({ direccion, texto, tipo, created_at: new Date(1e12 + ++n * 1000).toISOString() });
 const e = (t: string, tipo?: string) => m("entrante", t, tipo), s = (t: string, tipo?: string) => m("saliente", t, tipo);
 const conf = [s("Hola Ana! Te escribimos desde Levels para confirmar", "plantilla"), e("confirmo mi cita", "boton"), s("Tu cita está confirmada.")];
-assert.deepEqual(clasificar(conf, true), { tema: null, soloConfirmacion: true, caliente: false });
+assert.deepEqual(clasificar(conf, true), { tema: null, soloConfirmacion: true, caliente: false, retomar: null });
 assert.equal(clasificar([...conf, e("voy atrasado")], true).soloConfirmacion, false); assert.equal(clasificar([...conf, e("voy atrasado")], true).tema, "cita");
 assert.equal(clasificar([s("Hola, te escribimos", "plantilla"), s("[manual] Hola")], true).soloConfirmacion, false, "si alguien del equipo le escribió, se ve");
 const curso = [e("Hola, quiero información sobre el curso de barbería"), s("🎓 *CURSO*")];
-assert.deepEqual(clasificar(curso, true), { tema: "curso", soloConfirmacion: false, caliente: false }); assert.equal(clasificar([...curso, e("quiero reservar mi cupo del curso de barbería", "boton")], true).caliente, true);
+assert.deepEqual(clasificar(curso, true), { tema: "curso", soloConfirmacion: false, caliente: false, retomar: curso[0].created_at }); assert.equal(clasificar([...curso, e("quiero reservar mi cupo del curso de barbería", "boton")], true).caliente, true);
 assert.notEqual(clasificar(curso, false).tema, "curso", "un negocio sin curso no ve esa etiqueta"); assert.equal(clasificar([...curso, e("tienen hora para cortarme hoy?")], true).tema, "cita");
 const menu = s("Claro, ¿qué necesitas?\n\n1. Ver mi hora\n2. Cambiar mi hora\n\nResponde con el número o escríbelo con tus palabras.", "lista");
 assert.deepEqual(opcionesEnviadas(menu), { cuerpo: "Claro, ¿qué necesitas?", opciones: ["Ver mi hora", "Cambiar mi hora"] }); assert.equal(opcionesEnviadas(s("1. hola")), null);
@@ -27,4 +27,8 @@ const todas = [v("nuevo", 1), v("adHoy", 5, { publicidad: an("1") }), v("adViejo
 assert.deepEqual(ordenarBandeja(todas, AH).map((x) => x.id), ["urgente", "esperaAd", "espera2", "espera", "adHoy", "nuevo", "medio", "adViejo"]);
 assert.deepEqual(agruparPorAnuncio(todas, AH).map((g) => [g.nombre, g.personas.map((p) => p.id)]), [["A1", ["esperaAd", "adHoy"]], ["A2", ["adViejo"]]]);
 assert.equal(pasaFiltro({ publicidad: an("1"), soloConfirmacion: true }, "publicidad"), true); assert.equal(pasaFiltro({ tema: "curso" }, "publicidad"), false);
+// Quien preguntó por el curso y quedó sin que nadie lo siguiera (Hernán, 26 dic 2026).
+assert.equal(clasificar([...curso, s("[manual] Hola, te ayudo")], true).retomar, null, "ya le escribió alguien"); assert.equal(clasificar([...curso, e("no gracias"), s("Sin problema")], true).retomar, null, "se despidió"); assert.equal(clasificar([...curso, e("y los cupos?")], true).retomar, null, "falta que conteste el agente"); assert.equal(clasificar(curso, false).retomar, null);
+assert.deepEqual([0.5, 1.5, 20, 23.5, 30].map((x) => horasParaRetomar({ retomar: hace(x) }, AH)), [null, 22, 4, 1, 0]); assert.equal(horasParaRetomar({ retomar: hace(5), etiquetas: ["persona"] }, AH), null, "ya figura como que espera");
+assert.deepEqual(ordenarBandeja([v("nuevo", 1), v("r5", 5, { retomar: hace(5) }), v("r20", 20, { retomar: hace(20) }), v("viejo", 40, { retomar: hace(40) }), v("espera", 9, esp(9))], AH).map((x) => x.id), ["espera", "r20", "r5", "nuevo", "viejo"]);
 console.log("bandeja de mensajes: OK");
