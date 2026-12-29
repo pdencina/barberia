@@ -40,7 +40,8 @@ let reloads = 0, cleared = 0, online = true;
 Object.defineProperty(globalThis, "navigator", { configurable: true, value: { get onLine() { return online; } } });
 (globalThis as any).HTMLElement = FakeElement; (globalThis as any).Element = FakeElement;
 (globalThis as any).document = { querySelector: () => modal ? {} : null };
-(globalThis as any).window = { location: { reload: () => reloads++ } };
+let propia = false; // la pantalla se actualiza sola (Mensajes, Calendario)
+(globalThis as any).window = { location: { reload: () => reloads++ }, dispatchEvent: (e: any) => { if (propia) e.preventDefault(); return !e.defaultPrevented; } };
 const realTimeout = globalThis.setTimeout, realClear = globalThis.clearTimeout;
 (globalThis as any).setTimeout = (fn: Function) => { queued = fn; return 1; };
 (globalThis as any).clearTimeout = () => { queued = null; };
@@ -71,6 +72,8 @@ t("modal abierto no recarga", () => { const done=setup(); modal=true; pull(); as
 t("formulario modificado bloquea gesto", () => { const done=setup(); origin.form=true; event("input"); origin.form=false; pull(); assert.equal(queued,null); done(); });
 t("controles y rejilla del calendario no capturan gesto", () => { const done=setup(); origin.interactive=true; pull(); assert.equal(queued,null); done(); });
 t("sin conexión informa sin borrar cache ni recargar", () => { const done=setup(); online=false; pull(); assert.equal(queued,null); assert.equal(cleared,0); assert.ok(states.some(s=>typeof s==='string' && s.includes('Sin conexión'))); done(); });
+t("pantalla que se actualiza sola no recarga la página ni borra lo guardado", () => { const done=setup(); propia=true; pull(); propia=false; assert.equal(queued,null); assert.equal(cleared,0); assert.equal(reloads,0); done(); });
+t("solo escucha el dedo cuando la pantalla está arriba", () => { const done=setup(); assert.ok(main.listeners.has("touchmove")); main.scrollTop=300; event("scroll"); assert.ok(!main.listeners.has("touchmove")); main.scrollTop=0; event("scroll"); assert.ok(main.listeners.has("touchmove")); done(); });
 t("touchcancel no recarga", () => { const done=setup(); event("touchstart"); event("touchmove",0,200); event("touchcancel"); event("touchend"); assert.equal(queued,null); done(); });
 t("POS queda sin handlers ni cambios de scroll", () => { setup("/dashboard/pos"); assert.equal(main.listeners.size,0); assert.equal(main.style.overscrollBehaviorY,"auto"); });
 t("desmontar restaura scroll y elimina listeners y navegación pendiente", () => { const done=setup(); pull(); done(); assert.equal(main.listeners.size,0); assert.equal(main.style.overscrollBehaviorY,"auto"); assert.equal(queued,null); });

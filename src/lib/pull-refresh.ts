@@ -17,6 +17,8 @@ export class PullRefreshGesture {
   private start: { x: number; y: number } | null = null;
   distance = 0;
   active = false;
+  /** El dedo sigue siendo candidato a actualizar. */
+  get pending() { return this.start !== null; }
   begin(x: number, y: number, eligible: boolean, fingers = 1) {
     this.cancel();
     if (eligible && fingers === 1) this.start = { x, y };

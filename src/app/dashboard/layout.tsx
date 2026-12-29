@@ -20,6 +20,7 @@ import { PullToRefresh } from "@/components/layout/pull-to-refresh";
 import { GuiaPasos } from "@/components/layout/guia-pasos";
 import { OtiWidget } from "@/components/oti/oti-widget";
 import { SonidoAvisos } from "@/components/layout/sonido-avisos";
+import { leerInfoNegocio } from "@/lib/tenant-info";
 import { isEmpresasEnabled } from "@/lib/empresas/flag";
 
 export default async function DashboardLayout({
@@ -74,14 +75,20 @@ export default async function DashboardLayout({
   // (e.g. Saray Ovalle running her own account). Items like Recepcion, Lista de Espera
   // and Arriendo assume there's a team to manage, so they're hidden in that case.
   let isSoloBusiness = false;
+  // Los datos del negocio viajan con la página: antes el navegador los pedía después y todas las pantallas esperaban esa respuesta.
+  let infoNegocio: Awaited<ReturnType<typeof leerInfoNegocio>> = null;
   if (profile?.tenant_id) {
-    const { count } = await createAdminSupabase()
-      .from("profiles")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", profile.tenant_id)
-      .eq("active", true)
-      .in("role", ["admin", "barber", "receptionist"]);
-    isSoloBusiness = (count ?? 0) <= 1;
+    const db = createAdminSupabase();
+    const [equipo, info] = await Promise.all([
+      db.from("profiles")
+        .select("id", { count: "exact", head: true })
+        .eq("tenant_id", profile.tenant_id)
+        .eq("active", true)
+        .in("role", ["admin", "barber", "receptionist"]),
+      leerInfoNegocio(db, profile.tenant_id, user.id).catch(() => null), // si falla, el navegador los pide como antes
+    ]);
+    isSoloBusiness = (equipo.count ?? 0) <= 1;
+    infoNegocio = info;
   }
 
   return (
@@ -92,11 +99,12 @@ export default async function DashboardLayout({
         serverEmail={user.email || ""}
         serverName={profile?.name || user.email || ""}
         serverTenantId={profile?.tenant_id || null}
+        serverTenantInfo={infoNegocio}
       >
         <AppLock />
         <NativePushSync />
         <MotivoCancelacionHost />
-        <div className="flex h-screen dark:bg-gray-950">
+        <div className="flex h-screen supports-[height:100dvh]:h-[100dvh] dark:bg-gray-950">
           <Sidebar userName={profile?.name || user.email || ""} userRole={profile?.role || "barber"} tenantName={tenantName} isSoloBusiness={isSoloBusiness} />
           <main className="flex-1 overflow-y-auto bg-gray-50 dark:bg-gray-950 pt-[4.5rem] pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] lg:pt-0 lg:pb-0">
             <PullToRefresh />

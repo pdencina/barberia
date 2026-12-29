@@ -22,7 +22,7 @@ export function PullToRefresh() {
     const main = indicator.current?.closest("main");
     if (!main || !canPullRefresh(pathname)) return;
     const gesture = new PullRefreshGesture();
-    let busy = false, dirty = false;
+    let busy = false, dirty = false, vivo = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let origin: HTMLElement | null = null;
     const previousOverscroll = main.style.overscrollBehaviorY;
@@ -46,11 +46,19 @@ export function PullToRefresh() {
     };
     const onMove = (e: TouchEvent) => {
       const touch = e.touches[0];
-      if (!touch || busy) return;
-      if (dirty || hasModal() || e.defaultPrevented) { cancel(); return; }
+      if (!touch || busy || !origin) return;
+      if (dirty || e.defaultPrevented) { cancel(); return; }
       const next = gesture.move(touch.clientX, touch.clientY, atTop(), e.touches.length);
       if (gesture.active && e.cancelable) e.preventDefault();
+      if (!next && !gesture.active && !gesture.pending) origin = null; // era un desplazamiento normal: no se vuelve a mirar
       setDistance(next);
+    };
+    // Escuchar cada movimiento del dedo obliga al teléfono a preguntar antes de desplazar, y eso se siente trabado.
+    // Solo se escucha cuando la pantalla está arriba del todo, que es el único lugar donde sirve este gesto.
+    let oyendo = false;
+    const escuchar = () => {
+      const arriba = main.scrollTop <= 1; if (arriba === oyendo) return; oyendo = arriba;
+      if (arriba) main.addEventListener("touchmove", onMove, { passive: false }); else { main.removeEventListener("touchmove", onMove); if (gesture.active) cancel(); }
     };
     const onEnd = () => {
       const trigger = !busy && !dirty && !hasModal() && atTop() && gesture.release();
@@ -59,6 +67,12 @@ export function PullToRefresh() {
       if (!navigator.onLine) { setMessage("Sin conexión. Intenta otra vez cuando vuelvas a tener internet."); return; }
       busy = true;
       setRefreshing(true);
+      // Una pantalla puede actualizarse sola, sin recargar todo (Mensajes y Calendario lo hacen).
+      const pedido = new CustomEvent<{ espera: Promise<unknown> | null }>("rb:actualizar", { cancelable: true, detail: { espera: null } });
+      if (!window.dispatchEvent(pedido)) {
+        const listo = () => { busy = false; if (vivo) setRefreshing(false); };
+        Promise.resolve(pedido.detail.espera).then(listo, listo); return;
+      }
       // Deja pintar el indicador antes de navegar; nunca repite escrituras ni guarda formularios.
       timer = setTimeout(() => { clearAppCache(); window.location.reload(); }, 120);
     };
@@ -66,13 +80,14 @@ export function PullToRefresh() {
       if (e.target instanceof HTMLElement && e.target.closest("form")) { dirty = true; cancel(); }
     };
     main.addEventListener("touchstart", onStart, { passive: true });
-    main.addEventListener("touchmove", onMove, { passive: false });
+    escuchar(); main.addEventListener("scroll", escuchar, { passive: true });
     main.addEventListener("touchend", onEnd);
     main.addEventListener("touchcancel", cancel);
     main.addEventListener("input", onInput);
     main.addEventListener("change", onInput);
     return () => {
-      if (timer) clearTimeout(timer);
+      vivo = false; if (timer) clearTimeout(timer);
+      main.removeEventListener("scroll", escuchar);
       main.style.overscrollBehaviorY = previousOverscroll;
       main.removeEventListener("touchstart", onStart); main.removeEventListener("touchmove", onMove);
       main.removeEventListener("touchend", onEnd); main.removeEventListener("touchcancel", cancel);
