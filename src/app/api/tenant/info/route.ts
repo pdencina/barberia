@@ -19,18 +19,21 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ tenant: null, features: [] });
   }
 
-  // Get tenant
-  const { data: tenant } = await supabase
-    .from("tenants")
-    .select("id, name, slug, plan, status, max_professionals, max_branches, trial_ends_at, theme, onboarding_completed, onboarding_step")
-    .eq("id", tenantId)
-    .single();
+  // Negocio, complemento y tema propio se piden a la vez: esta respuesta frena a casi todas las pantallas al entrar.
+  const [{ data: tenant }, addon, temaPropio] = await Promise.all([
+    supabase
+      .from("tenants")
+      .select("id, name, slug, plan, status, max_professionals, max_branches, trial_ends_at, theme, onboarding_completed, onboarding_step")
+      .eq("id", tenantId)
+      .single(),
+    supabase.from("tenants").select("whatsapp_addon").eq("id", tenantId).maybeSingle(),
+    leerTemaPropio(supabase),
+  ]);
 
   if (!tenant) {
     return NextResponse.json({ tenant: null, features: [] });
   }
   // Complemento de agente WhatsApp comprado (migración 194). Sin la columna, no hay complemento.
-  const addon = await supabase.from("tenants").select("whatsapp_addon").eq("id", tenantId).maybeSingle();
   (tenant as any).agente_complemento = !addon.error && esAsistente((addon.data as any)?.whatsapp_addon);
 
   // Get plan features
@@ -56,18 +59,18 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // Tema propio del usuario (migracion 086). Si la columna aun no existe en la base o falla
-  // la consulta, se ignora y se usa el tema del negocio: nunca debe romper la carga.
-  let userTheme: AppTheme | null = null;
+  return NextResponse.json({ tenant, features, userTheme: temaPropio });
+}
+
+// Tema propio del usuario (migracion 086). Si la columna aun no existe en la base o falla
+// la consulta, se ignora y se usa el tema del negocio: nunca debe romper la carga.
+async function leerTemaPropio(supabase: ReturnType<typeof createAdminSupabase>): Promise<AppTheme | null> {
   try {
     const { userId } = await getCurrentUserRoleAndTenant();
-    if (userId) {
-      const { data: prof, error } = await supabase.from("profiles").select("theme").eq("id", userId).single();
-      if (!error && isAppTheme(prof?.theme)) userTheme = prof.theme;
-    }
+    if (!userId) return null;
+    const { data: prof, error } = await supabase.from("profiles").select("theme").eq("id", userId).single();
+    return !error && isAppTheme(prof?.theme) ? prof.theme : null;
   } catch {
-    userTheme = null;
+    return null;
   }
-
-  return NextResponse.json({ tenant, features, userTheme });
 }
