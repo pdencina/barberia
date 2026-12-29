@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { notify } from "@/lib/notify";
 import { crearIaNegocio } from "@/lib/agente/ia-negocio";
 import { crearComprension } from "@/lib/agente/comprender-negocio";
+import { cerebroActivo, consultarCerebro } from "@/lib/agente/cerebro-negocio";
 import { esConsultable } from "@/lib/agente/whatsapp-webhook";
 import { esTextoCurso, textoCurso, textoResumenCurso, pideInfoCursoGeneral, esAutorespuestaAjena } from "@/lib/agente/menu";
 import { tenantAlumnos as tenantCurso } from "@/lib/alumnos";
@@ -88,8 +89,19 @@ export async function POST(req: NextRequest) {
         if (respuesta === null) { respuesta = textoCurso(); avisarCurso = true; }
       }
       // "Entender antes" (mismo interruptor de Mensajes): si no está claro qué quiere, pregunta; si no está a su alcance, lo ve una persona.
-      let paraPersona = false;
+      let paraPersona = false, conCerebro = false;
       if (respuesta === null && menu === null && esConsultable(m.texto)) {
+        try {
+          conCerebro = await cerebroActivo(db, tenantId);
+          const d = conCerebro ? await consultarCerebro(db, { tenantId, contactHash: hash, texto: m.texto, datos, citas: async () => null }) : null;
+          if (d && d !== "sin_cupo") {
+            if (d.tipo === "responder" || d.tipo === "preguntar") respuesta = d.texto;
+            else if (d.tipo === "accion" && d.accion === "ver_horas" && datos?.negocio.linkReserva) respuesta = `¡Claro! 🙌 Aquí ves todas las horas disponibles y reservas al tiro:\n${datos.negocio.linkReserva}`;
+            else paraPersona = true; // en Instagram no se sabe quién es: su hora la revisa el equipo
+          }
+        } catch { /* se responde como siempre */ }
+      }
+      if (respuesta === null && menu === null && !conCerebro && esConsultable(m.texto)) {
         try {
           const d = await crearComprension(db)(tenantId, hash, m.texto);
           if (d?.tipo === "preguntar") respuesta = d.pregunta;

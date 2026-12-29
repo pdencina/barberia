@@ -21,9 +21,10 @@ import { horaAmPm } from "../hora-ampm";
 import { manejarAdmin, pideHorario, conAvisos, type OperacionesAdmin } from "./admin";
 import { manejarConsultaAdmin, botonesDeConsulta, esBotonDeConsulta, TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO, TEXTO_IMAGEN_CLIENTE, type OperacionesConsulta } from "./consultas";
 import type { Decision } from "./comprension";
+import type { ResultadoCerebro } from "./cerebro";
 import { manejarAprendizaje, botonesDeAprender, esBotonDeAprender, type OperacionesAprender } from "./aprender-whatsapp";
 import { respuestaDeAtraso, atrasoSobreElMargen, AVISO_ATRASO_LARGO } from "./atraso";
-import { pideCambiar, cambiarPorChat, pideCancelar, cancelarPorChat, ofrecerCancelar, type OperacionesCancelar, type RespuestaCancelar } from "./cancelar-chat";
+import { pideCambiar, cambiarPorChat, pideCancelar, cancelarPorChat, ofrecerCancelar, proponerCancelar, type OperacionesCancelar, type RespuestaCancelar } from "./cancelar-chat";
 import { paredSantiago } from "./recordatorios-whatsapp";
 import { TEXTO_COMPROBANTE } from "./pausa";
 import { extraerEcosTelefono } from "./eco-telefono";
@@ -90,6 +91,8 @@ export interface DependenciasWebhook {
   /** Cuántas veces se le dijo "lo confirmo con el equipo" a este cliente en las últimas horas (para no repetir la misma frase). */
   derivacionesRecientes?: (tenantId: string, contactHash: string) => Promise<number>;
   /** Entender antes de responder (comprension.ts). Sin esto, o con el interruptor apagado, se responde como siempre. */
+  /** "Agente inteligente" (migración 225): lee el mensaje con la conversación y las horas del cliente, y decide. null = se sigue como siempre. */
+  cerebro?: { activo: (tenantId: string) => Promise<boolean>; pensar: (negocio: NegocioWebhook, contactHash: string, telefono: string, texto: string, datos: DatosFaq | null) => Promise<ResultadoCerebro | null> };
   comprender?: (negocio: NegocioWebhook, contactHash: string, texto: string) => Promise<Decision | null>;
   /** Cancelar por pedido escrito ("cancelar por favor"). Sin esto lo ve el equipo. */
   /** "Agrégame las cejas": cambia la hora ya tomada al servicio combinado del catálogo. */
@@ -400,6 +403,8 @@ export function crearManejadoresWebhook(config: {
                     // Tocar un botón es una decisión nueva: se deja atrás cualquier reserva a medias.
                     if (esBoton && chat && !/^r[1-8]$/.test(String(textoRecibido ?? ""))) { try { await chat.borrarEstado(n.tenantId,p.remitenteHash); } catch { /* sin memoria: nada que borrar */ } }
                     let reiniciado = false;
+                    let conCerebro = false;
+                    if (deps.cerebro && tipo === "desconocido" && !esBoton) { try { conCerebro = await deps.cerebro.activo(n.tenantId); } catch { conCerebro = false; } }
                     // Modo curso: quien está preguntando por el curso no es llevado a agendar horas.
                     let curso = false;
                     if (deps.mensajesDelCliente && deps.conMenu && tipo === "desconocido" && entradaTexto && !datosNegocio?.botones?.length && negocioConArchivos(datosNegocio?.negocio.linkReserva)) {
@@ -426,7 +431,10 @@ export function crearManejadoresWebhook(config: {
                         if (deps.ia && !pideHumano(text)) { try { respuestaFaq = await conTiempoMaximo(deps.ia(n.tenantId,text,datosNegocio,p.remitenteHash,{ soloCurso: true }),26000); } catch { respuestaFaq = null; } }
                         if (inscribe) await avisar(`🔥 CURSO, quiere inscribirse: ${text}`);
                         // Antes de pasarlo al equipo: si no está claro qué quiere, una pregunta corta.
-                        if (respuestaFaq === null && !inscribe && deps.comprender && !pideHumano(text)) {
+                        if (respuestaFaq === null && !inscribe && conCerebro && !pideHumano(text)) {
+                          try { const d = await conTiempoMaximo(deps.cerebro!.pensar(n,p.remitenteHash,para,text,datosNegocio),20000); if (d?.tipo === "responder" || d?.tipo === "preguntar") { respuestaFaq = d.texto; await contar("respuestas_automaticas"); } } catch { /* se deriva como siempre */ }
+                        }
+                        if (respuestaFaq === null && !inscribe && !conCerebro && deps.comprender && !pideHumano(text)) {
                           try { const d = await deps.comprender(n,p.remitenteHash,text); if (d?.tipo === "preguntar") respuestaFaq = d.pregunta; } catch { /* se deriva como siempre */ }
                         }
                         // Precio o fecha están en el resumen: nunca se molesta al equipo por eso.
@@ -547,7 +555,7 @@ export function crearManejadoresWebhook(config: {
                     if (!reiniciado && respuestaFaq === null && tipo === "desconocido" && entradaTexto && !esBoton && pideCotizacionSinDetalle(text)) { respuestaFaq = TEXTO_COTIZACION; reiniciado = true; await contar("respuestas_automaticas"); }
                     // Entender antes de responder: si falta información, se pregunta; si necesita a una persona, va con un resumen.
                     // No interviene en saludos, opciones del menú, avisos ya reconocidos ni en medio de una reserva.
-                    if (!reiniciado && respuestaFaq === null && deps.comprender && tipo === "desconocido" && entradaTexto && !esBoton && esConsultable(text) && !esCierreConversacion(text) && !esAfirmativoSuelto(text) && !tipoDeAviso(text) && !respuestaDeAtraso(text,datosNegocio) && !esPedidoGeneral(text)) {
+                    if (!reiniciado && respuestaFaq === null && !conCerebro && deps.comprender && tipo === "desconocido" && entradaTexto && !esBoton && esConsultable(text) && !esCierreConversacion(text) && !esAfirmativoSuelto(text) && !tipoDeAviso(text) && !respuestaDeAtraso(text,datosNegocio) && !esPedidoGeneral(text)) {
                       try {
                         const enCurso = chat ? await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()) : null;
                         const cambiando = chat?.precargado ? await chat.precargado(n.tenantId,p.remitenteHash,deps.ahora()) : null;
@@ -602,6 +610,30 @@ export function crearManejadoresWebhook(config: {
                         });
                         if (rc) { respuestaFaq = rc.texto; derivarChat = !!rc.derivar; listaChat = rc.lista ?? null; }
                       } catch { /* memoria o agenda no disponible: se sigue como antes */ }
+                    }
+                    // Agente inteligente: lo que no fue un paso claro de la reserva lo entiende la IA antes que las reglas de palabras.
+                    if (conCerebro && !reiniciado && respuestaFaq === null && entradaTexto && esConsultable(text) && !pideHumano(text) && !esAfirmativoSuelto(text) && opcionMenu(text) === null && !esPedidoGeneral(text)) {
+                      try {
+                        const d = await conTiempoMaximo(deps.cerebro!.pensar(n,p.remitenteHash,para,text,datosNegocio),20000);
+                        const avisar = async (t: string, urgente: boolean) => { if (!deps.consultas) return false; try { return await deps.consultas.abrir(n,p.remitenteHash,para,t.slice(0,300),undefined,urgente); } catch { return false; } };
+                        if (d?.tipo === "responder" || d?.tipo === "preguntar") { respuestaFaq = d.texto; await contar("respuestas_automaticas"); }
+                        else if (d?.tipo === "persona") { if (await avisar(`${d.resumen} (escribió: ${text})`,false)) { respuestaFaq = TEXTO_AL_CLIENTE; await contar("derivadas_persona"); } }
+                        else if (d?.tipo === "accion" && d.accion === "ver_horas") { consulta = d.consulta; }
+                        else if (d?.tipo === "accion" && d.accion === "llego") {
+                          if (await avisar(`🚨 URGENTE, {cliente} está afuera, ya le avisé que vamos de inmediato: ${text}`,true)) { respuestaFaq = "¡Gracias por avisar! 🙌 Ya le avisé al equipo, vamos de inmediato."; await contar("respuestas_automaticas"); }
+                        }
+                        else if (d?.tipo === "accion" && deps.cancelarChat) {
+                          const cambiando = d.accion === "cambiar" && chat?.precargado ? await chat.precargado(n.tenantId,p.remitenteHash,deps.ahora()) : null;
+                          if (!cambiando) {
+                            const pared = paredSantiago(deps.ahora());
+                            const r = d.accion === "cambiar" ? await cambiarPorChat(null,pared,deps.cancelarChat(n,para,p.remitenteHash)) : await proponerCancelar(pared,deps.cancelarChat(n,para));
+                            respuestaFaq = r.texto;
+                            if (chat) { try { await chat.borrarEstado(n.tenantId,p.remitenteHash); } catch { /* sin memoria */ } }
+                            if (r.avisar) await avisar(`🚨 URGENTE, ${r.avisar}: ${text}`,true);
+                            await contar("respuestas_automaticas");
+                          }
+                        }
+                      } catch { /* sin IA o demora: responde el agente de siempre */ }
                     }
                     if (respuestaFaq === null && tipo === "desconocido" && deps.conMenu) {
                       // Respuesta a las opciones del menú: 1 reservar, 2 curso, 3 precios/horarios/ubicación, 4 una persona.

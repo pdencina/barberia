@@ -6,6 +6,7 @@ import { MessageCircle, ArrowLeft, Bot, UserRound, RefreshCw, Send, Sparkles, Im
 import { esMarcaPausa, estaPausado, medioDeTexto } from "@/lib/agente/pausa";
 import { Panel } from "@/components/ui/premium";
 import { AprenderPanel } from "@/components/whatsapp/aprender-panel";
+import { ProbarAgente } from "@/components/whatsapp/probar-agente";
 
 interface Resumen { conversaciones: number; persona: number; confuso: number; confirmacion: number; consulta: number; confirmacionesEnviadas: number; confirmadas: number; canceladas: number; salud: { clientesNuevos: number; reservasAgente: number; mensajesFallidos: number; enviosFallidos: number; ultimoEntrante: string | null } | null }
 type Etiqueta = "persona" | "confuso" | "confirmacion" | "consulta";
@@ -35,6 +36,8 @@ export default function WhatsappChatsPage() {
   const [canalFiltro, setCanalFiltro] = useState<"todos" | "whatsapp" | "instagram">("todos");
   const [registrando, setRegistrando] = useState(false);
   const [comprension, setComprension] = useState<boolean | null>(null);
+  const [cerebro, setCerebro] = useState<boolean | null>(null);
+  const [iaAgotada, setIaAgotada] = useState(false);
   const [dias, setDias] = useState(14);
   const [error, setError] = useState("");
   const [elegida, setElegida] = useState<Conv | null>(null);
@@ -57,7 +60,7 @@ export default function WhatsappChatsPage() {
   const cargar = useCallback(async () => {
     const r = await fetch("/api/agente/chats", { cache: "no-store" }); const j = await r.json().catch(() => ({}));
     if (!r.ok) { setError(j.error ?? "No se pudo cargar"); return; }
-    setError(""); setConvs(j.conversaciones ?? []); setResumen(j.resumen ?? null); setRegistrando(!!j.registrando); setComprension(j.comprension ?? null); setDias(j.dias ?? 14);
+    setError(""); setConvs(j.conversaciones ?? []); setResumen(j.resumen ?? null); setRegistrando(!!j.registrando); setComprension(j.comprension ?? null); setCerebro(j.cerebro ?? null); setIaAgotada(j.iaAgotada === true); setDias(j.dias ?? 14);
   }, []);
   const cargarHilo = useCallback(async (c: Conv) => {
     const r = await fetch(`/api/agente/chats?contacto=${c.contacto}`, { cache: "no-store" }); const j = await r.json().catch(() => ({}));
@@ -172,6 +175,14 @@ export default function WhatsappChatsPage() {
     setRegistrando(!!j.registrando); cargar();
   }
 
+  async function alternarCerebro() {
+    setGuardando(true);
+    const r = await fetch("/api/agente/chats", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cerebro: !cerebro }) });
+    const j = await r.json().catch(() => ({})); setGuardando(false);
+    if (!r.ok) { setError(j.error ?? "No se pudo cambiar"); return; }
+    setCerebro(!!j.cerebro);
+  }
+
   async function alternarComprension() {
     setGuardando(true);
     const r = await fetch("/api/agente/chats", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ comprension: !comprension }) });
@@ -191,7 +202,8 @@ export default function WhatsappChatsPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Interruptor titulo="Guardar chats" nota={registrando ? "Encendido" : "Apagado"} activo={registrando} onClick={alternar} disabled={guardando} />
-            {comprension !== null && <Interruptor titulo="Entender antes" nota={comprension ? "Máx. 2 preguntas" : "Apagado"} activo={comprension} onClick={alternarComprension} disabled={guardando} />}
+            {cerebro !== null && <Interruptor titulo="Agente inteligente" nota={cerebro ? "Encendido" : "Apagado"} activo={cerebro} onClick={alternarCerebro} disabled={guardando} />}
+            {comprension !== null && !cerebro && <Interruptor titulo="Entender antes" nota={comprension ? "Máx. 2 preguntas" : "Apagado"} activo={comprension} onClick={alternarComprension} disabled={guardando} />}
             <button onClick={cargar} title="Actualizar" className="rounded-full bg-white/10 p-2.5 text-white/80 hover:bg-white/20"><RefreshCw className="h-4 w-4" /></button>
           </div>
         </div>
@@ -217,6 +229,9 @@ export default function WhatsappChatsPage() {
         )}
       </section>
       {error && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+
+      {iaAgotada && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"><b>La IA llegó a su tope del mes.</b> El agente responde solo con reglas fijas y te deriva más mensajes. Vuelve sola el día 1.</div>}
+      {cerebro !== null && <ProbarAgente />}
 
       <AprenderPanel
         nombre={(contacto) => { const c = convs?.find((x) => x.contacto === contacto); return c ? nombreConv(c) : null; }}
