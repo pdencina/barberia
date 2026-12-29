@@ -272,7 +272,12 @@ export function crearManejadoresWebhook(config: {
             }
             // «Otro día», «¿qué horas más tienes?», «otro profesional» justo después de ver horas: es lo mismo que tocar el botón (antes repetía la lista o avisaba al equipo).
             if (!porNumero && p.tipo === "text" && deps.chat && deps.horasLibres && pideOtraHora(unido)) {
-              try { if ((await deps.chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora()))?.etapa === "oferta") porNumero = pideOtraHora(unido); } catch { porNumero = null; }
+              try {
+                const e = await deps.chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora());
+                // «¿Qué horas tiene?» hablando de UNA persona pide las de ella, no otro día.
+                const deElla = e?.etapa === "oferta" && e.datos.opciones.length === 1 && /\b(?:tiene|tendra|tendría|le quedan?)\b/i.test(String(unido));
+                if (e?.etapa === "oferta" && !deElla) porNumero = pideOtraHora(unido);
+              } catch { porNumero = null; }
             }
             const idBoton = porNumero ?? (tocoBoton ? String(textoRecibido) : null);
             // Los botones de «Otras preguntas» son frases que el agente ya sabe contestar: siguen el camino de un mensaje escrito.
@@ -943,7 +948,7 @@ export function crearManejadoresWebhook(config: {
                             if (chat && d.oferta) {
                               try { await chat.guardarEstado(n.tenantId,p.remitenteHash,{ etapa: "oferta", datos: d.oferta },deps.ahora() + VIGENCIA_MIN * 60000); await contar("ofertas_horas"); } catch { /* sin memoria: igual se muestra la respuesta */ }
                               // Cierre rápido: si ya dijo con quién y a qué hora quiere agendar y esa hora está libre, se piden los datos de una vez.
-                              if (d.oferta.horaExacta && d.oferta.opciones.length === 1 && INTENCION_AGENDAR.test(normalizar(text))) {
+                              if (d.oferta.horaExacta && d.oferta.opciones.length === 1 && INTENCION_AGENDAR.test(normalizar(text)) && !/\b(?:cer[cd]a|cercan[oa]s?|algo|saber|ver|mas o menos)\b/.test(normalizar(text))) {
                                 try {
                                   const rc = await manejarReservaChat("si",para,datosNegocio,depsReserva(false));
                                   if (rc) { respuestaFaq = rc.texto; derivarChat = !!rc.derivar; listaChat = rc.lista ?? null; }
