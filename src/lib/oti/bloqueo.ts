@@ -67,7 +67,9 @@ const VERBO = /\b(cierr\w*|cerrar|bloque\w*|ausent\w*|dia libre|libre|no (?:voy 
 const OTRO_TEMA = /\b(caja|mes|mensual|ventas?|sesion|cuenta|boleta|factura)\b/;
 
 const TODOS = /\b((a )?todos( los| mis)? (barberos|profesionales|estilistas)|todas( las)? (barberas|profesionales|agendas)|(a|de) los (barberos|profesionales)|las agendas|todo el (equipo|local|personal)|a todos)\b/;
-const CON_HORA = /\b(a las|desde las|hasta las|de las|despues de las|antes de las|\d{1,2}:\d{2}|\d{1,2} ?(hrs?|horas|pm|am))\b/;
+const CON_HORA = /\b(a las|desde las|hasta las|de las|despues de las|antes de las|\d{1,2}:\d{2}|\d{1,2} ?(hrs?|horas|pm|am)|(de|desde|entre) \d{1,2}( \d{2})? (a|hasta|y) \d{1,2}|\d{1,2} \d{2} (a|hasta) \d{1,2} \d{2}|en la (tarde|noche|manana)|por la (tarde|noche|manana)|la tarde|la noche)\b/;
+/** El pedido habla de un tramo de horas («de 3 a 5», «en la tarde»): nunca se convierte en un día completo. */
+export const pideHoras = (texto: string): boolean => CON_HORA.test(norm(texto).replace(/\b(de|desde) \d{1,2} (a|hasta) \d{1,2} de (?=[a-z]+)(?!la\b)/g, " "));
 
 // null = no parece un pedido de bloqueo (va a la ayuda). Si lo parece, devuelve el pedido completo o lo que falta.
 export function entenderBloqueo(texto: string, hoy: string, equipo: MiembroEquipo[], yoId?: string | null): PedidoBloqueo | null {
@@ -108,6 +110,8 @@ export function entenderBloqueo(texto: string, hoy: string, equipo: MiembroEquip
     }
   }
   if (!prof) return { ok: false, falta: "profesional" };
+  // «bloquea mañana de 3 a 5 a Javier» cerraba el DÍA COMPLETO: las reglas solo saben cerrar días.
+  if (pideHoras(texto)) return { ok: false, falta: "horas" };
 
   // Fechas: «del A al B», «hasta B», «por N dias», «de aqui en adelante»
   let desde: string | null = null, hasta: string | null = null;
