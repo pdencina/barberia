@@ -8,7 +8,7 @@ async function main() {
   for (const t of ["quiero reservar a las 15:00", "quiero agendar con Javier", "quiero reservar rizos", "necesito una hora para mañana", "hola", "ya reservé una hora"]) assert.ok(!esPedidoGeneral(t), t);
   assert.match(preguntaPreferencia(datos)!, /preferencia de profesional[\s\S]*Javier García[\s\S]*primero disponible[\s\S]*x\.invalid\/r/);
   const deps: any = { ahora: () => Date.parse("2026-11-27T13:00:00Z"), horasLibres: async (_: string, f: string) => ({ slots: [`${f}T16:00`, `${f}T18:00`], cerrado: false, fueraDeVentana: false }) };
-  for (const [t, esperado] of [["Javier", /Javier/], ["con pablo", /Pablo/], ["primero disponible", /primera hora libre|disponible/i], ["el primero que esté disponible", /disponible/i], ["me da lo mismo", /disponible/i]] as const) {
+  for (const [t, esperado] of [["Javier", /Javier/], ["con pablo", /Pablo/], ["primero disponible", /1\. \*16:00\* con /], ["el primero que esté disponible", /tengo estas horas/i], ["me da lo mismo", /tengo estas horas/i]] as const) {
     const q = consultaDePreferencia(t, datos); assert.ok(q, t);
     const r = await responderDisponibilidad(q, datos, deps);
     assert.equal(r.tipo, "respuesta", t); if (r.tipo === "respuesta") { assert.match(r.texto, esperado, t); assert.ok(r.oferta, t); if (t === "Javier" || t === "primero disponible") console.log(`--- ${t}\n${r.texto}`); }

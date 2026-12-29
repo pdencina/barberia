@@ -20,10 +20,33 @@ export interface DependenciasDisponibilidad {
 // Lo que se le ofreció al cliente, para que su siguiente mensaje ("quiero la de las 15:15") se entienda sin que nadie intervenga.
 // No guarda texto del cliente: solo profesional, fecha y horas libres ofrecidas.
 export interface OpcionOfrecida { id: string; nombre: string; duracionMin: number; fecha: string; horas: string[] }
-export interface Oferta { horaExacta: string | null; opciones: OpcionOfrecida[]; /** Servicio que pidió el cliente (se conserva hasta el cierre: no se le vuelve a preguntar). */ servicioId?: string }
+export interface Oferta { horaExacta: string | null; opciones: OpcionOfrecida[]; /** Servicio que pidió el cliente (se conserva hasta el cierre: no se le vuelve a preguntar). */ servicioId?: string; /** Horas concretas que se le mostraron para elegir tocando (fila 1, 2, 3...). */ sugeridas?: Sugerida[]; /** true = van numeradas en el texto: un "2" escrito también elige. */ numeradas?: boolean }
+export interface Sugerida { id: string; nombre: string; duracionMin: number; fecha: string; hora: string }
 export type ResultadoDisponibilidad = { tipo: "respuesta"; texto: string; oferta?: Oferta } | { tipo: "sin_consulta" };
 
 export const MAX_HORAS_OFRECIDAS = 40;
+export const MAX_SUGERIDAS = 4;
+/** Horas concretas repartidas para elegir de un toque: con hora pedida, las más cercanas; sin ella, la primera y otras más tarde. Cada una, en lo posible, con alguien distinto. */
+export function sugerir(xs: Array<{ p: { id: string; nombre: string; duracionMin: number }; horas: string[] }>, fecha: string, hora: number | null, max = MAX_SUGERIDAS): Sugerida[] {
+  const horas = Array.from(new Set(xs.flatMap((x) => x.horas))).sort();
+  if (horas.length === 0) return [];
+  const min = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+  let elegidas: string[];
+  if (hora !== null) {
+    const cerca = horas.slice().sort((a, b) => Math.abs(min(a) - hora) - Math.abs(min(b) - hora) || a.localeCompare(b));
+    elegidas = cerca[0] && min(cerca[0]) === hora ? Array(Math.min(max, xs.filter((x) => x.horas.includes(cerca[0])).length)).fill(cerca[0]) : cerca.slice(0, max);
+  } else elegidas = horas.length <= max ? horas : Array.from({ length: max }, (_, i) => horas[Math.round((i * (horas.length - 1)) / (max - 1))]);
+  const usos = new Map<string, number>(), salida: Sugerida[] = [];
+  for (const h of elegidas) {
+    const quien = xs.filter((x) => x.horas.includes(h) && !salida.some((s) => s.hora === h && s.id === x.p.id)).sort((a, b) => (usos.get(a.p.id) ?? 0) - (usos.get(b.p.id) ?? 0))[0];
+    if (!quien) continue;
+    usos.set(quien.p.id, (usos.get(quien.p.id) ?? 0) + 1);
+    salida.push({ id: quien.p.id, nombre: quien.p.nombre, duracionMin: quien.p.duracionMin, fecha, hora: h });
+  }
+  return salida.sort((a, b) => a.hora.localeCompare(b.hora));
+}
+const TOCA = "Toca la que te sirva, o escríbeme otra hora, otro día o con quién prefieres.";
+const filasSugeridas = (xs: Sugerida[]) => xs.map((s, i) => `${i + 1}. *${s.hora}* con ${s.nombre.trim().split(" ").slice(0, 2).join(" ")}`).join("\n");
 const SIN: ResultadoDisponibilidad = { tipo: "sin_consulta" };
 export const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"] as const;
 export const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"] as const;
@@ -233,6 +256,8 @@ async function responderDisponibilidadBase(texto: unknown, datos: DatosFaq | nul
     perfiles = perfiles.filter((p) => { const l = hacen.get(p.id); return !Array.isArray(l) || l.includes(sv.id); }).map((p) => ({ ...p, duracionMin: sv.duracionMin }));
   }
   if (perfiles.length === 0) return SIN;
+  // "4 de la tarde ?", "10 de la mañana": es una hora aunque no diga "a las".
+  t = t.replace(/(^|[^\d:])(?<!las? )(\d{1,2})( (?:y media|y cuarto))? (?=de la (?:mañana|manana|tarde|noche)\b)/g, (_, a: string, h: string, f?: string) => `${a}a las ${h}${f ? (f.includes("media") ? ":30" : ":15") : ""} `);
   // Solo el nombre de un profesional ("felipe meza", "con Matías"): se entiende como "¿tiene horas?" y se le muestran las suyas.
   {
     const sinCon = sinTildes(t).replace(/^(?:con|para|quiero con|quiero hora con|hora con|agendame con|agendame|me agendas con)\s+/, "").trim();
@@ -396,26 +421,25 @@ async function responderDisponibilidadBase(texto: unknown, datos: DatosFaq | nul
   const dia1 = await consultarTodos(revisados, q.fecha);
   if (dia1.some(({ r }) => r.fueraDeVentana)) return { tipo: "respuesta", texto: fueraDeVentana(general, "") };
   const con = dia1.map(({ p, r }) => ({ p, horas: horasQ(r) })).filter((x) => x.horas.length > 0);
-  const cierre = conNota(`¿Quieres que te agende? Dime con quién y a qué hora (por ejemplo: «Matías a las 19:00») y te pido tus datos.\nO reserva tú aquí: ${general}`);
-  const filas = (xs: typeof con) => xs.slice(0, 5).map((x) => `• ${nombreNegrita(x.p.nombre)}: ${horasTxt(cercanos(x.horas, q.hora, MAX_HORAS))}`).join("\n");
+  const opcionesDe = (xs: typeof con, f: string) => xs.slice(0, 12).map((x) => ({ id: x.p.id, nombre: x.p.nombre, duracionMin: x.p.duracionMin, fecha: f, horas: x.horas.slice(0, MAX_HORAS_OFRECIDAS) }));
+  const corto = (n: string) => n.trim().split(" ").slice(0, 2).join(" ");
+  // Horas concretas para tocar (hora + profesional) y quién más atiende: quien quiere reservar elige en un paso.
+  const ofrecer = (xs: typeof con, f: string, titulo: string, exacta: string | null): ResultadoDisponibilidad => {
+    const sugeridas = sugerir(xs, f, q.hora);
+    const otros = xs.filter((x) => !sugeridas.some((s) => s.id === x.p.id)).slice(0, 10).map((x) => corto(x.p.nombre));
+    return { tipo: "respuesta", texto: bloque(`${titulo}\n${filasSugeridas(sugeridas)}`, otros.length > 0 && `También ${otros.length === 1 ? "atiende" : "atienden"}: ${otros.join(", ")}.`, conNota(TOCA), `O reserva tú aquí: ${general}`), oferta: { horaExacta: exacta, opciones: opcionesDe(xs, f), sugeridas, numeradas: true } };
+  };
   if (hh !== null) {
     const exactos = con.filter((x) => x.horas.includes(hh));
-    if (exactos.length) return { tipo: "respuesta", texto: bloque(`A las *${hh}* ${dia(q.fecha)} tienen disponible:\n${exactos.slice(0, 5).map((x) => `• ${nombreNegrita(x.p.nombre)}`).join("\n")}`, cierre), oferta: { horaExacta: hh, opciones: exactos.slice(0, 5).map((x) => ({ id: x.p.id, nombre: x.p.nombre, duracionMin: x.p.duracionMin, fecha: q.fecha, horas: x.horas.slice(0, MAX_HORAS_OFRECIDAS) })) } };
+    if (exactos.length) return ofrecer(exactos, q.fecha, `Sí, ${dia(q.fecha)} a las *${hh}* tengo:`, hh);
   }
-  // Sin hora ni profesional ("¿tienen hora hoy?", "¿quién atiende el miércoles?"): solo QUIÉN tiene horas, sin listar horarios (abruma).
   // Quien está cerrado todo el día (bloqueo manual) o ya no tiene horas por la hora actual no aparece: no devuelve horas libres.
-  if (con.length && hh === null) {
-    const corto = (n: string) => nombreNegrita(n.trim().split(" ").slice(0, 2).join(" "));
-    const primera = con.map((x) => x.horas[0]).sort()[0];
-    const resumen = `${mayus(dia(q.fecha))}${franjaTxt} tienen horas disponibles:\n${con.slice(0, 12).map((x) => `• ${corto(x.p.nombre)}`).join("\n")}\n\nLa primera hora libre es a las *${primera}*.\n¿Con quién te agendo? Dime el nombre (y la hora si ya tienes una en mente) y te muestro sus horas.`;
-    return { tipo: "respuesta", texto: bloque(resumen, conNota(`O reserva tú aquí: ${general}`)), oferta: { horaExacta: null, opciones: con.slice(0, 12).map((x) => ({ id: x.p.id, nombre: x.p.nombre, duracionMin: x.p.duracionMin, fecha: q.fecha, horas: x.horas.slice(0, MAX_HORAS_OFRECIDAS) })) } };
-  }
-  if (con.length) return { tipo: "respuesta", texto: bloque(hh !== null ? `A las ${hh} no hay hora ${dia(q.fecha)}.\nHoras más cercanas:\n${filas(con)}` : `Hay disponibilidad ${dia(q.fecha)}${franjaTxt}${con.some((x) => x.horas.length > MAX_HORAS) ? ". Las horas más próximas:" : ":"}\n${filas(con)}`, cierre), oferta: { horaExacta: null, opciones: con.slice(0, 5).map((x) => ({ id: x.p.id, nombre: x.p.nombre, duracionMin: x.p.duracionMin, fecha: q.fecha, horas: x.horas.slice(0, MAX_HORAS_OFRECIDAS) })) } };
+  if (con.length) return ofrecer(con, q.fecha, hh !== null ? `A las ${hh} no hay hora ${dia(q.fecha)}, pero tengo muy cerca:` : `${mayus(dia(q.fecha))}${franjaTxt} tengo estas horas:`, null);
   for (let i = 1; i <= MAX_DIAS_ADELANTE; i++) {
     const f = sumar(q.fecha, i), dia2 = await consultarTodos(revisados, f);
     if (dia2.some(({ r }) => r.fueraDeVentana)) break;
     const siguiente = dia2.map(({ p, r }) => ({ p, horas: horasQ(r, f) })).filter((x) => x.horas.length > 0);
-    if (siguiente.length) return { tipo: "respuesta", texto: bloque(`${mayus(dia(q.fecha))} no hay horas disponibles.`, `La próxima disponibilidad es ${dia(f)}:\n${filas(siguiente)}`, cierre), oferta: { horaExacta: null, opciones: siguiente.slice(0, 5).map((x) => ({ id: x.p.id, nombre: x.p.nombre, duracionMin: x.p.duracionMin, fecha: f, horas: x.horas.slice(0, MAX_HORAS_OFRECIDAS) })) } };
+    if (siguiente.length) return ofrecer(siguiente, f, `${mayus(dia(q.fecha))}${franjaTxt} no hay horas disponibles. Lo más próximo es ${dia(f)}:`, null);
   }
   return { tipo: "respuesta", texto: bloque(`No hay horas disponibles ${dia(q.fecha)} ni en los próximos días.`, `Puedes revisar la agenda aquí:\n${general}`) };
 }
@@ -435,6 +459,13 @@ export async function responderDisponibilidad(texto: unknown, datos: DatosFaq | 
   const r = await responderDisponibilidadBase(texto, datos, deps);
   if (r.tipo !== "respuesta") return r;
   const nota = notaHoraAmbigua(texto);
+  // Con una sola persona, sus horas también se pueden tocar (el texto no cambia).
+  if (r.oferta && !r.oferta.sugeridas && r.oferta.opciones.length === 1) {
+    const o = r.oferta.opciones[0], hs = r.oferta.horaExacta ? [r.oferta.horaExacta, ...o.horas.filter((h) => h !== r.oferta!.horaExacta)] : o.horas;
+    const mostradas = hs.filter((h) => r.texto.includes(h)).slice(0, 8);
+    const xs = (mostradas.length > 0 ? mostradas : sugerir([{ p: o, horas: o.horas }], o.fecha, null, 6).map((s) => s.hora));
+    r.oferta = { ...r.oferta, sugeridas: xs.map((hora) => ({ id: o.id, nombre: o.nombre, duracionMin: o.duracionMin, fecha: o.fecha, hora })) };
+  }
   const conServicio = deps.servicio && r.oferta ? { ...r, oferta: { ...r.oferta, servicioId: deps.servicio.id } } : r;
   return nota ? { ...conServicio, texto: `${nota}\n\n${conServicio.texto}` } : conServicio;
 }

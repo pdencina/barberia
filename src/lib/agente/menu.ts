@@ -176,19 +176,25 @@ export function textoNoTexto(tipo: string, datos: DatosFaq | null): string | nul
 // "Super", "genial", "excelente": quedó conforme; no es una pregunta (no va a la IA).
 const ELOGIO = /^(?:super|genial|excelente|buenisimo|buenisima|la raja|joya|de lujo|muy bien)(?: (?:po|gracias|muchas gracias|bro|amigo|hermano))*$/;
 export const TEXTO_ELOGIO = "¡Genial! 🙌 Si necesitas algo más, escribe *menú*.";
-export const textoDeCierre = (texto: string) => (ELOGIO.test(norm(texto)) ? TEXTO_ELOGIO : TEXTO_CIERRE);
+export const TEXTO_TE_ESPERAMOS = "¡Perfecto, te esperamos! 🙌";
+/** "jajaja", "xd": no pregunta nada. */
+export const esRisa = (texto: string) => /^(?:a?(?:ja|je|ji|ha){2,}[jaeih]*|xd+|lol)$/.test(norm(texto.replace(EMOJIS, " ")).replace(/ /g, ""));
+export const TEXTO_RISA = "😄 Cualquier cosa me escribes por aquí.";
+export const textoDeCierre = (texto: string) => (/\best(?:are|aremos)\b/.test(norm(texto)) ? TEXTO_TE_ESPERAMOS : ELOGIO.test(norm(texto)) ? TEXTO_ELOGIO : TEXTO_CIERRE);
 /** "gracias", "chao", "ok", "ya filo", "nos vemos": el cliente cierra la conversación. */
 const EMOJIS = new RegExp("[\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\uFE0F\\u200D]", "gu");
 export function esCierreConversacion(texto: string): boolean {
   const n = norm(texto.replace(EMOJIS, " "));
   if (!n || n.split(" ").length > 6) return false;
   if (ELOGIO.test(n)) return true;
+  // "No, muchas gracias y ahí estaré", "ya genial", "gracias, nos vemos allá": solo palabras de cierre y al menos una que cierre de verdad.
+  if (/^(?:(?:no|ya|ok|okey|okay|oki|dale|perfecto|super|listo|bueno|muchas|y|ahi|alla|nos|voy|igual|todo|muy|bien|vale|gracias|genial|estare|estaremos|vemos|excelente|buenisimo)(?: |$))+$/.test(n) && /\b(?:gracias|genial|estare|estaremos|vemos|excelente|buenisimo)\b/.test(n)) return true;
   return /^(ah |ya |ok |oki |okis |okey |okei |oka |dale |vale |bueno |bacan |genial |perfecto |super |filo |buena |excelente |(esta |todo |muy )?bien )*(muchas )?(gracias|grax|gracia|chao|chau|adios|nos vemos|hasta luego|ya filo|filo|bacan|listo|ok|okey|ya po|nopo|nada)( po| nomas| no mas| igual| bro| hermano| amigo| gracias| por todo)*( chao| nos vemos| adios)?$/.test(n) && !/^(ya po|ok|okey|listo|bacan)$/.test(n) || /^(oki+s?|okis+|okei|okey|oka|ok|vale|dale)( po| nomas| no mas)* (gracias|grax|muchas gracias)( po| nomas| igual| bro| amigo)*$/.test(n);
 }
 export const TEXTO_CIERRE = "¡De nada! Si necesitas algo más, escribe *menú*. ¡Que estés muy bien!";
 /** "sí", "dale", "ya po", "ok" sin una pregunta pendiente: no sabemos a qué dice que sí. */
 export function esAfirmativoSuelto(texto: string): boolean {
-  const n = norm(texto);
+  const n = norm(texto.replace(EMOJIS, " "));
   return /^(si|sii+|sipo|dale|dale po|ya|ya po|ya dale|ok|okey|listo|bueno|claro|perfecto|vale)$/.test(n);
 }
 export const TEXTO_AFIRMATIVO_SUELTO = "¡Dale! ¿Te ayudo a reservar? Dime el día y la hora que te acomoda (por ejemplo «mañana a las 5») o toca *menú*.";
