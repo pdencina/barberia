@@ -21,7 +21,7 @@ assert.ok(!/\d\. /.test(lista.cuerpo), "la lista no repite los números en el te
 assert.equal(textoDeBoton("interactive", "p3"), "3");
 
 // Levels sin botones: menú idéntico al de siempre.
-const levels = textoMenu({ ...datos, botones: null }, "saludo");
+const levels = textoMenu({ ...datos, negocio: { ...datos.negocio, linkReserva: "https://www.re-booking.cl/estudiolevels" }, botones: null }, "saludo");
 assert.match(levels, /2\. Quiero información del curso\.\n3\. .*\n4\. Otras preguntas\.\n5\. Manicure\./);
 assert.equal(listaDeMenu(levels).filas[1].title, "Información del curso");
 assert.equal(filasDesdeTexto(lineasMenuPropio(b)).length, 5);

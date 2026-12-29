@@ -97,20 +97,20 @@ async function pruebasDisponibilidad(){
     const c=armar(undefined);(c.f.deps as any).conCta=true;(c.f.deps as any).ia=async()=>"Sí, hacemos degradé.";
     await enviar(c.f,"hacen degrade?");
     check("cta: la respuesta de la IA termina con la invitación a reservar",c.f.sent[0]==="Sí, hacemos degradé.\n\n¿Quieres agendar? Reserva aquí:\nhttps://synthetic.invalid/b/local-A/whatsapp");
-    const menu=async(t:string,cfg:(f:any)=>void=()=>{},horas?:any)=>{const w=armar(horas);(w.f.deps as any).conMenu=true;cfg(w.f);await enviar(w.f,t);return w.f;};
+    const menu=async(t:string,cfg:(f:any)=>void=()=>{},horas?:any)=>{const w=armar(horas);(w.f.deps as any).conMenu=true;comoLevels(w.f);cfg(w.f);await enviar(w.f,t);return w.f;};
     let mu=await menu("hola");
     check("menu: un saludo muestra las 4 opciones sin avisar a nadie",mu.sent[0].startsWith("¡Hola! Soy el asistente de Local A. ¿En qué te puedo ayudar? Elige una opción:")&&mu.sent[0].includes("1. Deseo reservar.")&&mu.sent[0].includes("4. Otras preguntas.")&&mu.notices.length===0);
     mu=await menu("asdfgh");
     check("menu: lo que no se entiende pide elegir una opción",mu.sent[0].startsWith("No entendí lo que me escribes.")&&mu.sent[0].includes("2. Quiero información del curso.")&&mu.notices.length===0);
     mu=await menu("4");
-    check("menu: la opción 4 deriva a una persona",mu.sent[0].startsWith("Perfecto. Escribe tu consulta")&&mu.notices.length===1);
+    check("menu: la opción 4 muestra lo que más se necesita, sin avisar a nadie",mu.sent[0].startsWith("Claro, ¿qué necesitas?")&&/7\. Tengo otra pregunta/.test(mu.sent[0])&&mu.notices.length===0);
     mu=await menu("3");
     check("menu: la opción 3 entrega horario, dirección y precio",mu.sent[0].startsWith("*Precios*\n• Corte A: *$10.000*")&&mu.sent[0].includes("\n\n*Horario*\n• ")&&mu.sent[0].includes("\n\n*Dirección*\n")&&mu.notices.length===0);
     let consultaIA="";
     consultaIA="";mu=await menu("2",(f)=>{f.deps.ia=async(_t:string,txt:string)=>{consultaIA=txt;return "El curso comienza el 11 de noviembre.";};});
-    check("menu: la opción 2 abre el submenú del curso (sin IA ni derivar)",consultaIA===""&&/^Sobre el curso de barbería, elige lo que quieres ver:/.test(mu.sent[0])&&/\*malla\*/.test(mu.sent[0])&&mu.notices.length===0);
+    check("menu: la opción 2 da el resumen del curso (sin IA ni derivar)",consultaIA===""&&/CURSO DE BARBERÍA INICIAL/.test(mu.sent[0])&&mu.notices.length===0);
     mu=await menu("opcion 2");
-    check("menu: 'opcion 2' también abre el submenú del curso",/^Sobre el curso de barbería/.test(mu.sent[0])&&mu.notices.length===0);
+    check("menu: 'opcion 2' también da el resumen del curso",/CURSO DE BARBERÍA INICIAL/.test(mu.sent[0])&&mu.notices.length===0);
     mu=await menu("quiero la malla del curso de barbería",(f)=>{f.deps.ia=async(_t:string,txt:string)=>{consultaIA=txt;return "El programa incluye las bases del corte.";};});
     check("menu: una pregunta concreta del curso va a la IA (no abre el submenú)",consultaIA==="quiero la malla del curso de barbería"&&mu.sent[0]==="El programa incluye las bases del corte.");
     { let env=0,iaLlamada=false;
@@ -124,7 +124,7 @@ async function pruebasDisponibilidad(){
       mu=await menu("hola buenas tardes quisiera saber si hacen peinados para novias",tel);
       check("piloto: la derivación da el teléfono real con enlace wa.me",/^Para esto te atiende una persona del equipo\.\n\nEscríbenos por WhatsApp al \+56 9 4266 6172 y te ayudamos:\nhttps:\/\/wa\.me\/56942666172$/.test(mu.sent[0])&&mu.notices.length===1);
       mu=await menu("4",tel);
-      check("piloto: la opción 4 también da el teléfono real",mu.sent[0].includes("https://wa.me/56942666172")&&mu.sent[0].startsWith("Perfecto, para otras consultas")&&mu.notices.length===1);
+      check("piloto: la opción 4 muestra las opciones",mu.sent[0].startsWith("Claro, ¿qué necesitas?")&&mu.notices.length===0);
       mu=await menu("hola buenas tardes quisiera saber si hacen peinados para novias",(f:any)=>{(f.deps as any).derivarAlTelefono=true;});
       check("piloto: sin teléfono válido se usa el texto de siempre",mu.sent[0]==="Te contactará una persona."); }
     mu=await (async()=>{const x=armar(undefined);await enviar(x.f,"hola");return x.f;})();
@@ -192,7 +192,7 @@ async function pruebasDisponibilidad(){
       check("volver: 'menú' sale del paso de datos y muestra las opciones",memoria.size===0&&w.f.sent[2].startsWith("Volvamos al inicio. Elige una opción:")&&w.f.sent[2].includes("1. Deseo reservar.")&&w.f.notices.length===0);
       ({w,memoria}=mk());
       await enviar(w.f,"matias tiene hora hoy a las 3");await enviar(w.f,"si");await enviar(w.f,"hola");
-      check("volver: un saludo suelto reinicia la reserva",memoria.size===0&&w.f.sent[2].startsWith("¡Hola!")&&w.f.sent[2].includes("4. Otras preguntas."));
+      check("volver: un saludo suelto reinicia la reserva",memoria.size===0&&w.f.sent[2].startsWith("¡Hola!")&&w.f.sent[2].includes("Otras preguntas."));
       ({w,memoria}=mk());
       await enviar(w.f,"matias tiene hora hoy a las 3");await enviar(w.f,"si");await enviar(w.f,"hola quiero reservar");
       check("volver: 'hola quiero reservar' no reinicia (sigue pidiendo datos)",memoria.size===1&&!w.f.sent[2].startsWith("¡Hola!"));
@@ -439,12 +439,15 @@ async function pruebasConsultas(){
     check("consultas: sin la función activada, la imagen se atiende como antes",z.f.sent.length<=1&&z.f.sent.every(t=>!t.includes("recibimos la imagen")));
   }
 }
+// El menú con curso y manicure es solo de Estudio Levels: se reconoce por su enlace de reservas.
+function comoLevels(f:any){const leer=f.deps.datosDelNegocio;f.deps.datosDelNegocio=async(t:string)=>{const d=await leer(t);return d?{...d,negocio:{...d.negocio,linkReserva:"https://www.re-booking.cl/estudiolevels"}}:d;};}
 async function pruebasManicure(){
   const enviar=async(f:ReturnType<typeof fixture>,text:string)=>{await f.handlers.POST(request(payload({context:undefined,text:{body:text}})));};
   const armar=()=>{
     const f=fixture(),data=conectarFaq(f);(f.deps as any).conMenu=true;
     data.tables.profiles=[{id:"pm",tenant_id:"tenantA",name:"Matías Soto",booking_slug:"matias-soto",active:true,role:"barber",also_attends_clients:false,slot_duration:45}];
     const listas:any[]=[];(f.deps as any).responderLista=async(_n:unknown,_p:unknown,l:any)=>{/^r\d$/.test(l.filas[0].id)?f.sent.push(l.cuerpo):listas.push(l);return {estado:"aceptado"};};
+    comoLevels(f);
     const memoria=new Map<string,any>();
     (f.deps as any).chat={
       leerEstado:async(t:string,c:string)=>memoria.get(t+c)??null,guardarEstado:async(t:string,c:string,e:any)=>{memoria.set(t+c,e);},borrarEstado:async(t:string,c:string)=>{memoria.delete(t+c);},

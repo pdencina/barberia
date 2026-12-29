@@ -2,7 +2,7 @@
 import { createHmac } from "node:crypto";
 import { responderFaq, datoSeguro, type DatosFaq } from "./faq-fija";
 import { esSoloSaludo, esVolver, opcionMenu, textoMenu, textoCurso, infoGeneral, RESPUESTA_OTRAS } from "./menu";
-import { opcionPropia, botonesValidos } from "./menu-propio";
+import { opcionPropia, menuDelNegocio, pideInfoGeneral } from "./menu-propio";
 import { conLlamadaAReservar } from "./cta";
 import { textoManicure } from "./manicure";
 import { senalCurso } from "./curso";
@@ -67,14 +67,17 @@ export function respuestaMenuInstagram(texto: string, datos: DatosFaq | null): R
   if (esSaludoInstagram(texto)) return { texto: textoMenu(datos, "saludo") };
   const op = opcionMenu(texto);
   if (op === null) return null;
-  const propia = opcionPropia(op, botonesValidos(datos?.botones));
+  const suMenu = menuDelNegocio(datos), propia = opcionPropia(op, suMenu);
   const otras: RespuestaMenu = { texto: RESPUESTA_OTRAS, derivar: true };
   if (propia?.tipo === "otras") return otras;
+  const info = infoGeneral(datos), general: RespuestaMenu = info ? { texto: conLlamadaAReservar(info, datos?.negocio.linkReserva) } : otras;
+  if (propia?.tipo === "boton" && pideInfoGeneral(propia.boton)) return general;
   if (propia?.tipo === "boton") return propia.boton.respuesta ? { texto: propia.boton.respuesta } : { consulta: propia.boton.titulo };
   if (propia?.tipo === "reservar") return { consulta: "quiero reservar" };
+  if (suMenu.length) return { texto: textoMenu(datos, "no_entendi") }; // un número que su menú no tiene
   if (op === 1) return { consulta: "quiero reservar" };
   if (op === 2) return { texto: textoCurso() };
-  if (op === 3) { const info = infoGeneral(datos); return info ? { texto: conLlamadaAReservar(info, datos?.negocio.linkReserva) } : otras; }
+  if (op === 3) return general;
   if (op === 4) return otras;
   return { texto: textoManicure() };
 }

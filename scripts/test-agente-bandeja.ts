@@ -1,0 +1,20 @@
+// Bandeja de Mensajes: filtros, tema y botones legibles. npx tsx scripts/test-agente-bandeja.ts
+import assert from "node:assert/strict";
+import { clasificar, opcionesEnviadas, pasaFiltro, textoTocado } from "../src/lib/agente/bandeja";
+let n = 0; const m = (direccion: any, texto: string, tipo = "texto") => ({ direccion, texto, tipo, created_at: new Date(1e12 + ++n * 1000).toISOString() });
+const e = (t: string, tipo?: string) => m("entrante", t, tipo), s = (t: string, tipo?: string) => m("saliente", t, tipo);
+const conf = [s("Hola Ana! Te escribimos desde Levels para confirmar", "plantilla"), e("confirmo mi cita", "boton"), s("Tu cita está confirmada.")];
+assert.deepEqual(clasificar(conf, true), { tema: null, soloConfirmacion: true, caliente: false });
+assert.equal(clasificar([...conf, e("voy atrasado")], true).soloConfirmacion, false); assert.equal(clasificar([...conf, e("voy atrasado")], true).tema, "cita");
+assert.equal(clasificar([s("Hola, te escribimos", "plantilla"), s("[manual] Hola")], true).soloConfirmacion, false, "si alguien del equipo le escribió, se ve");
+const curso = [e("Hola, quiero información sobre el curso de barbería"), s("🎓 *CURSO*")];
+assert.deepEqual(clasificar(curso, true), { tema: "curso", soloConfirmacion: false, caliente: false }); assert.equal(clasificar([...curso, e("quiero reservar mi cupo del curso de barbería", "boton")], true).caliente, true);
+assert.notEqual(clasificar(curso, false).tema, "curso", "un negocio sin curso no ve esa etiqueta"); assert.equal(clasificar([...curso, e("tienen hora para cortarme hoy?")], true).tema, "cita");
+const menu = s("Claro, ¿qué necesitas?\n\n1. Ver mi hora\n2. Cambiar mi hora\n\nResponde con el número o escríbelo con tus palabras.", "lista");
+assert.deepEqual(opcionesEnviadas(menu), { cuerpo: "Claro, ¿qué necesitas?", opciones: ["Ver mi hora", "Cambiar mi hora"] }); assert.equal(opcionesEnviadas(s("1. hola")), null);
+const horas = s("Hoy tengo estas horas:\n1. *10:00 AM* con Vicente\n2. *15:15 PM* con Javier\n\n¿Cuál te acomoda?\nO reserva tú aquí: https://x.cl/a", "lista");
+assert.deepEqual(opcionesEnviadas(horas), { cuerpo: "Hoy tengo estas horas:\n\n¿Cuál te acomoda?", opciones: ["10:00 AM con Vicente", "15:15 PM con Javier"] });
+assert.equal(textoTocado([horas, e("2", "boton")], 1), "15:15 PM con Javier"); assert.equal(textoTocado([e("2", "boton")], 0), "2"); assert.equal(textoTocado([horas, e("hola")], 1), "hola"); assert.equal(textoTocado([horas, e("9")], 1), "9");
+const c = (x: any) => x, solo = c({ soloConfirmacion: true, etiquetas: ["confirmacion"], tema: null }), espera = c({ soloConfirmacion: true, etiquetas: ["persona"], tema: null }), cur = c({ tema: "curso", soloConfirmacion: false });
+assert.equal(pasaFiltro(solo, "conversaciones"), false); assert.equal(pasaFiltro(solo, "todas"), true); assert.equal(pasaFiltro(solo, "confirmaciones"), true); assert.equal(pasaFiltro(espera, "conversaciones"), true, "quien espera nunca se esconde"); assert.equal(pasaFiltro(espera, "confirmaciones"), false); assert.equal(pasaFiltro(cur, "curso"), true); assert.equal(pasaFiltro(cur, "cita"), false);
+console.log("bandeja de mensajes: OK");

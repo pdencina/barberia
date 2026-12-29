@@ -12,7 +12,7 @@ assert.equal(opcionMenu("5"), 5); assert.equal(opcionMenu("opción 5"), 5); // 5
 assert.equal(esConsultaLarga("quien es el mejor"), false);
 assert.equal(esConsultaLarga("hola buenas tardes quisiera saber si hacen peinados"), true);
 
-const datos: any = { negocio: { nombre: "Estudio Levels", direccion: null, telefono: "+56942666172", linkReserva: null }, horario: [], servicios: [], profesionales: [] };
+const datos: any = { negocio: { nombre: "Estudio Levels", direccion: null, telefono: "+56942666172", linkReserva: "https://www.re-booking.cl/estudiolevels" }, horario: [], servicios: [], profesionales: [] };
 const m = textoMenu(datos, "no_entendi");
 assert.ok(m.startsWith("No entendí lo que me escribes. Por favor elige una de estas opciones:\n\n1. Deseo reservar.\n2. Quiero información del curso.\n3. Quiero información de precios, horarios y ubicación.\n4. Otras preguntas."));
 assert.ok(m.endsWith("Si tienes dudas, llámanos al +56942666172, con gusto te atenderemos."));

@@ -40,9 +40,11 @@ export function listaDePrecios(datos: DatosFaq | null): string | null {
   const filas = todos.filter((a) => !(QUIMICO.test(a.clave) && todos.some((b) => b !== a && b.min === a.min && b.max === a.max && raices(b.clave).length > raices(a.clave).length && raices(a.clave).every((w) => raices(b.clave).includes(w)))));
   if (!filas.length || filas.length > MAX_FILAS) return null;
   filas.sort((a, b) => a.min - b.min);
+  // Los grupos son de peluquería: en otro rubro ("esmaltado permanente") confunden, así que va una sola lista.
+  const depeluqueria = filas.some((f) => /\b(?:cortes?|barba)\b/.test(f.clave));
   const grupos = new Map<string, string[]>();
   for (const f of filas) {
-    const g = GRUPOS.find((x) => x.es(f.clave))!.titulo;
+    const g = depeluqueria ? GRUPOS.find((x) => x.es(f.clave))!.titulo : "Otros servicios";
     grupos.set(g, [...(grupos.get(g) ?? []), `• ${f.nombre}: ${f.max > f.min ? "desde " : ""}*$${peso.format(f.min)}*`]);
   }
   const partes = ORDEN.filter((t) => grupos.has(t)).map((t) => `${grupos.size > 1 ? `*${t}*` : "*Precios*"}\n${grupos.get(t)!.join("\n")}`);

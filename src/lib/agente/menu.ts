@@ -1,5 +1,6 @@
 import { listaDePrecios } from "./lista-precios";
-import { botonesValidos, lineasMenuPropio, filasDesdeTexto } from "./menu-propio";
+import { FILAS_CURSO, textoDeBotonNuevo } from "./botones";
+import { menuDelNegocio, lineasMenuPropio, filasDesdeTexto } from "./menu-propio";
 // Menú de opciones cuando el agente no entiende o el cliente solo saluda. Sin memoria: cada número se interpreta solo, y
 // solo si no hay una reserva en curso (esa conversación se atiende antes).
 import { normalizar, datoSeguro, responderFaq, type DatosFaq } from "./faq-fija";
@@ -62,7 +63,7 @@ export function textoMenu(datos: DatosFaq | null, tipo: "saludo" | "no_entendi" 
   const encabezado = tipo === "saludo"
     ? `¡Hola! ${nombre ? `Soy el asistente de ${nombre}. ` : ""}¿En qué te puedo ayudar? Elige una opción:`
     : tipo === "volver" ? "Volvamos al inicio. Elige una opción:" : "No entendí lo que me escribes. Por favor elige una de estas opciones:";
-  const botones = botonesValidos(datos?.botones);
+  const botones = menuDelNegocio(datos);
   const opciones = botones.length ? lineasMenuPropio(botones) : "1. Deseo reservar.\n2. Quiero información del curso.\n3. Quiero información de precios, horarios y ubicación.\n4. Otras preguntas.\n5. Manicure.";
   return `${encabezado}\n\n${opciones}${tel ? `\n\nSi tienes dudas, llámanos al ${tel}, con gusto te atenderemos.` : ""}`;
 }
@@ -102,14 +103,6 @@ export function listaDeMenu(cuerpo: string): { cuerpo: string; boton: string; fi
 }
 
 // ---- Submenú del curso (lista de WhatsApp). Cada fila vuelve como un id "c_..." que se traduce a una consulta concreta.
-const BOTON_FILAS_CURSO = [
-  { id: "c_malla", title: "Malla del curso" },
-  { id: "c_valor", title: "Valor y cómo reservar" },
-  { id: "c_fechas", title: "Fechas y horarios" },
-  { id: "c_video", title: "Video explicativo" },
-  { id: "c_otras", title: "Otras preguntas" },
-  { id: "c_menu", title: "Volver al menú" },
-] as const;
 export const TITULO_CURSO = "Sobre el curso de barbería, elige lo que quieres ver:";
 export const TITULO_CURSO_SEGUIR = "¿Qué más quieres ver del curso?";
 /** Texto de respaldo si la lista no se puede enviar (sin botones). */
@@ -119,19 +112,20 @@ export function textoResumenCurso(): string {
   return "🎓 *CURSO DE BARBERÍA INICIAL*\nPara personas sin conocimientos previos.\n\n📅 *INICIO:* 4 de enero de 2027\n\n📋 *DETALLES*\n• *11 clases* (10 presenciales + 1 online)\n• *Martes y miércoles* de 19:00 a 22:30\n• Primera clase *online*: lunes 4, de 20:15 a 22:30\n• *Máximo 8 alumnos*\n• Certificado de participación\n\n💰 *VALOR:* $390.000\n✅ Reserva tu cupo con un abono de *$100.000*\n💳 Con crédito, hasta en *12 cuotas*\n\n🔗 *INSCRÍBETE AQUÍ:*\nhttps://www.estudiolevels.cl/cursos\n\n📄 Te dejo también la *MALLA* del curso en PDF 👇\n\nSi tienes otra duda, pregúntame por aquí.";
 }
 export function esTextoCurso(cuerpo: string): boolean { return cuerpo.startsWith(TITULO_CURSO) && /\*malla\*/.test(cuerpo); }
-export function listaDeCurso(titulo: string = TITULO_CURSO) { return { cuerpo: titulo, boton: BOTON_MENU, filas: BOTON_FILAS_CURSO }; }
+export function listaDeCurso(titulo: string = TITULO_CURSO) { return { cuerpo: titulo, boton: BOTON_MENU, filas: FILAS_CURSO }; }
 
 const CONSULTA_BOTON: Record<string, string> = {
   m1: "1", m2: "2", m3: "3", m4: "4", m5: "manicure", k_reservar: "manicure reservar hora y precios", k_trabajos: "manicure conocer los trabajos", k_menu: "menú",
   r1: "1", r2: "2", r3: "3", r4: "4", r5: "5", r6: "6", r7: "7", r8: "8", // opciones de la reserva por chat (profesional o servicio)
-  c_malla: "quiero la malla del curso de barbería", c_valor: "cuánto cuesta el curso de barbería y cómo reservo mi cupo",
+  c_malla: "quiero la malla del curso de barbería", c_valor: "valor y formas de pago del curso de barbería",
   c_fechas: "cuándo comienza el curso de barbería y en qué horario son las clases", c_video: "quiero el video explicativo del curso de barbería",
   c_otras: "4", c_menu: "menú",
   p1: "1", p2: "2", p3: "3", p4: "4", p5: "5", // menú propio del negocio (migración 203)
 };
 /** Un botón o fila de lista llega como su id: aquí se traduce al texto que el flujo ya entiende. null = no es uno de nuestros botones. */
 export function textoDeBoton(tipo: string, id: unknown): string | null {
-  return tipo === "interactive" && typeof id === "string" && Object.prototype.hasOwnProperty.call(CONSULTA_BOTON, id) ? CONSULTA_BOTON[id] : null;
+  if (tipo !== "interactive" || typeof id !== "string") return null;
+  return Object.prototype.hasOwnProperty.call(CONSULTA_BOTON, id) ? CONSULTA_BOTON[id] : textoDeBotonNuevo(id);
 }
 const PIDE_INFO_CURSO = /\b(info|informacion|saber|conocer|detalles?|del curso|sobre el curso|el curso)\b/;
 /** "información del curso", "quiero saber del curso", "del curso": pide el curso en general (sin una pregunta concreta). */

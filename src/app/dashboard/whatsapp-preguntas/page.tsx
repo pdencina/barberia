@@ -5,6 +5,7 @@ import { Plus, Trash2, Pencil, Sparkles } from "lucide-react";
 import { PageHeader, Panel } from "@/components/ui/premium";
 import Avanzado from "./avanzado";
 import Botones from "./botones";
+import Empezar from "./empezar";
 
 interface Pregunta { id: string; titulo: string; claves: string[]; respuesta: string; activo: boolean }
 const PENDIENTE = "Escribe aquí la respuesta.";
@@ -22,8 +23,6 @@ const SUGERIDAS: { titulo: string; claves: string; respuesta: string }[] = [
   { titulo: "No me llegó el correo", claves: "correo de confirmacion, no me llego el correo, confirmacion", respuesta: "Revisa tu carpeta de spam o promociones. Si no lo encuentras, una persona del equipo te confirma tu hora por aquí." },
   { titulo: "Agendar manualmente", claves: "agendar manualmente, no entiendo la pagina, ayuda para agendar", respuesta: "Claro, te ayudo. Dime con qué profesional y a qué hora te acomoda y lo agendamos por aquí." },
   { titulo: "Agendar para dos personas", claves: "dos personas, para dos, amigo, hijo", respuesta: "Sí, se puede. Dime con qué profesionales y a qué hora y te ayudo a agendar a las dos personas." },
-  { titulo: "Productos que venden", claves: "cera, polvo texturizador, productos, venden", respuesta: "Vendemos [marcas y productos]. Consulta precios y stock en el local." },
-  { titulo: "Cortes para mujeres o niños", claves: "mujeres, ninos, niños, menores", respuesta: "Atendemos [mujeres / niños desde X años]. Puedes ver el servicio y agendar aquí: [link de reserva]." },
   { titulo: "Curso: cuándo empieza", claves: "curso, empieza el curso, inicio del curso", respuesta: "El próximo curso inicia el [fecha]. Son [N] clases, [días y horario]." },
   { titulo: "Curso: precio y abono", claves: "valor del curso, precio del curso, abono, cupo", respuesta: "El curso cuesta [valor total] y el cupo se reserva con un abono de [monto]." },
   { titulo: "Curso: herramientas y certificado", claves: "herramientas, kit, certificado", respuesta: "El curso [incluye / no incluye] herramientas. Al terminar se entrega [certificado]." },
@@ -76,7 +75,11 @@ function Clasica() {
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || "No se pudo cargar");
       const actuales: Pregunta[] = j.preguntas ?? [];
-      for (const sug of SUGERIDAS) {
+      // Las de su rubro primero; las del curso, solo si el negocio dicta uno.
+      const a = await fetch("/api/agente/activacion", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      const delRubro = (a?.sugeridas ?? []) as typeof SUGERIDAS;
+      const lista = [...delRubro, ...SUGERIDAS.filter((x) => (!x.titulo.startsWith("Curso:") || a?.tieneCurso === true) && !delRubro.some((y) => y.titulo === x.titulo))];
+      for (const sug of lista) {
         const ya = actuales.find((p) => p.titulo === sug.titulo);
         if (!ya) await enviar("POST", { titulo: sug.titulo, claves: sug.claves, respuesta: sug.respuesta, activo: false });
         else if (ya.respuesta.trim() === PENDIENTE) await enviar("PATCH", { id: ya.id, titulo: ya.titulo, claves: ya.claves, respuesta: sug.respuesta, activo: false });
@@ -106,7 +109,7 @@ function Clasica() {
 
       <Panel title={`Tus preguntas${lista ? ` (${lista.length})` : ""}`} action={<button onClick={cargarSugeridas} disabled={cargandoSug} className="inline-flex disabled:opacity-50 items-center gap-1.5 rounded-xl border border-brand-blue/30 px-3 py-1.5 text-xs font-semibold text-brand-blue"><Sparkles className="h-3.5 w-3.5" />{cargandoSug ? "Cargando…" : "Cargar sugeridas"}</button>}>
         {!lista && !error && <p className="text-sm text-brand-gray">Cargando…</p>}
-        {lista && lista.length === 0 && <p className="text-sm text-brand-gray">Aún no hay preguntas. Usa «Cargar sugeridas»: trae 18 respuestas ya escritas. Completa lo que está entre [corchetes] y actívalas.</p>}
+        {lista && lista.length === 0 && <p className="text-sm text-brand-gray">Aún no hay preguntas. Usa «Cargar sugeridas»: trae respuestas ya escritas para tu rubro. Completa lo que está entre [corchetes] y actívalas.</p>}
         <div className="divide-y divide-gray-100 dark:divide-white/10">
           {lista?.map((p) => {
             const sinResponder = tieneHuecos(p.respuesta);
@@ -130,15 +133,15 @@ function Clasica() {
 }
 
 export default function PreguntasPage() {
-  const [modo, setModo] = useState<"clasica" | "avanzado" | "botones">("clasica");
-  const tab = (id: "clasica" | "avanzado" | "botones", texto: string) => (
+  const [modo, setModo] = useState<"empezar" | "clasica" | "avanzado" | "botones">("empezar");
+  const tab = (id: "empezar" | "clasica" | "avanzado" | "botones", texto: string) => (
     <button onClick={() => setModo(id)} className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${modo === id ? "bg-brand-blue text-white" : "border border-gray-200 text-brand-gray hover:border-brand-blue/40 dark:border-white/10"}`}>{texto}</button>
   );
   return (
     <div className="p-3 md:p-6 space-y-4 max-w-4xl animate-fade-in">
       <PageHeader title="Preguntas del agente" subtitle="Enséñale a tu agente de WhatsApp lo que tus clientes preguntan siempre" />
-      <div className="flex gap-2">{tab("clasica", "Clásica (preguntas y respuestas)")}{tab("avanzado", "Avanzado (IA)")}{tab("botones", "Botones del menú")}</div>
-      {modo === "clasica" ? <Clasica /> : modo === "avanzado" ? <Avanzado /> : <Botones />}
+      <div className="flex flex-wrap gap-2">{tab("empezar", "Empezar")}{tab("clasica", "Preguntas y respuestas")}{tab("avanzado", "Avanzado (IA)")}{tab("botones", "Botones del menú")}</div>
+      {modo === "empezar" ? <Empezar irA={setModo} /> : modo === "clasica" ? <Clasica /> : modo === "avanzado" ? <Avanzado /> : <Botones />}
     </div>
   );
 }

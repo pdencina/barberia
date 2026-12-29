@@ -44,7 +44,7 @@ for (const t of ["precio del curso", "cuanto vale el corte", "los precios de los
 const oferta = (...x: [string, string][]): any => ({ horaExacta: null, opciones: [], sugeridas: x.map(([hora, nombre], i) => ({ id: String(i), nombre, duracionMin: 45, fecha: "2026-12-29", hora })) });
 const texto = (...x: [string, string][]) => `Hoy tengo estas horas:\n${x.map(([h, n], i) => `${i + 1}. *${h}* con ${n}`).join("\n")}\n\n¿Cuál te acomoda? Si prefieres otro día, hora o profesional, dímelo.\nO reserva tú aquí: https://x.cl/w`;
 const corto = (...x: [string, string][]) => cuerpoConBotones(texto(...x), listaDeHoras(oferta(...x), "2026-12-29")!);
-assert.equal(corto(["10:00", "Vicente Espinosa"], ["15:15", "Javier García"], ["20:00", "Javier García"]), "Hoy tengo estas horas:\n\n¿Cuál te acomoda? Si prefieres otro día, hora o profesional, dímelo.");
+assert.equal(corto(["10:00", "Vicente Espinosa"], ["15:15", "Javier García"], ["20:00", "Javier García"]), "Hoy tengo estas horas:\n\n¿Cuál te acomoda?");
 const iguales: [string, string][] = [["10:00", "Javier García"], ["11:00", "Javier Soto"]];
 assert.equal(corto(...iguales), texto(...iguales), "dos con el mismo nombre: se deja la lista con apellidos");
 console.log("lista de precios: OK");

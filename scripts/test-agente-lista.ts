@@ -7,7 +7,7 @@ import { enviarLista } from "../src/lib/agente/whatsapp-meta";
 (async () => {
   for (const t of ["hola", "holla", "holaa", "ola", "hoola", "hola!", "holi", "holla!!"]) { assert.ok(esSaludo(t), t); assert.ok(esSoloSaludo(t), t); }
   assert.ok(!esSoloSaludo("hola quiero reservar"));
-  const datos: any = { negocio: { nombre: "Estudio Levels", telefono: "+56 9 4266 6172", linkReserva: "https://x.cl/b/y" } };
+  const datos: any = { negocio: { nombre: "Estudio Levels", telefono: "+56 9 4266 6172", linkReserva: "https://www.re-booking.cl/estudiolevels" } };
   const txt = textoMenu(datos, "saludo");
   assert.ok(esTextoMenu(txt)); assert.ok(!esTextoMenu("Hola, ¿en qué te ayudo?"));
   const l = listaDeMenu(txt);
@@ -31,9 +31,9 @@ import { enviarLista } from "../src/lib/agente/whatsapp-meta";
   for (const t of ["información del curso", "Quiero saber del curso", "Del curso", "info curso", "quiero información sobre el curso"]) assert.ok(pideInfoCursoGeneral(t), t);
   for (const t of ["cuánto cuesta el curso", "me envías la malla del curso", "cuando parte el curso", "desde que edad es el curso", "hola", "quiero reservar un corte"]) assert.ok(!pideInfoCursoGeneral(t), t);
   assert.ok(esTextoCurso(textoCurso())); assert.ok(!esTextoCurso("Hola"));
-  const lc = listaDeCurso(); assert.equal(lc.filas.length, 6); assert.ok(lc.filas.every(f => f.title.length <= 24));
-  assert.deepEqual(lc.filas.map(f => f.id), ["c_malla", "c_valor", "c_fechas", "c_video", "c_otras", "c_menu"]);
+  const lc = listaDeCurso(); assert.equal(lc.filas.length, 9); assert.ok(lc.filas.every(f => f.title.length <= 24));
+  assert.deepEqual(lc.filas.map(f => f.id), ["c_cupo", "c_valor", "c_fechas", "c_malla", "c_llevar", "c_lugar", "c_video", "c_persona", "c_menu"]);
   assert.match(textoDeBoton("interactive", "c_malla")!, /malla/); assert.equal(textoDeBoton("interactive", "c_otras"), "4"); assert.equal(textoDeBoton("interactive", "c_menu"), "menú");
-  llamadas.length = 0; assert.equal((await enviarLista({ para: "56912345678", ...lc }, deps())).estado, "aceptado"); assert.equal(JSON.parse(llamadas[0].o.body).interactive.action.sections[0].rows.length, 6);
+  llamadas.length = 0; assert.equal((await enviarLista({ para: "56912345678", ...lc }, deps())).estado, "aceptado"); assert.equal(JSON.parse(llamadas[0].o.body).interactive.action.sections[0].rows.length, 9);
   console.log("OK menú en lista (botones) y saludos con tipeo (sin red).");
 })();

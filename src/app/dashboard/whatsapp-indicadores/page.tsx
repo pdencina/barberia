@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, MessageCircle, CalendarCheck, Percent, UserRound } from "lucide-react";
 import { PageHeader, Panel } from "@/components/ui/premium";
 
-interface Periodo { mes: string; respuestas_automaticas: number; consultas_disponibilidad: number; ofertas_horas: number; reservas_iniciadas: number; reservas_cerradas: number; derivadas_persona: number; respuestas_ia: number; citas_whatsapp: number; citas_completadas: number; citas_canceladas: number; conversion_pct: number | null }
-type Num = Exclude<keyof Periodo, "mes" | "conversion_pct">;
+interface Boton { clave: string; nombre: string; total: number }
+interface Periodo { mes: string; botones?: Boton[] | null; respuestas_automaticas: number; consultas_disponibilidad: number; ofertas_horas: number; reservas_iniciadas: number; reservas_cerradas: number; derivadas_persona: number; respuestas_ia: number; citas_whatsapp: number; citas_completadas: number; citas_canceladas: number; conversion_pct: number | null }
+type Num = Exclude<keyof Periodo, "mes" | "botones" | "conversion_pct">;
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const nombreMes = (m: string) => { const [y, mm] = m.split("-").map(Number); return `${MESES[mm - 1]} ${y}`; };
@@ -45,6 +46,36 @@ function Tarjeta({ icono, titulo, valor, pie, destacada = false }: { icono: Reac
       <p className={`mt-3 text-3xl font-bold tracking-tight ${destacada ? "text-white" : "text-brand-dark"}`}>{valor}</p>
       <div className={`mt-1 ${destacada ? "text-white/90 [&_*]:!text-white/90" : ""}`}>{pie}</div>
     </div>
+  );
+}
+
+/** Qué botones usan de verdad los clientes: por pasos, y cuántos del curso llegaron a pedir su cupo. */
+function BotonesTocados({ botones }: { botones: Boton[] }) {
+  const [todos, setTodos] = useState(false);
+  const n = (k: string) => botones.find((b) => b.clave === k)?.total ?? 0;
+  const max = Math.max(1, ...botones.map((b) => b.total));
+  const curso = [{ t: "Pidieron información", v: n("m2") }, { t: "Reservar mi cupo", v: n("c_cupo") }, { t: "Eligieron cómo pagar", v: n("c_tarjeta") + n("c_transf") }];
+  return (
+    <Panel title="Botones que tocan tus clientes" subtitle="Cuántas veces se tocó cada uno en el mes. Si uno casi no se usa, conviene cambiarlo">
+      {botones.length === 0 ? <p className="text-sm text-brand-gray">Todavía no hay toques este mes. Se cuentan desde que se activó este contador.</p> : (
+        <div className="space-y-4">
+          {curso.some((c) => c.v > 0) && (
+            <div className="grid grid-cols-3 gap-2">
+              {curso.map((c) => <div key={c.t} className="rounded-xl bg-brand-blue/5 p-3"><p className="text-2xl font-bold text-brand-dark">{c.v}</p><p className="text-xs leading-tight text-brand-gray">Curso: {c.t.toLowerCase()}</p></div>)}
+            </div>
+          )}
+          <div className="space-y-2.5">
+            {(todos ? botones : botones.slice(0, 8)).map((b) => (
+              <div key={b.clave}>
+                <div className="mb-1 flex items-baseline justify-between gap-2"><span className="text-sm text-brand-dark">{b.nombre}</span><span className="text-sm font-bold text-brand-dark">{b.total}</span></div>
+                <div className="h-2 overflow-hidden rounded-full bg-brand-blue/10"><div className="h-full rounded-full bg-brand-blue" style={{ width: `${Math.max(3, (b.total / max) * 100)}%` }} /></div>
+              </div>
+            ))}
+          </div>
+          {botones.length > 8 && <button onClick={() => setTodos((v) => !v)} className="text-sm font-semibold text-brand-blue">{todos ? "Ver menos" : `Ver los ${botones.length}`}</button>}
+        </div>
+      )}
+    </Panel>
   );
 }
 
@@ -117,6 +148,8 @@ export default function WhatsappIndicadoresPage() {
               })}
             </div>
           </Panel>
+
+          {a.botones && <BotonesTocados botones={a.botones} />}
 
           <Panel title={`${nombreMes(a.mes)} frente a ${nombreMes(p.mes)}`} subtitle="Barra oscura: este mes. Barra clara: el mes anterior">
             <div className="space-y-4">

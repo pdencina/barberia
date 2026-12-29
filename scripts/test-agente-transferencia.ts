@@ -27,7 +27,7 @@ async function main() {
     const deps: any = {
       ahora: () => Date.UTC(2026, 11, 29, 15), conMenu: true,
       repo: { negocio: async () => ({ tenantId: "T", phoneNumberId: "1001", enabled: true }), admitir: async () => ({ repetido: false, historial: [], consecutivos: 0 }), terminar: async () => {}, baja: async () => false, guardarBaja: async () => {}, reclamarAviso: async () => true, referencia: async () => null, referenciaAlternativa: async () => null },
-      accion: async () => ({ motivo: "sin_cita" }), responder: async (_n: any, _p: any, t: string) => { sent.push(t); }, avisarAdministrador: async () => {}, responderLista: async (_n: any, _p: any, l: any) => { listas.push(l.cuerpo); return { estado: "aceptado" }; },
+      accion: async () => ({ motivo: "sin_cita" }), responder: async (_n: any, _p: any, t: string) => { sent.push(t); }, avisarAdministrador: async () => {}, responderLista: async (_n: any, _p: any, l: any) => { (l.cuerpo.includes("¿") ? listas : sent).push(l.cuerpo); return { estado: "aceptado" }; },
       datosDelNegocio: async () => ({ negocio: { nombre: "L", direccion: null, telefono: null, linkReserva: "https://www.re-booking.cl/estudiolevels" }, sucursales: [], horario: [], servicios: [], profesionales: [{ id: "p", nombre: "Javier" }], personalizadas: o.propias === undefined ? personalizadas : o.propias }),
       mensajesDelCliente: async () => historia, registrarChat: async (x: any) => { if (x.direccion === "entrante") historia.push(x.texto); }, ia: async () => o.ia ?? null, consultas: { abrir: async (_n: any, _c: any, _p: any, t: string) => { consultas.push(t); return true; } },
     };

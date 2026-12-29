@@ -8,6 +8,7 @@ import { palabraCalza } from "./nombres";
 import { sonido } from "./servicio-profesional";
 import { textoDeAbono } from "./abono";
 import { horaAmPm } from "../hora-ampm";
+import { FILA_OTRO_DIA } from "./botones";
 // Para nombres de servicio no vale el parecido por distancia ("rizos" ≠ "visos"): solo igual, mismo sonido o prefijo de 4+ letras.
 const servCalza = (w: string, tok: string) => { const a = sonido(w), b = sonido(tok); return a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a))); };
 
@@ -46,23 +47,27 @@ export interface DependenciasReserva {
   avisarAbono?: (resumen: string) => Promise<void>;
 }
 /** Lista de WhatsApp para elegir tocando (los ids r1..r8 se traducen a "1".."8"). */
-export interface ListaReserva { cuerpo: string; boton: string; filas: Array<{ id: string; title: string; description?: string }> }
+export interface ListaReserva { /** true = el cuerpo ya viene listo para mandarse con sus botones. */ propio?: boolean; cuerpo: string; boton: string; filas: Array<{ id: string; title: string; description?: string }> }
 export type RespuestaReserva = { texto: string; derivar?: boolean; lista?: ListaReserva; /** Tras el texto se muestran otras horas reales de ese día. */ reofrecer?: { fecha: string; servicioId?: string } } | null;
 const recorta = (x: string, n: number) => (x.length > n ? x.slice(0, n - 1).trimEnd() + "…" : x);
-/** Hasta 3 opciones cortas de la reserva van como botones a la vista (un toque); si no caben, quedan como lista. */
+/** Hasta 3 opciones cortas van como botones a la vista (un toque); si no caben, quedan como lista. */
 export const botonesDeLista = (l: { filas: readonly { id: string; title: string }[] }): { id: string; title: string }[] | null =>
-  l.filas.length >= 1 && l.filas.length <= 3 && l.filas.every((f) => /^r[1-8]$/.test(f.id) && f.title.length <= 20) ? l.filas.map(({ id, title }) => ({ id, title })) : null;
+  l.filas.length >= 1 && l.filas.length <= 3 && l.filas.every((f) => f.title.length <= 20) ? l.filas.map(({ id, title }) => ({ id, title })) : null;
 /** Con las horas en botones no se repiten escritas en el mensaje. Si dos profesionales se llaman igual, la lista se deja para distinguirlos. */
 export function cuerpoConBotones(texto: string, l: ListaReserva): string {
+  if (l.propio) return l.cuerpo;
   if (!botonesDeLista(l)) return texto;
+  const horas = l.filas.filter((f) => /^r[1-8]$/.test(f.id)).length, conOtroDia = l.filas.some((f) => f.id === FILA_OTRO_DIA.id);
   const filas = Array.from(texto.matchAll(/^\d\. \*(\d{2}:\d{2})\* con (\S+).*$/gm));
-  if (filas.length !== l.filas.length || new Set(filas.map((f) => `${f[1]} ${f[2]}`)).size !== filas.length) return texto;
+  if (!horas || filas.length < horas || new Set(filas.map((f) => `${f[1]} ${f[2]}`)).size !== filas.length) return texto;
   const nombres = new Map<string, string>();
   for (const f of filas) { const antes = nombres.get(f[2]); if (antes && antes !== f[0].split(" con ")[1]) return texto; nombres.set(f[2], f[0].split(" con ")[1]); }
-  return texto.replace(/^\d\. \*\d{2}:\d{2}\* con .*\n?/gm, "").replace(/\nO reserva tú aquí: \S+/, "").replace(/\n{3,}/g, "\n\n").trim();
+  return texto.replace(/^\d\. \*\d{2}:\d{2}\* con .*\n?/gm, "").replace(/\nO reserva tú aquí: \S+/, "").replace(conOtroDia ? " Si prefieres otro día, hora o profesional, dímelo." : /$^/, "").replace(/\n{3,}/g, "\n\n").trim();
 }
-/** Filas para tocar con las horas mostradas. El cuerpo es el mismo texto que ya se le escribe. */
-export const listaDeHoras = (o: Oferta, hoy: string): ListaReserva | null => (o.sugeridas?.length ? { cuerpo: "Elige tu hora:", boton: "Elegir hora", filas: o.sugeridas.slice(0, 8).map((s, i) => ({ id: `r${i + 1}`, title: recorta(`${horaAmPm(s.hora).replace(/[()]/g, "")} · ${s.nombre.trim().split(" ")[0]}`, o.sugeridas!.length <= 3 ? 20 : 24), description: recorta(`${textoDeFecha(s.fecha, hoy)} con ${s.nombre.trim()}`, 72) })) } : null);
+/** Filas para tocar con las horas mostradas. El cuerpo es el mismo texto que ya se le escribe. A la vista quedan 2 horas y la salida para quien no puede en ninguna:
+ *  en los chats reales, casi la mitad de quienes vieron horas pidió después otro día, otra hora u otra persona. */
+const horasALaVista = (o: Oferta) => (o.sugeridas!.length === 3 ? o.sugeridas!.slice(0, 2) : o.sugeridas!.slice(0, 8));
+export const listaDeHoras = (o: Oferta, hoy: string): ListaReserva | null => (o.sugeridas?.length ? { cuerpo: "Elige tu hora:", boton: "Elegir hora", filas: [...horasALaVista(o).map((s, i) => ({ id: `r${i + 1}`, title: recorta(`${horaAmPm(s.hora).replace(/[()]/g, "")} · ${s.nombre.trim().split(" ")[0]}`, o.sugeridas!.length <= 3 ? 20 : 24), description: recorta(`${textoDeFecha(s.fecha, hoy)} con ${s.nombre.trim()}`, 72) })), { ...FILA_OTRO_DIA }] } : null);
 const LISTA_CONFIRMAR: ListaReserva = { cuerpo: "¿La confirmo?", boton: "Confirmar", filas: [{ id: "r1", title: "Sí, confirmar" }, { id: "r2", title: "Cambiar servicio" }, { id: "r3", title: "Es para otra persona" }] };
 const listaProfesionales = (xs: Array<{ nombre: string }>): ListaReserva => ({ cuerpo: "Elige con quién:", boton: "Elegir", filas: xs.slice(0, 8).map((x, i) => ({ id: `r${i + 1}`, title: recorta(x.nombre.trim().split(" ").slice(0, 2).join(" "), 24) })) });
 const listaServicios = (xs: Array<{ nombre: string; precio: number | null }>): ListaReserva => ({ cuerpo: "Elige tu servicio:", boton: "Elegir", filas: xs.slice(0, 8).map((x, i) => ({ id: `r${i + 1}`, title: recorta(x.nombre, 24), ...(typeof x.precio === "number" ? { description: `$${moneda.format(x.precio)}` } : {}) })) });
