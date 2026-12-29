@@ -21,27 +21,34 @@ export interface DependenciasDisponibilidad {
 // No guarda texto del cliente: solo profesional, fecha y horas libres ofrecidas.
 export interface OpcionOfrecida { id: string; nombre: string; duracionMin: number; fecha: string; horas: string[] }
 export interface Oferta { horaExacta: string | null; opciones: OpcionOfrecida[]; /** Servicio que pidió el cliente (se conserva hasta el cierre: no se le vuelve a preguntar). */ servicioId?: string; /** Horas concretas que se le mostraron para elegir tocando (fila 1, 2, 3...). */ sugeridas?: Sugerida[]; /** true = van numeradas en el texto: un "2" escrito también elige. */ numeradas?: boolean }
-export interface Sugerida { id: string; nombre: string; duracionMin: number; fecha: string; hora: string }
+export interface Sugerida { id: string; nombre: string; duracionMin: number; fecha: string; hora: string; /** Citas de esa persona (para elegir cuáles quedan a la vista). */ carga?: number }
 export type ResultadoDisponibilidad = { tipo: "respuesta"; texto: string; oferta?: Oferta } | { tipo: "sin_consulta" };
 
 export const MAX_HORAS_OFRECIDAS = 40;
 export const MAX_SUGERIDAS = 3; // WhatsApp muestra hasta 3 botones a la vista: se elige de un toque, sin abrir una lista
-/** Horas concretas repartidas para elegir de un toque: con hora pedida, las más cercanas; sin ella, la primera y otras más tarde. Cada una, en lo posible, con alguien distinto. */
-export function sugerir(xs: Array<{ p: { id: string; nombre: string; duracionMin: number }; horas: string[] }>, fecha: string, hora: number | null, max = MAX_SUGERIDAS): Sugerida[] {
+const enMinutos = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+/** `n` horas repartidas a lo largo del día (la primera, la última y otras entremedio), en orden. */
+export const repartidas = (hs: string[], n: number): string[] => (hs.length <= n ? hs : n <= 1 ? hs.slice(0, 1) : Array.from({ length: n }, (_, i) => hs[Math.round((i * (hs.length - 1)) / (n - 1))]));
+/** Horas concretas para elegir de un toque: con hora pedida, las más cercanas; sin ella, repartidas en el día. Cada una con alguien distinto, empezando por quienes tienen MENOS citas
+ *  (pedido de Nico, 29 dic 2026: el agente ayuda a llenar la agenda de quien va más vacío). Las dos primeras son las que se ven como botones. */
+export function sugerir(xs: Array<{ p: { id: string; nombre: string; duracionMin: number; carga?: number }; horas: string[] }>, fecha: string, hora: number | null, max = MAX_SUGERIDAS): Sugerida[] {
   const horas = Array.from(new Set(xs.flatMap((x) => x.horas))).sort();
   if (horas.length === 0) return [];
-  const min = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
-  let elegidas: string[];
-  if (hora !== null) {
-    const cerca = horas.slice().sort((a, b) => Math.abs(min(a) - hora) - Math.abs(min(b) - hora) || a.localeCompare(b));
-    elegidas = cerca[0] && min(cerca[0]) === hora ? Array(Math.min(max, xs.filter((x) => x.horas.includes(cerca[0])).length)).fill(cerca[0]) : cerca.slice(0, max);
-  } else elegidas = horas.length <= max ? horas : Array.from({ length: max }, (_, i) => horas[Math.round((i * (horas.length - 1)) / (max - 1))]);
-  const usos = new Map<string, number>(), salida: Sugerida[] = [];
-  for (const h of elegidas) {
-    const quien = xs.filter((x) => x.horas.includes(h) && !salida.some((s) => s.hora === h && s.id === x.p.id)).sort((a, b) => (usos.get(a.p.id) ?? 0) - (usos.get(b.p.id) ?? 0))[0];
-    if (!quien) continue;
-    usos.set(quien.p.id, (usos.get(quien.p.id) ?? 0) + 1);
-    salida.push({ id: quien.p.id, nombre: quien.p.nombre, duracionMin: quien.p.duracionMin, fecha, hora: h });
+  const cerca = hora === null ? [] : horas.slice().sort((a, b) => Math.abs(enMinutos(a) - hora) - Math.abs(enMinutos(b) - hora) || a.localeCompare(b));
+  const exacta = hora !== null && enMinutos(cerca[0]) === hora;
+  const metas = hora === null ? repartidas(horas, max) : exacta ? Array<string>(Math.min(max, xs.filter((x) => x.horas.includes(cerca[0])).length)).fill(cerca[0]) : cerca.slice(0, max);
+  const usos = new Map<string, number>(), salida: Sugerida[] = [], uso = (x: (typeof xs)[number]) => usos.get(x.p.id) ?? 0;
+  for (const meta of metas) {
+    const libres = xs.map((x) => ({ x, horas: x.horas.filter((h) => (hora === null || h === meta) && !salida.some((s) => s.hora === h && s.id === x.p.id)) })).filter((c) => c.horas.length > 0);
+    if (!libres.length) continue;
+    const menosUso = Math.min(...libres.map((c) => uso(c.x))), lejos = (h: string) => Math.abs(enMinutos(h) - enMinutos(meta));
+    const turno = libres.filter((c) => uso(c.x) === menosUso).sort((a, b) => (a.x.p.carga ?? 0) - (b.x.p.carga ?? 0));
+    // Si nadie tiene citas contadas o van iguales, decide la hora; si no, entran los de menos citas y entre ellos se reparten las horas.
+    const corte = turno[Math.min(turno.length, metas.length - salida.length) - 1].x.p.carga ?? 0;
+    const elegido = turno.filter((c) => (c.x.p.carga ?? 0) <= corte).map((c) => ({ ...c, hora: c.horas.slice().sort((a, b) => Number(salida.some((s) => s.hora === a)) - Number(salida.some((s) => s.hora === b)) || lejos(a) - lejos(b) || a.localeCompare(b))[0] }))
+      .sort((a, b) => (exacta ? 0 : lejos(a.hora) - lejos(b.hora)))[0];
+    usos.set(elegido.x.p.id, menosUso + 1);
+    salida.push({ id: elegido.x.p.id, nombre: elegido.x.p.nombre, duracionMin: elegido.x.p.duracionMin, fecha, hora: elegido.hora, ...(elegido.x.p.carga ? { carga: elegido.x.p.carga } : {}) });
   }
   return salida.sort((a, b) => a.hora.localeCompare(b.hora));
 }
@@ -52,7 +59,7 @@ export const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "vier
 export const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"] as const;
 const DIAS_CLAVE: Record<string, number> = { domingo: 0, lunes: 1, martes: 2, miercoles: 3, jueves: 4, viernes: 5, sabado: 6 };
 const NUMEROS: Record<string, number> = { una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12 };
-const MAX_PROFESIONALES = 12, MAX_DIAS_ADELANTE = 7, DURACION_BASE = 45;
+const MAX_NOMBRADOS = 4, MAX_PROFESIONALES = 12, MAX_DIAS_ADELANTE = 7, DURACION_BASE = 45;
 
 type Franja = "manana" | "tarde" | "noche";
 const RANGOS: Record<Franja, [number, number]> = { manana: [0, 12 * 60], tarde: [12 * 60, 19 * 60], noche: [19 * 60, 24 * 60] };
@@ -77,7 +84,7 @@ export function textoDeFecha(f: string, hoy: string): string {
 
 // ---------- interpretación del mensaje
 interface Consulta { fecha: string; fechaExplicita: boolean; hora: number | null; franja: Franja | null; profesionales: Perfil[]; relativo: "despues" | "antes" | null; ultima?: boolean; todas?: boolean; rango?: { d: number; h: number; puntos: boolean } }
-interface Perfil { id: string; nombre: string; link: string; duracionMin: number }
+interface Perfil { id: string; nombre: string; link: string; duracionMin: number; /** Citas de 7 días atrás a 7 adelante. */ carga: number }
 
 export function interpretarFecha(t: string, hoy: string): { fecha: string; explicita: boolean; resto: string } | "invalida" {
   // Errores comunes al escribir el mes ("dieciembre", "diciembe").
@@ -121,8 +128,8 @@ export const separarHora = (t: string) => t.replace(/\b(las?) ([01]?\d|2[0-3])[.
 function interpretarHora(texto: string, franja: Franja | null): number | null | "invalida" {
   const t = separarHora(texto);
   let h: number | null = null, m = 0, meridiano: string | null = null, hallada = false;
-  const palabra = /\ba las? (una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\b(?: y (media|cuarto))?/.exec(t);
-  const r1 = /\b(?:a la|a las|tipo|como a la|como a las|para la|para las|a eso de las|alrededor de las)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm|hrs|hs|h)?\b/.exec(t);
+  const palabra = /\b(?:a|cer[cd]a (?:de|a)|alrededor de|tipo) las? (una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\b(?: y (media|cuarto))?/.exec(t);
+  const r1 = /\b(?:a la|a las|tipo|tipo las|como a la|como a las|para la|para las|a eso de las|alrededor de las|cer[cd]a (?:de|a) las?)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm|hrs|hs|h)?\b/.exec(t);
   const r2 = /\b(\d{1,2}):(\d{2})\s*(am|pm|hrs|hs|h)?\b/.exec(t);
   const r3 = /\b(\d{1,2})\s*(am|pm)\b/.exec(t);
   if (/\bmediodia\b/.test(t)) { h = 12; hallada = true; }
@@ -160,19 +167,29 @@ function perfilesDe(datos: DatosFaq | null): Perfil[] {
   return lista
     .filter((p) => p && typeof p.id === "string" && p.id && datoSeguro(p.nombre) && datoSeguro(p.link))
     .slice(0, MAX_PROFESIONALES)
-    .map((p) => ({ id: p.id!, nombre: p.nombre.trim(), link: p.link.trim(), duracionMin: Number.isInteger(p.duracionMin) && p.duracionMin! >= 5 && p.duracionMin! <= 240 ? p.duracionMin! : DURACION_BASE }));
+    .map((p) => ({ id: p.id!, nombre: p.nombre.trim(), link: p.link.trim(), duracionMin: Number.isInteger(p.duracionMin) && p.duracionMin! >= 5 && p.duracionMin! <= 240 ? p.duracionMin! : DURACION_BASE, carga: typeof p.citas === "number" ? p.citas : 0 }));
 }
 const sinTildes = (s: string) => s.normalize("NFD").replace(/([aeiou])[̀-ͯ]+/g, "$1").normalize("NFC").toLowerCase();
 
-function profesionalesMencionados(t: string, perfiles: Perfil[]): Perfil[] {
+export function profesionalesMencionados<T extends { nombre: string }>(t: string, perfiles: T[]): T[] {
   const palabras = Array.from(new Set(t.split(/[^a-zñ0-9]+/).filter((w) => w.length >= 3)));
   // Gana quien calza con más palabras del nombre ("dylan perez" es Dylan Perez, no Enzo Perez, aunque compartan el apellido).
-  const puntaje = (p: Perfil) => sinTildes(p.nombre).split(" ").filter((x) => x.length >= 3).filter((tok) => palabras.some((w) => palabraCalza(w, tok))).length;
-  const pts = perfiles.map(puntaje), max = Math.max(0, ...pts);
-  const coinciden = max > 0 ? perfiles.filter((_, i) => pts[i] === max) : [];
-  return coinciden.length > 0 && coinciden.length <= 3 ? coinciden : [];
+  // Nombrar a varios vale: "Vicente Espinosa o Bleiner" son dos personas, aunque una venga con apellido.
+  const usadas = perfiles.map((p) => { const toks = sinTildes(p.nombre).split(" ").filter((x) => x.length >= 3); return palabras.filter((w) => toks.some((tok) => palabraCalza(w, tok))); });
+  const coinciden = perfiles.filter((_, i) => usadas[i].some((w) => !usadas.some((o) => o.length > usadas[i].length && o.includes(w))));
+  return coinciden.length <= MAX_NOMBRADOS ? coinciden : [];
 }
 
+/** "¿Y Vicente? ¿O Bleiner?", "o sea Nicolás", "no, con Dylan": solo nombra personas; pregunta por sus horas. */
+const RELLENO = new Set("y e o u ni con de el la los las osea sea digo perdon mejor entonces prefiero quiero quisiera para hola oye pero no si tambien tampoco que tal alguno alguna esta estan porfa favor por me gustaria seria puede ser barbero barberos profesional hay algo tu tus a al ver".split(" "));
+function soloNombra(t: string, mencionados: Perfil[]): boolean {
+  const toks = mencionados.flatMap((p) => sinTildes(p.nombre).split(" ").filter((x) => x.length >= 3));
+  return mencionados.length > 0 && sinTildes(t).split(/[^a-zñ0-9]+/).filter(Boolean).every((w) => RELLENO.has(w) || (w.length >= 3 && toks.some((tok) => palabraCalza(w, tok))));
+}
+/** "¿Qué horas tiene?", "quiero saber las horas que tiene": pide verlas, no que le pregunten en qué horario. */
+const VER_HORAS = /\bqu?[eé] horas? (?:tiene|tienen|tendra|le quedan?|esta|estan)\b|\blas horas (?:que tiene|que tienen|que le quedan|disponibles)\b/;
+/** "La primera", "lo antes posible": manda la hora, no el reparto entre barberos. */
+const LO_ANTES = /\b(?:primera|pr[oó]xim[ao]|siguiente|lo antes posible|cuanto antes|lo m[aá]s pronto|m[aá]s pronta|m[aá]s cercana|urgente|ahora|ahorita|altiro|al tiro)\b/i;
 const PRIMER_DISPONIBLE = /\b(primer(o)? (profesional )?disponible|cualquier(a)? (profesional|barbero)|con quien sea|quien tenga (hora|disponible))\b/;
 const PALABRA_HORA = /\b(hora|horas|cupo|cupos|disponib\w*|libre|libres|espacio|espacios|hueco|huecos|atiende|atienden|tiene|tienen|hay|queda|quedan|puede|pueden|agendar|reservar|cita|turno)\b/;
 const PREGUNTA_HORARIO = /\b(abren|abre|abrir|abierto|abiertos|cierran|cierra|cerrar|cerrado|atencion|horario|horarios)\b/;
@@ -216,13 +233,14 @@ function interpretar(t: string, hoy: string, perfiles: Perfil[], seguimiento = f
   if (hora === "invalida") return null;
   const mencionados = profesionalesMencionados(t, perfiles);
   const generica = PRIMER_DISPONIBLE.test(t) || /\b(tienen|tiene|hay|quedan|queda|alguna|algun)\b.*\b(hora|horas|cupo|cupos|espacio|espacios)\b|\b(hora|horas|cupo|cupos)\b.*\b(disponible|disponibles)\b|\b(primera|primer|proxima|proximo|siguiente|mas cercana|mas pronta)\b.*\b(hora|cupo)\b/.test(t);
+  const verHoras = hora === null && !franja && VER_HORAS.test(t) && (mencionados.length > 0 || seguimiento);
   const rel = ultima ? null : /\bm[aá]s (tarde|temprano)\b/.exec(t);
   const relativo: "despues" | "antes" | null = rel ? (rel[1] === "tarde" ? "despues" : "antes") : null;
   // Con una oferta reciente, un horario suelto ("en la tarde", "a las 4", "más tarde") se entiende como seguimiento.
-  const pide = todas || ultima || PRIMER_DISPONIBLE.test(t) || (mencionados.length > 0 && hora !== null) || (PALABRA_HORA.test(t) && (mencionados.length > 0 || f.explicita || hora !== null || franja !== null || generica)) || (seguimiento && (franja !== null || hora !== null || relativo !== null || (f.explicita && t.split(" ").length <= 6)));
+  const pide = todas || verHoras || soloNombra(t, mencionados) || soloNombra(f.resto, mencionados) || ultima || PRIMER_DISPONIBLE.test(t) || (mencionados.length > 0 && hora !== null) || (PALABRA_HORA.test(t) && (mencionados.length > 0 || f.explicita || hora !== null || franja !== null || generica)) || (seguimiento && (franja !== null || hora !== null || relativo !== null || (f.explicita && t.split(" ").length <= 6)));
   if (!pide) return null;
   // Con una hora concreta ("a las 7 de la tarde") la franja solo sirve para saber si es am o pm: no se usa para filtrar (las 19:00 caen en "noche").
-  return { fecha: f.fecha, fechaExplicita: f.explicita, hora, franja: hora !== null && !rango ? null : franja, profesionales: mencionados, relativo, ...(ultima ? { ultima } : {}), ...(todas ? { todas } : {}), ...(rango ? { rango } : {}) };
+  return { fecha: f.fecha, fechaExplicita: f.explicita, hora, franja: hora !== null && !rango ? null : franja, profesionales: mencionados, relativo, ...(ultima ? { ultima } : {}), ...((todas || verHoras) && hora === null ? { todas: true } : {}), ...(rango ? { rango } : {}) };
 }
 
 // ---------- redacción (pensada para leerse bien en WhatsApp: nombres en negrita, una idea por línea, link en su propia línea)
@@ -241,12 +259,16 @@ const horasDe = (r: HorasLibres, franja: Franja | null) => r.slots.map((s) => s.
   if (!franja) return true;
   const m = minutosDe(h); return m >= RANGOS[franja][0] && m < RANGOS[franja][1];
 });
+/** Horas agrupadas por parte del día. Con `max`, solo algunas de cada parte. */
+const porFranja = (horas: string[], max = 99) => ([["En la mañana", "manana"], ["En la tarde", "tarde"], ["En la noche", "noche"]] as const).map(([t, f]) => [t, horas.filter((h) => minutosDe(h) >= RANGOS[f][0] && minutosDe(h) < RANGOS[f][1])] as const).filter(([, hs]) => hs.length > 0).map(([t, hs]) => `• ${t}: ${horasTxt(repartidas(hs, max))}`).join("\n");
 const bloque = (...partes: Array<string | null | false>) => partes.filter((x): x is string => !!x).join("\n\n");
 
 async function responderDisponibilidadBase(texto: unknown, datos: DatosFaq | null, deps: DependenciasDisponibilidad): Promise<ResultadoDisponibilidad> {
   let t = mensajeAdmitido(texto);
   // En un seguimiento, la pregunta "¿Más tarde no tienen?" lleva un "no" que el filtro rechaza: se lee sin él.
   if (!t && deps.fechaPorDefecto && typeof texto === "string" && /\?\s*$/.test(texto.trim())) t = mensajeAdmitido(texto.replace(/\bno\b/gi, " "));
+  // "No, con Dylan": corrige la persona; el "no" del principio no cambia lo que pide.
+  if (!t && typeof texto === "string") { const sinNo = mensajeAdmitido(texto.replace(/^\s*no[\s,.]+/i, "")), ps = perfilesDe(datos); if (sinNo && soloNombra(sinNo, profesionalesMencionados(sinNo, ps))) t = sinNo; }
   if (!t) return SIN;
   let perfiles = perfilesDe(datos);
   // Servicio pedido: solo quienes lo hacen, con la duración del servicio (un servicio de 3 horas no puede empezar a las 21:15 si cierra a las 22:00).
@@ -327,7 +349,7 @@ async function responderDisponibilidadBase(texto: unknown, datos: DatosFaq | nul
     if (r.fueraDeVentana) return { tipo: "respuesta", texto: fueraDeVentana(P.link, ` de ${P.nombre}`) };
     const propias = horasQ(r);
     if (q.todas && propias.length > 0) {
-      return { tipo: "respuesta", texto: bloque(`Estas son todas las horas de ${N} ${dia(q.fecha)}${franjaTxt}:\n${horasTxt(propias)}`, conNota(`¿Quieres que te agende? Dime a qué hora y te pido tus datos.\nO reserva tú aquí: ${P.link}`)), oferta: { horaExacta: null, opciones: [{ id: P.id, nombre: P.nombre, duracionMin: P.duracionMin, fecha: q.fecha, horas: propias }] } };
+      return { tipo: "respuesta", texto: bloque(`Estas son todas las horas de ${N} ${dia(q.fecha)}${franjaTxt}:\n${propias.length > 8 ? porFranja(propias) : horasTxt(propias)}`, conNota(`¿Quieres que te agende? Dime a qué hora y te pido tus datos.\nO reserva tú aquí: ${P.link}`)), oferta: { horaExacta: null, opciones: [{ id: P.id, nombre: P.nombre, duracionMin: P.duracionMin, fecha: q.fecha, horas: propias }] } };
     }
     // Con una sola hora basta un "sí"; con varias hay que decir cuál (un "sí" no sabría elegir).
     const cierreCon = (varias: boolean) => conNota(varias
@@ -355,9 +377,8 @@ async function responderDisponibilidadBase(texto: unknown, datos: DatosFaq | nul
     if (hh === null && propias.length) {
       const oferta = { horaExacta: null, opciones: [{ id: P.id, nombre: P.nombre, duracionMin: P.duracionMin, fecha: q.fecha, horas: propias.slice(0, MAX_HORAS_OFRECIDAS) }] };
       if (propias.length > MAX_HORAS_DIA && !q.franja && !q.relativo) {
-        // Muchas horas: no se listan; se confirma y se pregunta el horario.
-        const resumen = `Sí, ${N} tiene horas ${dia(q.fecha)}.\n¿En qué horario buscas? (en la mañana, en la tarde o una hora, por ejemplo «a las 15:00»)`;
-        return { tipo: "respuesta", texto: bloque(resumen, conNota(`Te dejo su link para que veas todos los horarios:\n${P.link}`)), oferta };
+        // Muchas horas: se muestran algunas de cada parte del día (preguntar "¿en qué horario buscas?" sin mostrar nada obligaba a preguntar de nuevo).
+        return { tipo: "respuesta", texto: bloque(`Sí, ${N} tiene horas ${dia(q.fecha)}. Algunas son:\n${porFranja(propias, 3)}`, conNota(`¿Cuál te acomoda? Si buscas otra, dime a qué hora.\nTodas sus horas: ${P.link}`)), oferta };
       }
       const lista = `${N} tiene disponible ${dia(q.fecha)}${franjaTxt}:\n${horasTxt(propias.slice(0, MAX_HORAS_DIA))}${propias.length > MAX_HORAS_DIA ? ` · y ${propias.length - MAX_HORAS_DIA} más` : ""}`;
       return { tipo: "respuesta", texto: bloque(lista, cierre), oferta };
@@ -408,7 +429,7 @@ async function responderDisponibilidadBase(texto: unknown, datos: DatosFaq | nul
     }
     const otros = (await consultarTodos(perfiles.filter((p) => p.id !== P.id), q.fecha))
       .map(({ p, r: rr }) => ({ p, horas: horasQ(rr) })).filter((x) => x.horas.length > 0)
-      .sort((a, b) => Number(b.horas.includes(hh ?? "")) - Number(a.horas.includes(hh ?? "")))
+      .sort((a, b) => Number(b.horas.includes(hh ?? "")) - Number(a.horas.includes(hh ?? "")) || a.p.carga - b.p.carga)
       .slice(0, MAX_OTROS);
     const bloqueOtros = otros.length ? `Otros profesionales disponibles ${dia(q.fecha)}:\n${otros.map((x) => `• ${nombreNegrita(x.p.nombre)}: ${horasTxt(cercanos(x.horas, q.hora, MAX_HORAS))}`).join("\n")}` : null;
     for (const x of otros) opciones.push({ id: x.p.id, nombre: x.p.nombre, duracionMin: x.p.duracionMin, fecha: q.fecha, horas: x.horas.slice(0, MAX_HORAS_OFRECIDAS) });
@@ -420,11 +441,26 @@ async function responderDisponibilidadBase(texto: unknown, datos: DatosFaq | nul
   const revisados = q.profesionales.length > 1 ? q.profesionales : perfiles;
   const dia1 = await consultarTodos(revisados, q.fecha);
   if (dia1.some(({ r }) => r.fueraDeVentana)) return { tipo: "respuesta", texto: fueraDeVentana(general, "") };
-  const con = dia1.map(({ p, r }) => ({ p, horas: horasQ(r) })).filter((x) => x.horas.length > 0);
+  const con = dia1.map(({ p, r }) => ({ p, horas: horasQ(r) })).filter((x) => x.horas.length > 0).sort((a, b) => a.p.carga - b.p.carga); // "con cualquiera" es quien tiene menos citas
+  // Nombró a varios ("¿y Vicente? ¿o Bleiner?"): las horas de cada uno, y si alguien no tiene ese día, cuándo tiene.
+  if (q.profesionales.length > 1 && hh === null && !q.relativo) {
+    const lineas: string[] = [], opciones: OpcionOfrecida[] = [], sugeridas: Sugerida[] = [], porPersona = q.profesionales.length > 2 ? 2 : 3;
+    for (const p of q.profesionales) {
+      let f = q.fecha, horas = con.find((x) => x.p.id === p.id)?.horas ?? [];
+      for (let i = 1; i <= MAX_DIAS_ADELANTE && horas.length === 0; i++) { const rr = await consultar(p, sumar(q.fecha, i)); if (rr.fueraDeVentana) break; const hs = horasQ(rr, sumar(q.fecha, i)); if (hs.length) { f = sumar(q.fecha, i); horas = hs; } }
+      const vistas = repartidas(horas, porPersona), N = nombreNegrita(p.nombre);
+      lineas.push(!horas.length ? `• ${N} no tiene horas en los próximos días.` : f === q.fecha ? `• ${N}: ${horasTxt(vistas)}${horas.length > vistas.length ? " y más" : ""}` : `• ${N} no tiene ${dia(q.fecha)}${franjaTxt}. Lo más próximo, ${dia(f)}: ${horasTxt(vistas)}`);
+      if (!horas.length) continue;
+      opciones.push({ id: p.id, nombre: p.nombre, duracionMin: p.duracionMin, fecha: f, horas: horas.slice(0, MAX_HORAS_OFRECIDAS) });
+      sugeridas.push(...vistas.map((hora) => ({ id: p.id, nombre: p.nombre, duracionMin: p.duracionMin, fecha: f, hora })));
+    }
+    return { tipo: "respuesta", texto: bloque(`${mayus(dia(q.fecha))}${franjaTxt}:\n${lineas.join("\n")}`, opciones.length > 0 ? conNota("¿Con quién y a qué hora te acomoda?") : `Puedes ver a los demás aquí:\n${general}`), ...(opciones.length ? { oferta: { horaExacta: null, opciones, sugeridas: sugeridas.slice(0, 8) } } : {}) };
+  }
   const opcionesDe = (xs: typeof con, f: string) => xs.slice(0, 12).map((x) => ({ id: x.p.id, nombre: x.p.nombre, duracionMin: x.p.duracionMin, fecha: f, horas: x.horas.slice(0, MAX_HORAS_OFRECIDAS) }));
   // Horas concretas para tocar (hora + profesional): quien quiere reservar elige en un paso.
   const ofrecer = (xs: typeof con, f: string, titulo: string, exacta: string | null): ResultadoDisponibilidad => {
-    const sugeridas = sugerir(xs, f, q.hora);
+    const antes = q.hora === null && LO_ANTES.test(String(texto)) ? Math.min(...xs.flatMap((x) => x.horas).map(minutosDe)) - 1 : null;
+    const sugeridas = sugerir(xs, f, q.hora ?? antes);
     // Los demás nombres solo si preguntó quién atiende; si no, alargan el mensaje sin ayudar a elegir.
     const otros = !/\bqui[eé]n(?:es)?\b|\b(?:barberos|profesionales|estilistas)\b/i.test(String(texto)) ? [] : xs.filter((x) => !sugeridas.some((s) => s.id === x.p.id)).slice(0, 10).map((x) => x.p.nombre.trim().split(" ").slice(0, 2).join(" "));
     return { tipo: "respuesta", texto: bloque(`${titulo}\n${filasSugeridas(sugeridas)}`, otros.length > 0 && `También ${otros.length === 1 ? "atiende" : "atienden"}: ${otros.join(", ")}.`, conNota(`${TOCA}\nO reserva tú aquí: ${general}`)), oferta: { horaExacta: exacta, opciones: opcionesDe(xs, f), sugeridas, numeradas: true } };
@@ -438,7 +474,7 @@ async function responderDisponibilidadBase(texto: unknown, datos: DatosFaq | nul
   for (let i = 1; i <= MAX_DIAS_ADELANTE; i++) {
     const f = sumar(q.fecha, i), dia2 = await consultarTodos(revisados, f);
     if (dia2.some(({ r }) => r.fueraDeVentana)) break;
-    const siguiente = dia2.map(({ p, r }) => ({ p, horas: horasQ(r, f) })).filter((x) => x.horas.length > 0);
+    const siguiente = dia2.map(({ p, r }) => ({ p, horas: horasQ(r, f) })).filter((x) => x.horas.length > 0).sort((a, b) => a.p.carga - b.p.carga);
     if (siguiente.length) return ofrecer(siguiente, f, `${mayus(dia(q.fecha))}${franjaTxt} no hay horas disponibles. Lo más próximo es ${dia(f)}:`, null);
   }
   return { tipo: "respuesta", texto: bloque(`No hay horas disponibles ${dia(q.fecha)} ni en los próximos días.`, `Puedes revisar la agenda aquí:\n${general}`) };
@@ -462,7 +498,7 @@ export async function responderDisponibilidad(texto: unknown, datos: DatosFaq | 
   // Con una sola persona, sus horas también se pueden tocar (el texto no cambia).
   if (r.oferta && !r.oferta.sugeridas && r.oferta.opciones.length === 1) {
     const o = r.oferta.opciones[0], hs = r.oferta.horaExacta ? [r.oferta.horaExacta, ...o.horas.filter((h) => h !== r.oferta!.horaExacta)] : o.horas;
-    const mostradas = hs.filter((h) => r.texto.includes(h)).slice(0, 8);
+    const mostradas = repartidas(hs.filter((h) => r.texto.includes(h)), 8);
     const xs = (mostradas.length > 0 ? mostradas : sugerir([{ p: o, horas: o.horas }], o.fecha, null, 6).map((s) => s.hora));
     r.oferta = { ...r.oferta, sugeridas: xs.map((hora) => ({ id: o.id, nombre: o.nombre, duracionMin: o.duracionMin, fecha: o.fecha, hora })) };
   }

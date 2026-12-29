@@ -3,7 +3,7 @@
 // El nombre, el correo y el servicio se leen del mensaje en memoria y se envían directo a la reserva; si falta algo se vuelve a pedir
 // TODO en un solo mensaje, sin guardar datos a medias. La cita se crea con las mismas reglas de la reserva web (inyectada).
 import { normalizar, mensajeAdmitido, datoSeguro, type DatosFaq } from "./faq-fija";
-import { ahoraChile, textoDeFecha, interpretarFecha, separarHora, type Oferta } from "./disponibilidad";
+import { profesionalesMencionados, ahoraChile, textoDeFecha, interpretarFecha, separarHora, type Oferta } from "./disponibilidad";
 import { palabraCalza } from "./nombres";
 import { sonido } from "./servicio-profesional";
 import { textoDeAbono } from "./abono";
@@ -62,12 +62,17 @@ export function cuerpoConBotones(texto: string, l: ListaReserva): string {
   if (!horas || filas.length < horas || new Set(filas.map((f) => `${f[1]} ${f[2]}`)).size !== filas.length) return texto;
   const nombres = new Map<string, string>();
   for (const f of filas) { const antes = nombres.get(f[2]); if (antes && antes !== f[0].split(" con ")[1]) return texto; nombres.set(f[2], f[0].split(" con ")[1]); }
-  return texto.replace(/^\d\. \*\d{2}:\d{2}\* con .*\n?/gm, "").replace(/\nO reserva tú aquí: \S+/, "").replace(conOtroDia ? " Si prefieres otro día, hora o profesional, dímelo." : /$^/, "").replace(/\n{3,}/g, "\n\n").trim();
+  return texto.replace(/^\d\. \*\d{2}:\d{2}\* con .*\n?/gm, "").replace(/estas horas:\s*\n+(?=¿Cuál te acomoda)/, "estas horas. ").replace(/\nO reserva tú aquí: \S+/, "").replace(conOtroDia ? " Si prefieres otro día, hora o profesional, dímelo." : /$^/, "").replace(/\n{3,}/g, "\n\n").trim();
 }
 /** Filas para tocar con las horas mostradas. El cuerpo es el mismo texto que ya se le escribe. A la vista quedan 2 horas y la salida para quien no puede en ninguna:
  *  en los chats reales, casi la mitad de quienes vieron horas pidió después otro día, otra hora u otra persona. */
-const horasALaVista = (o: Oferta) => (o.sugeridas!.length === 3 ? o.sugeridas!.slice(0, 2) : o.sugeridas!.slice(0, 8));
-export const listaDeHoras = (o: Oferta, hoy: string): ListaReserva | null => (o.sugeridas?.length ? { cuerpo: "Elige tu hora:", boton: "Elegir hora", filas: [...horasALaVista(o).map((s, i) => ({ id: `r${i + 1}`, title: recorta(`${horaAmPm(s.hora).replace(/[()]/g, "")} · ${s.nombre.trim().split(" ")[0]}`, o.sugeridas!.length <= 3 ? 20 : 24), description: recorta(`${textoDeFecha(s.fecha, hoy)} con ${s.nombre.trim()}`, 72) })), { ...FILA_OTRO_DIA }] } : null);
+const horasALaVista = (o: Oferta) => {
+  const xs = o.sugeridas!.slice(0, 8).map((s, i) => ({ s, i }));
+  if (xs.length !== 3) return xs;
+  const mas = Math.max(...xs.map((x) => x.s.carga ?? 0)), sale = xs.filter((x) => (x.s.carga ?? 0) === mas).pop(); // de tres, no se muestra la de quien tiene más citas
+  return xs.filter((x) => x !== sale);
+};
+export const listaDeHoras = (o: Oferta, hoy: string): ListaReserva | null => (o.sugeridas?.length ? { cuerpo: "Elige tu hora:", boton: "Elegir hora", filas: [...horasALaVista(o).map(({ s, i }) => ({ id: `r${i + 1}`, title: recorta(`${horaAmPm(s.hora).replace(/[()]/g, "")} · ${s.nombre.trim().split(" ")[0]}`, o.sugeridas!.length <= 3 ? 20 : 24), description: recorta(`${textoDeFecha(s.fecha, hoy)} con ${s.nombre.trim()}`, 72) })), { ...FILA_OTRO_DIA }] } : null);
 const LISTA_CONFIRMAR: ListaReserva = { cuerpo: "¿La confirmo?", boton: "Confirmar", filas: [{ id: "r1", title: "Sí, confirmar" }, { id: "r2", title: "Cambiar servicio" }, { id: "r3", title: "Es para otra persona" }] };
 const listaProfesionales = (xs: Array<{ nombre: string }>): ListaReserva => ({ cuerpo: "Elige con quién:", boton: "Elegir", filas: xs.slice(0, 8).map((x, i) => ({ id: `r${i + 1}`, title: recorta(x.nombre.trim().split(" ").slice(0, 2).join(" "), 24) })) });
 const listaServicios = (xs: Array<{ nombre: string; precio: number | null }>): ListaReserva => ({ cuerpo: "Elige tu servicio:", boton: "Elegir", filas: xs.slice(0, 8).map((x, i) => ({ id: `r${i + 1}`, title: recorta(x.nombre, 24), ...(typeof x.precio === "number" ? { description: `$${moneda.format(x.precio)}` } : {}) })) });
@@ -206,7 +211,9 @@ export async function manejarReservaChat(texto: unknown, telefono: string, datos
 
   // "no", "no gracias", "mejor no" cancelan; "no sé cuál elegir" o "no tengo correo" son dudas y NO deben cancelar la reserva.
   const corrige = estado.etapa === "datos" && !!estado.datos.confirmar && /\b(?:servicio|persona|para (?:mi|un|una)|con|corte|barba|cejas?)\b/.test(t);
-  const cancela = !corrige && NEGATIVO.test(t) && t.split(" ").length <= 4 && !/^no (se|sé|estoy seguro|estoy segura|tengo|entiendo|encuentro|puedo|me acuerdo)\b/.test(t);
+  // "No, con Nicolás" cambia de persona, no cancela.
+  const nombraOtro = !/gracias|cancel/.test(t) && (datos?.profesionales ?? []).some((p) => nombreMencionado(t, p.nombre));
+  const cancela = !corrige && !nombraOtro && NEGATIVO.test(t) && t.split(" ").length <= 4 && !/^no (se|sé|estoy seguro|estoy segura|tengo|entiendo|encuentro|puedo|me acuerdo)\b/.test(t);
   if (cancela) {
     await deps.borrarEstado();
     return { texto: "Sin problema, no agendé nada. Si quieres ver otras horas, escríbeme, por ejemplo: «tienen hora mañana»." };
@@ -235,7 +242,7 @@ export async function manejarReservaChat(texto: unknown, telefono: string, datos
     const dia = interpretarFecha(t, hoy);
     if (!q && !estado.datos.horaPendiente && dia !== "invalida" && dia.explicita) return null;
     // "Busco cerca de las 5" es una búsqueda, no una elección: la responde la consulta de disponibilidad (con las horas más cercanas).
-    if (q && /\b(cerca|alrededor|aproximad\w*|mas o menos)\b/.test(t)) return null;
+    if (q && /\b(cer[cd]a|cercan[oa]s?|alrededor|aproximad\w*|mas o menos|algo|saber|ver)\b/.test(t)) return null;
     const pend = estado.datos.horaPendiente;
     // Tocó una de las horas mostradas, o escribió su número.
     const sug = !pend && (deps.toco || estado.datos.numeradas) ? /^(?:la |el |opcion |numero )?(\d)$/.exec(t) : null;
@@ -275,6 +282,8 @@ export async function manejarReservaChat(texto: unknown, telefono: string, datos
     } else if (op.some((o) => nombreMencionado(t, o.nombre))) {
       // Solo dijo con quién ("con Matías"): si la consulta era por una hora exacta, es esa; si no, se le piden las horas de esa persona.
       const quien = mejoresCoincidencias(t, op);
+      // Nombró a varios, o a alguien con muchas horas: lo muestra la consulta de disponibilidad, con botones.
+      if (!estado.datos.horaExacta && (profesionalesMencionados(t, op).length > 1 || quien[0].horas.length > 6)) return null;
       const exacta = estado.datos.horaExacta;
       // "Matías en la tarde" / "más tarde": pide un horario, no solo la persona. Lo resuelve la consulta de disponibilidad.
       if (!exacta && /\b(?:en|por|de) la (?:manana|mañana|tarde|noche)\b|\btemprano\b|\bm[aá]s tarde\b/.test(t)) return null;
@@ -457,7 +466,7 @@ function ejemplo(servicios: Array<{ nombre: string }>): string {
   return `${ej}\n\nEscribe *menú* para volver al inicio.`;
 }
 function pedirConfirmacion(sel: Seleccion, sv: { nombre: string; precio: number | null }, hoy: string, nota?: string): RespuestaReserva {
-  return { texto: `${nota ? nota + "\n\n" : ""}¡Perfecto, ${sel.cliente!.split(" ")[0]}! Te la dejo así:\n\n• *${sel.nombre}*\n• ${textoDeFecha(sel.fecha, hoy)} a las *${horaAmPm(sel.hora)}*\n• ${sv.nombre.trim()}${typeof sv.precio === "number" ? ` ($${moneda.format(sv.precio)})` : ""}\n\n¿La confirmo? Responde *sí* o toca un botón.`, lista: LISTA_CONFIRMAR };
+  return { texto: `${nota ? nota + "\n\n" : ""}¡Perfecto, ${mayusculas(sel.cliente!.trim().split(" ")[0])}! Te la dejo así:\n\n• *${sel.nombre}*\n• ${textoDeFecha(sel.fecha, hoy)} a las *${horaAmPm(sel.hora)}*\n• ${sv.nombre.trim()}${typeof sv.precio === "number" ? ` ($${moneda.format(sv.precio)})` : ""}\n\n¿La confirmo? Responde *sí* o toca un botón.`, lista: LISTA_CONFIRMAR };
 }
 /** El servicio del catálogo que tiene exactamente las palabras escritas ("corte y barba" = "Corte + Barba simple"). null = no queda claro. */
 function servicioEscrito<T extends { nombre: string }>(t: string, todos: T[]): T | null {
@@ -481,7 +490,7 @@ async function siguientePaso(sel: Seleccion, progreso: boolean, servicios: Array
     return { texto: "No logré entender tus datos. Una persona te ayudará a dejar tu hora.", derivar: true };
   }
   await deps.guardarEstado({ etapa: "datos", datos: { ...sel, intentos } });
-  const primer = sel.cliente ? sel.cliente.split(" ")[0] : "";
+  const primer = sel.cliente ? mayusculas(sel.cliente.trim().split(" ")[0]) : "";
   if (!sel.cliente) return { texto: progreso ? "Me falta tu nombre completo. ¿Cómo te llamas? (nombre y apellido)" : "No alcancé a entender tu nombre. ¿Me lo escribes completo? (nombre y apellido)" };
   if (!sel.correo) return { texto: `Gracias, ${primer}. ¿Cuál es tu correo? Ahí te llega el detalle de tu hora.` };
   const filas = servicios.slice(0, 8);
