@@ -22,6 +22,11 @@ for (const ruta of soloAdmin) {
   if (i < 0 || !protegido) fallas.push(`/api/${ruta} (GET) no exige administrador`);
 }
 
+// Oti inteligente: las herramientas con plata o de administración nunca se entregan a recepción ni a profesionales.
+const oti = ts.transpileModule(readFileSync("src/lib/oti/ia/herramientas.ts", "utf8"), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2020 } }).outputText;
+const { herramientasDe } = await import("data:text/javascript;base64," + Buffer.from(oti).toString("base64"));
+for (const rol of ["receptionist", "barber", "client"]) for (const h of herramientasDe(rol)) if (["ver_cifras", "ver_notas", "crear_nota", "revisar_reservas"].includes(h.nombre)) fallas.push(`Oti entrega «${h.nombre}» al rol "${rol}"`);
+
 if (fallas.length) {
   console.error("\nCANDADO DE PERMISOS: no se publica.\n- " + fallas.join("\n- ") + "\n");
   process.exit(1);
