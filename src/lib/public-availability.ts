@@ -8,6 +8,7 @@ import { isOnVacation } from "@/lib/vacations";
 import { getWindowDays, isBeyondWindow } from "@/lib/booking-window";
 import { limpiarHoldsVencidos } from "@/lib/deposit-hold";
 import { diasExtra } from "@/lib/dias-extra";
+import { minutosFin } from "@/lib/hora-fin";
 
 // La exclusión solo la pasa el servidor después de validar el enlace de la cita.
 export async function publicAvailability(req: NextRequest, own?: { appointmentId: string; tenantId: string }) {
@@ -107,8 +108,6 @@ export async function publicAvailability(req: NextRequest, own?: { appointmentId
   // Parse times to minutes (pure arithmetic, no Date objects — avoids timezone issues)
   const openHour = parseInt(openTime.split(":")[0]);
   const openMin = parseInt(openTime.split(":")[1]);
-  const closeHour = parseInt(closeTime.split(":")[0]);
-  const closeMin = parseInt(closeTime.split(":")[1]);
   const toMinutes = (t: string) => parseInt(t.split(":")[0]) * 60 + parseInt(t.split(":")[1]);
 
   // Get barber's custom slot duration
@@ -169,7 +168,7 @@ export async function publicAvailability(req: NextRequest, own?: { appointmentId
   const slots: string[] = [];
 
   const startMinutes = openHour * 60 + openMin;
-  const endMinutes = closeHour * 60 + closeMin;
+  const endMinutes = minutosFin(closeTime) ?? 0;
 
   // Get current time in Chile for "past slots" filter
   const nowChile = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Santiago" }));
@@ -186,7 +185,7 @@ export async function publicAvailability(req: NextRequest, own?: { appointmentId
   for (const appt of appointments || []) {
     const s = appt.start_time.match(/(\d{2}):(\d{2})/);
     const e = appt.end_time.match(/(\d{2}):(\d{2})/);
-    if (s && e) apptIntervals.push({ start: parseInt(s[1]) * 60 + parseInt(s[2]), end: parseInt(e[1]) * 60 + parseInt(e[2]) });
+    if (s && e) apptIntervals.push({ start: parseInt(s[1]) * 60 + parseInt(s[2]), end: minutosFin(appt.end_time)! });
   }
   // Con cupo 1 cada cita bloquea su horario (igual que siempre). Con cupo > 1 solo se bloquean
   // los tramos donde ya hay tantas citas a la vez como cupos.
@@ -197,14 +196,14 @@ export async function publicAvailability(req: NextRequest, own?: { appointmentId
     const s = block.start_time.match(/(\d{2}):(\d{2})/);
     const e = block.end_time.match(/(\d{2}):(\d{2})/);
     if (!(s && e)) continue;
-    const iv = { start: parseInt(s[1]) * 60 + parseInt(s[2]), end: parseInt(e[1]) * 60 + parseInt(e[2]) };
+    const iv = { start: parseInt(s[1]) * 60 + parseInt(s[2]), end: minutosFin(block.end_time)! };
     const bs = Number((block as any).spots);
     if (capacity > 1 && bs >= 1 && bs < capacity) { for (let i = 0; i < bs; i++) capIntervals.push(iv); }
     else busyIntervals.push(iv);
   }
   // Breaks: con cupos por bloque, un break con `spots` cierra solo esa cantidad de cupos (como un bloqueo parcial).
   for (const br of dayBreaks) {
-    const iv = { start: toMinutes(br.start), end: toMinutes(br.end) };
+    const iv = { start: toMinutes(br.start), end: minutosFin(br.end) ?? 0 };
     if (capacity > 1 && br.spots && br.spots >= 1 && br.spots < capacity) { for (let i = 0; i < br.spots; i++) capIntervals.push(iv); }
     else busyIntervals.push(iv);
   }

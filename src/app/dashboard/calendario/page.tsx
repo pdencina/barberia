@@ -1,5 +1,6 @@
 "use client";
 
+import { minutosFin } from "@/lib/hora-fin";
 import { peakOverlap } from "@/lib/capacity";
 import { patchCita } from "@/lib/patch-cita";
 import { useState, useEffect, useRef, useMemo, useCallback, Suspense } from "react";
@@ -507,7 +508,7 @@ export default function CalendarioPage() {
   const colMin = slotCap > 1 ? 120 + slotCap * 60 : 110;
   const laneLayout = (list: any[]): Record<string, { lane: number; cols: number }> => {
     const toMin = (t: string) => { const m = t?.match(/(\d{2}):(\d{2})/); return m ? parseInt(m[1]) * 60 + parseInt(m[2]) : 0; };
-    const items = list.map((a) => ({ id: a.id as string, s: toMin(a.start_time), e: toMin(a.end_time) })).sort((a, b) => a.s - b.s || a.e - b.e);
+    const items = list.map((a) => ({ id: a.id as string, s: toMin(a.start_time), e: minutosFin(a.end_time) ?? 0 })).sort((a, b) => a.s - b.s || a.e - b.e);
     const out: Record<string, { lane: number; cols: number }> = {};
     let cluster: typeof items = [];
     let clusterEnd = -1;
@@ -538,13 +539,13 @@ export default function CalendarioPage() {
     const s0 = toMinStr(startT), e0 = toMinStr(endT);
     const occ = appointments
       .filter((a: any) => a.barber_id === barberId && (a.date || date) === day && !["cancelled", "no_show"].includes(a.status))
-      .map((a: any) => ({ name: a.client?.name || "Cliente", start: toMinStr(a.start_time), end: toMinStr(a.end_time) }))
+      .map((a: any) => ({ name: a.client?.name || "Cliente", start: toMinStr(a.start_time), end: minutosFin(a.end_time) ?? 0 }))
       .filter((x) => x.end > s0 && x.start < e0);
     const held: { start: number; end: number }[] = occ.map((x) => ({ start: x.start, end: x.end }));
     let blockedSpots = 0;
     for (const b of rangeBlocks) {
       if (b.barber_id !== barberId || b.date !== day || b.all_day || !b.start_time || !b.end_time) continue;
-      const bs = toMinStr(b.start_time), be = toMinStr(b.end_time);
+      const bs = toMinStr(b.start_time), be = minutosFin(b.end_time) ?? 0;
       // Un bloqueo o break sin "cupos" ocupa todos los cupos del horario.
       const nSpots = Number(b.spots) > 0 ? Number(b.spots) : slotCap;
       if (be > s0 && bs < e0) { for (let i = 0; i < nSpots; i++) held.push({ start: bs, end: be }); blockedSpots = Math.max(blockedSpots, nSpots); }
@@ -560,9 +561,9 @@ export default function CalendarioPage() {
       if (["cancelled", "no_show"].includes(a.status)) continue;
       const l = lanes[a.id];
       if (!l || l.cols < 2) continue;
-      const as = toMinStr(a.start_time), ae = toMinStr(a.end_time);
-      if (blockList.some((b) => b.all_day || (b.start_time && b.end_time && toMinStr(b.end_time) > as && toMinStr(b.start_time) < ae))) continue;
-      const used = new Set(list.filter((o) => lanes[o.id] && toMinStr(o.end_time) > as && toMinStr(o.start_time) < ae).map((o) => wrap ? lanes[o.id].lane % l.cols : lanes[o.id].lane));
+      const as = toMinStr(a.start_time), ae = minutosFin(a.end_time) ?? 0;
+      if (blockList.some((b) => b.all_day || (b.start_time && b.end_time && (minutosFin(b.end_time) ?? 0) > as && toMinStr(b.start_time) < ae))) continue;
+      const used = new Set(list.filter((o) => lanes[o.id] && (minutosFin(o.end_time) ?? 0) > as && toMinStr(o.start_time) < ae).map((o) => wrap ? lanes[o.id].lane % l.cols : lanes[o.id].lane));
       for (let lane = 0; lane < l.cols; lane++) {
         if (used.has(lane)) continue;
         const key = `${lane}-${as}-${ae}`;
@@ -1174,7 +1175,7 @@ export default function CalendarioPage() {
     const sm = appt?.start_time?.match(/(\d{2}):(\d{2})/);
     const em = appt?.end_time?.match(/(\d{2}):(\d{2})/);
     const durationMin = sm && em
-      ? (parseInt(em[1]) * 60 + parseInt(em[2])) - (parseInt(sm[1]) * 60 + parseInt(sm[2]))
+      ? minutosFin(appt?.end_time)! - (parseInt(sm[1]) * 60 + parseInt(sm[2]))
       : 45;
 
     const newTime = yToTime(y);
@@ -1256,7 +1257,7 @@ export default function CalendarioPage() {
     if (!startMatch || !endMatch) return { top: "0px", height: "24px" };
     
     const startMin = parseInt(startMatch[1]) * 60 + parseInt(startMatch[2]);
-    const endMin = parseInt(endMatch[1]) * 60 + parseInt(endMatch[2]);
+    const endMin = minutosFin(appt.end_time)!;
     const top = ((startMin - START_HOUR * 60) / 60) * HOUR_HEIGHT;
     const height = ((endMin - startMin) / 60) * HOUR_HEIGHT;
     return { top: `${top}px`, height: `${Math.max(height, 24)}px` };
@@ -1755,7 +1756,7 @@ export default function CalendarioPage() {
                           const em = block.end_time.match(/(\d{2}):(\d{2})/);
                           if (sm && em) {
                             const startMin = parseInt(sm[1]) * 60 + parseInt(sm[2]);
-                            const endMin = parseInt(em[1]) * 60 + parseInt(em[2]);
+                            const endMin = minutosFin(block.end_time)!;
                             top = Math.max(((startMin - START_HOUR * 60) / 60) * HOUR_HEIGHT, 0);
                             height = Math.max(((endMin - START_HOUR * 60) / 60) * HOUR_HEIGHT - top, 24);
                           }
@@ -1969,7 +1970,7 @@ export default function CalendarioPage() {
                       // Doesn't work this day → shade the whole visible grid.
                       if (!sched.is_working) return shade(gridTopMin, gridBotMin, "offday");
                       const open = toMin(sched.start_time);
-                      const close = toMin(sched.end_time);
+                      const close = minutosFin(sched.end_time);
                       const parts: (JSX.Element | null)[] = [];
                       if (open !== null) parts.push(shade(gridTopMin, open, "before"));
                       if (close !== null) parts.push(shade(close, gridBotMin, "after"));
@@ -2079,7 +2080,7 @@ export default function CalendarioPage() {
                       const sm = appt.start_time?.match(/(\d{2}):(\d{2})/);
                       const em = appt.end_time?.match(/(\d{2}):(\d{2})/);
                       const timeLabel = sm && em ? `${parseInt(sm[1])}:${sm[2]} – ${parseInt(em[1])}:${em[2]}` : "";
-                      const eH = em ? parseInt(em[1]) : 0;
+                      const eH = em ? Math.floor(minutosFin(appt.end_time)! / 60) : 0;
                       const eM = em ? parseInt(em[2]) : 0;
                       const sH = sm ? parseInt(sm[1]) : 0;
                       const sM = sm ? parseInt(sm[2]) : 0;
@@ -2173,7 +2174,7 @@ export default function CalendarioPage() {
                         const em = block.end_time.match(/(\d{2}):(\d{2})/);
                         if (sm && em) {
                           const startMin = parseInt(sm[1]) * 60 + parseInt(sm[2]);
-                          const endMin = parseInt(em[1]) * 60 + parseInt(em[2]);
+                          const endMin = minutosFin(block.end_time)!;
                           const rawTop = ((startMin - START_HOUR * 60) / 60) * HOUR_HEIGHT;
                           const rawBottom = ((endMin - START_HOUR * 60) / 60) * HOUR_HEIGHT;
                           // Clamp to the visible grid so a block that starts before the grid
