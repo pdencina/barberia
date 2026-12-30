@@ -39,6 +39,7 @@ import { intencionDeDerivacion, esManipulacion, TEXTO_DERIVADO } from "./derivac
 import { anunciosDelAviso } from "./embudo-anuncios";
 import { armarOpciones, botonesTrasCurso, FILAS_PROMO_CURSO, claveDeBoton, esBotonDeAgenda, filaPorNumero, horasDeUno, opcionesCancelar, pideOtraHora, opcionesCupo, opcionesDeDia, opcionesDeProfesional, opcionesDudaCurso, opcionesOtras, TEXTO_CUENTAME, type Opciones } from "./botones";
 import { origenesDelAviso, aceptaPromociones, textoAceptaPromociones, PREGUNTA_PROMO_CURSO, TEXTO_PROMO_SI, TEXTO_PROMO_NO } from "./interesados";
+import { ARCHIVO_PROMO, NOTA_TRANSFERENCIA_PROMO, pidePromoCurso, promoCursoVigente } from "./promo-curso";
 import { responderAviso, tipoDeAviso, estaAfuera } from "./aviso-cliente";
 import { pideAgregarCejas, agregarCejas, type OperacionesAgregar } from "./agregar-servicio";
 import { esPedidoGeneral, preguntaPreferencia, consultaDePreferencia, pideHoraYLlegada, preguntaOrdenDeLlegada, precioSinServicio, PREGUNTA_PRECIO } from "./pedir-hora";
@@ -327,6 +328,12 @@ export function crearManejadoresWebhook(config: {
               if (deps.responderLista) { try { if (await habilitado(false)) { const r: any = await deps.responderLista(n,para,o.lista); if (r?.estado === "aceptado") { await guardar("saliente","lista",o.texto); return; } } } catch { /* sale como texto */ } }
               await responder(o.texto);
             };
+            const enviarPromo = async () => {
+              if (deps.archivos && await habilitado(false)) {
+                try { const r: any = await deps.archivos.enviar(n,para,ARCHIVO_PROMO); if (r?.estado !== "fallido") { await guardar("saliente","archivo",`[archivo enviado: ${ARCHIVO_PROMO.nombre}]`); return; } } catch { /* va escrita */ }
+              }
+              await responder(ARCHIVO_PROMO.caption);
+            };
             // Tras «¿qué día y hora prefieres?» (cambiar su hora), los días van a un toque.
             const conDias = async (t: string) => /Dime qué día y hora prefieres/.test(t) && deps.horasLibres && deps.chat
               ? opcionesDeDia(deps.datosDelNegocio ? await deps.datosDelNegocio(n.tenantId).catch(() => null) : null,ahoraChile(deps.ahora()).fecha,ahoraChile(deps.ahora()).minutos,t.replace(/Dime qué día y hora prefieres[^]*?(?=Apenas quede)/,"¿Para cuándo la quieres? Elige abajo o escríbeme el día y la hora. ")) : null;
@@ -380,7 +387,11 @@ export function crearManejadoresWebhook(config: {
               await responder("Tu solicitud de baja quedó registrada.",true);
             } else if (deps.promociones && typeof text === "string" && aceptaPromociones(text)) {
               try { await deps.promociones(n.tenantId,para,"acepta"); } catch { /* extra */ }
-              await responder(idBoton === "c_promos" ? TEXTO_PROMO_SI : textoAceptaPromociones((await deps.datosDelNegocio?.(n.tenantId).catch(() => null))?.negocio.nombre));
+              const negocio = (await deps.datosDelNegocio?.(n.tenantId).catch(() => null))?.negocio;
+              const delCurso = idBoton === "c_promos" || /\bcurso\b|\bla promo\b/i.test(text);
+              // La promo sale al tiro como imagen; si no se puede enviar, va escrita.
+              if (delCurso && promoCursoVigente(deps.ahora()) && negocioConArchivos(negocio?.linkReserva)) await enviarPromo();
+              else await responder(idBoton === "c_promos" ? TEXTO_PROMO_SI : textoAceptaPromociones(negocio?.nombre));
             } else if (idBoton === "c_sinpromo") {
               await responder(TEXTO_PROMO_NO);
             } else {
@@ -551,6 +562,7 @@ export function crearManejadoresWebhook(config: {
                         respuestaFaq = mostrar(opcionesCupo());
                         await avisar(`🔥 CURSO, quiere inscribirse${esBoton ? " (tocó «Reservar mi cupo»)" : `: ${text}`}`); await contar("respuestas_automaticas");
                       }
+                      else if (!pideHumano(text) && pidePromoCurso(text) && promoCursoVigente(deps.ahora())) { await enviarPromo(); await contar("respuestas_automaticas"); }
                       else if (idBoton === "c_tarjeta") { respuestaFaq = TEXTO_PAGO_TARJETA; await contar("respuestas_automaticas"); }
                       else if (idBoton === "c_transf") { respuestaFaq = banco ? textoTransferencia(banco,true) : respuestaDelCurso("como me inscribo al curso","whatsapp"); await contar("respuestas_automaticas"); }
                       else if (idBoton === "c_mas" || idBoton === "c_otras") { respuestaFaq = mostrar(opcionesDudaCurso()); await contar("respuestas_automaticas"); }
@@ -596,6 +608,7 @@ export function crearManejadoresWebhook(config: {
                         }
                       }
                       if (respuestaFaq !== null) respuestaFaq = conDatosBancarios(respuestaFaq,banco);
+                      if (respuestaFaq !== null && promoCursoVigente(deps.ahora()) && esTextoTransferencia(respuestaFaq)) respuestaFaq = `${respuestaFaq}\n\n${NOTA_TRANSFERENCIA_PROMO}`;
                       reiniciado = true;
                     }
                     // Lo mismo fuera del curso (no toca una reserva en curso).
@@ -1019,7 +1032,7 @@ export function crearManejadoresWebhook(config: {
                   const filas = botonesTrasCurso(idBoton,respuestaFaq);
                   const conMalla = respuestaFaq === textoResumenCurso() || /\bmalla\b/i.test(consulta) || (!esBoton && pideInfoCursoGeneral(consulta));
                   // Tras el resumen se pide el permiso para la promoción: sin un «sí» no se le puede escribir después.
-                  if (deps.promociones && respuestaFaq.includes(textoResumenCurso())) trasElArchivo = armarOpciones(PREGUNTA_PROMO_CURSO,FILAS_PROMO_CURSO);
+                  if (deps.promociones && promoCursoVigente(deps.ahora()) && respuestaFaq.includes(textoResumenCurso())) trasElArchivo = armarOpciones(PREGUNTA_PROMO_CURSO,FILAS_PROMO_CURSO);
                   else if (conMalla || respuestaFaq.length > 900) trasElArchivo = armarOpciones("¿Te ayudo con algo más del curso?",filas);
                   else respuestaFaq = mostrar(armarOpciones(respuestaFaq,filas));
                 }

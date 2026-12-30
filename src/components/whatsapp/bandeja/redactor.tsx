@@ -3,6 +3,7 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Maximize2, Minimize2, Paperclip, Send, Sparkles } from "lucide-react";
 import { enviarJson } from "./comun";
+import { promoCursoVigente } from "@/lib/agente/promo-curso";
 
 export interface RedactorRef { texto: () => string; poner: (t: string) => void }
 interface Props {
@@ -55,14 +56,14 @@ export const Redactor = forwardRef<RedactorRef, Props>(function Redactor({ conta
     } catch (e: any) { onAviso(e?.message ?? "No se pudo enviar la imagen"); }
     finally { setAdjuntando(false); if (archivo.current) archivo.current.value = ""; }
   }
-  async function enviarMalla() {
+  async function enviarMalla(promo = false) {
     setAdjuntando(true); onAviso("");
     try {
-      const r = await enviarJson("/api/agente/chats/enviar-malla", { contacto });
+      const r = await enviarJson("/api/agente/chats/enviar-malla", { contacto, promo });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) { onAviso(j.error ?? "No se pudo enviar la malla"); return; }
+      if (!r.ok) { onAviso(j.error ?? promo ? "No se pudo enviar la promoción" : "No se pudo enviar la malla"); return; }
       onAdjunto();
-    } catch { onAviso("No se pudo enviar la malla"); }
+    } catch { onAviso(promo ? "No se pudo enviar la promoción" : "No se pudo enviar la malla"); }
     finally { setAdjuntando(false); }
   }
   async function corregir() {
@@ -91,7 +92,8 @@ export const Redactor = forwardRef<RedactorRef, Props>(function Redactor({ conta
         <input ref={archivo} type="file" accept="image/*" className="hidden" onChange={(e) => enviarImagen(e.target.files?.[0])} />
         <button type="button" onClick={() => archivo.current?.click()} disabled={adjuntando} className={BOTON}><Paperclip className="h-3.5 w-3.5" />{adjuntando ? "Enviando…" : "Enviar imagen"}</button>
         {respuestas.length > 0 && <button type="button" onClick={() => setVerRespuestas((v) => !v)} aria-expanded={verRespuestas} className="inline-flex flex-shrink-0 items-center justify-center gap-1 rounded-xl border border-brand-blue/40 px-3 py-2 text-xs font-semibold text-brand-blue lg:py-1.5">Respuestas guardadas</button>}
-        {tieneCurso && <button type="button" onClick={enviarMalla} disabled={adjuntando} className={BOTON}>📄 Enviar malla (PDF)</button>}
+        {tieneCurso && promoCursoVigente(Date.now()) && <button type="button" onClick={() => enviarMalla(true)} disabled={adjuntando} className={BOTON}>🎁 Enviar promo del curso</button>}
+        {tieneCurso && <button type="button" onClick={() => enviarMalla()} disabled={adjuntando} className={BOTON}>📄 Enviar malla (PDF)</button>}
         <button type="button" onClick={corregir} disabled={corrigiendo || !nuevo.trim()} className={BOTON}><Sparkles className="h-3.5 w-3.5" />{corrigiendo ? "Corrigiendo…" : "Revisar ortografía"}</button>
         <button type="button" onClick={() => setGrande((g) => !g)} className={BOTON}>{grande ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}{grande ? "Achicar caja" : "Agrandar caja"}</button>
       </div>
