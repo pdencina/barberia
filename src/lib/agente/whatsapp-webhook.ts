@@ -39,7 +39,7 @@ import { intencionDeDerivacion, esManipulacion, TEXTO_DERIVADO } from "./derivac
 import { anunciosDelAviso } from "./embudo-anuncios";
 import { armarOpciones, botonesTrasCurso, FILAS_PROMO_CURSO, claveDeBoton, esBotonDeAgenda, filaPorNumero, horasDeUno, opcionesCancelar, pideOtraHora, opcionesCupo, opcionesDeDia, opcionesDeProfesional, opcionesDudaCurso, opcionesOtras, TEXTO_CUENTAME, type Opciones } from "./botones";
 import { origenesDelAviso, aceptaPromociones, textoAceptaPromociones, PREGUNTA_PROMO_CURSO, TEXTO_PROMO_SI, TEXTO_PROMO_NO } from "./interesados";
-import { ARCHIVO_PROMO, NOTA_TRANSFERENCIA_PROMO, pidePromoCurso, promoCursoVigente } from "./promo-curso";
+import { ARCHIVO_PROMO, NOTA_TRANSFERENCIA_PROMO, diceQueSi, quierePagar, textoPagoPromo, respuestaExperiencia, pidePromoCurso, promoCursoVigente } from "./promo-curso";
 import { responderAviso, tipoDeAviso, estaAfuera } from "./aviso-cliente";
 import { pideAgregarCejas, agregarCejas, type OperacionesAgregar } from "./agregar-servicio";
 import { esPedidoGeneral, preguntaPreferencia, consultaDePreferencia, pideHoraYLlegada, preguntaOrdenDeLlegada, precioSinServicio, PREGUNTA_PRECIO } from "./pedir-hora";
@@ -165,6 +165,8 @@ export interface DependenciasWebhook {
   responderBotones?: (negocio: NegocioWebhook, para: string, cuerpo: string, botones: { id: string; title: string }[]) => Promise<unknown>;
   archivos?: { pedidos: (consulta: string, linkReserva: string | null | undefined) => unknown[]; enviar: (negocio: NegocioWebhook, para: string, archivo: any) => Promise<unknown> };
   avisarAdministrador: (tenantId: string) => Promise<unknown>;
+  /** ¿Se le mandó la promo del curso en los últimos días? Cambia cómo se le indica pagar. */
+  recibioPromo?: (tenantId: string, contactHash: string) => Promise<boolean>;
 }
 /** ¿Se le pregunta al dueño? Todo lo que el agente no entendió y diga algo (2 palabras o más); nunca un saludo, un número ni una palabra suelta. */
 const DICE_CUANDO = /\b(hoy|ma[nñ]ana|lunes|martes|miercoles|jueves|viernes|sabado|domingo|tarde|noche|a las?|\d{1,2} de [a-z]+)\b/;
@@ -385,13 +387,12 @@ export function crearManejadoresWebhook(config: {
               await deps.repo.guardarBaja(n.tenantId,p.remitenteHash);
               try { await deps.promociones?.(n.tenantId,para,"baja"); } catch { /* extra */ }
               await responder("Tu solicitud de baja quedó registrada.",true);
-            } else if (deps.promociones && typeof text === "string" && aceptaPromociones(text)) {
+            } else if (deps.promociones && typeof text === "string" && (aceptaPromociones(text) || (p.tipo === "text" && diceQueSi(text) && !!(await deps.ultimoMensajeAgente?.(n.tenantId,p.remitenteHash,360).catch(() => null))?.startsWith(PREGUNTA_PROMO_CURSO)))) {
               try { await deps.promociones(n.tenantId,para,"acepta"); } catch { /* extra */ }
               const negocio = (await deps.datosDelNegocio?.(n.tenantId).catch(() => null))?.negocio;
-              const delCurso = idBoton === "c_promos" || /\bcurso\b|\bla promo\b/i.test(text);
               // La promo sale al tiro como imagen; si no se puede enviar, va escrita.
-              if (delCurso && promoCursoVigente(deps.ahora()) && negocioConArchivos(negocio?.linkReserva)) await enviarPromo();
-              else await responder(idBoton === "c_promos" ? TEXTO_PROMO_SI : textoAceptaPromociones(negocio?.nombre));
+              if (promoCursoVigente(deps.ahora()) && negocioConArchivos(negocio?.linkReserva)) await enviarPromo();
+              else await responder(idBoton === "c_promos" || promoCursoVigente(deps.ahora()) && negocioConArchivos(negocio?.linkReserva) ? TEXTO_PROMO_SI : textoAceptaPromociones(negocio?.nombre));
             } else if (idBoton === "c_sinpromo") {
               await responder(TEXTO_PROMO_NO);
             } else {
@@ -552,7 +553,17 @@ export function crearManejadoresWebhook(config: {
                     }
                     // «Otras preguntas»: lo que más se necesita, a un toque. Escribir también sirve.
                     if (!reiniciado && idBoton === "o_persona") { respuestaFaq = textoDerivacionTelefono(datosNegocio,"Claro, te atiende una persona del equipo.") ?? TEXTO_CUENTAME; reiniciado = true; await contar("respuestas_automaticas"); }
-                    if (curso) {
+                    // Con la promo en la mano: se paga por transferencia o en efectivo, y la charla sigue normal.
+                    let dePromo = false;
+                    if (!reiniciado && entradaTexto && promoCursoVigente(deps.ahora()) && deps.recibioPromo && !pideHumano(text)) {
+                      const pago = !!banco && (idBoton === "c_cupo" || idBoton === "c_transf" || idBoton === "c_tarjeta" || quierePagar(text)), experiencia = pago ? null : respuestaExperiencia(text);
+                      if ((pago || experiencia) && await deps.recibioPromo(n.tenantId,p.remitenteHash).catch(() => false)) {
+                        respuestaFaq = experiencia ?? textoPagoPromo(banco!,text);
+                        if (pago && (idBoton === "c_cupo" || quiereInscribirse(text)) && deps.consultas) { try { await deps.consultas.abrir(n,p.remitenteHash,para,`🔥 CURSO, quiere pagar la promo: ${text}`.slice(0,300)); } catch { /* la respuesta sale igual */ } }
+                        dePromo = true; reiniciado = true; await contar("respuestas_automaticas");
+                      }
+                    }
+                    if (curso && !dePromo) {
                       if (chat && !otroTema) { try { if (await chat.leerEstado(n.tenantId,p.remitenteHash,deps.ahora())) await chat.borrarEstado(n.tenantId,p.remitenteHash); } catch { /* sin memoria */ } }
                       const avisar = async (motivo: string) => { if (!deps.consultas) return false; try { return await deps.consultas.abrir(n,p.remitenteHash,para,motivo.slice(0,300)); } catch { return false; } };
                       const op = opcionMenu(text), video = enlacesPedidos(text,datosNegocio?.negocio.linkReserva);

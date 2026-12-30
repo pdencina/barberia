@@ -79,6 +79,10 @@ const handlers = () => crearManejadoresWebhook({
         const r = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").neq("texto", "[cerrado]").gte("created_at", new Date(Date.now() - minutos * 60000).toISOString()).order("created_at", { ascending: false }).limit(1);
         return r.error || !r.data?.length ? null : String(r.data[0].texto);
       },
+      recibioPromo: async (tenantId, contactHash) => {
+        const r = await db.from("agent_chats").select("id").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").or("texto.like.*Promo curso de barbería*,texto.like.*Promoción del curso enviada*,texto.like.*Precio de oferta válido*").gte("created_at", new Date(Date.now() - 3 * 86400000).toISOString()).limit(1);
+        return !r.error && !!r.data?.length;
+      },
       derivacionesRecientes: async (tenantId, contactHash) => {
         const r = await db.from("agent_chats").select("texto").eq("tenant_id", tenantId).eq("contact_hash", contactHash).eq("direccion", "saliente").in("texto", [TEXTO_AL_CLIENTE, TEXTO_YA_AVISADO, ...TEXTOS_DERIVADOS]).gte("created_at", new Date(Date.now() - 6 * 3600000).toISOString()).limit(5);
         return r.error ? 0 : (r.data?.length ?? 0);

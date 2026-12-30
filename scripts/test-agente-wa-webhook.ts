@@ -122,6 +122,23 @@ async function pruebasDisponibilidad(){
         check(`promo ${ahora}`,conImagen?enviados.join()==="promo-curso"&&g.sent.length===0:enviados.length===0&&/Te enviaremos/.test(g.sent[0]));
       }
     }
+    { // Escrito a mano también vale: «promos», o «sí» justo después de la pregunta. Un «sí» suelto, no.
+      for(const [escrito,ultimo,sale] of [["promos",null,true],["Si quiero","🎁 Tenemos una promoción para el curso de barbería. ¿Quieres que te la enviemos?",true],["dale",null,false]] as const){
+        const g=fixture(); conectarFaq(g); comoLevels(g); const enviados:string[]=[]; g.deps.ahora=()=>Date.parse("2026-12-30T15:00:00Z"); g.deps.promociones=async()=>{};
+        g.deps.ultimoMensajeAgente=async()=>ultimo; g.deps.archivos={pedidos:()=>[],enviar:async(_n:any,_p:string,x:any)=>{enviados.push(x.clave);return {estado:"aceptado"};}};
+        await g.handlers.POST(request(payload({context:undefined,text:{body:escrito}})));
+        check(`promo escrita: ${escrito}`,sale===(enviados.join()==="promo-curso"));
+      }
+    }
+    { // Con la promo recibida: transferencia o efectivo, sin abono; y se sigue la charla.
+      const banco=[{pregunta:"datos para transferir",respuesta:"• Estudio Levels\n• RUT: 11.111.111-1\n• Cuenta: 12345678"}];
+      for(const [escrito,recibio,esperado] of [["quiero pagar",true,/Oferta \$349\.000[\s\S]*RUT[\s\S]*efectivo/],["puedo pagar con tarjeta?",true,/no aplica la oferta/],["desde cero",true,/partir desde cero/],["ya he cortado antes",true,/Buenísimo/],["quiero pagar",false,/^(?![\s\S]*Oferta \$349)/]] as const){
+        const g=fixture(); conectarFaq(g); comoLevels(g); const leer=g.deps.datosDelNegocio!; g.deps.datosDelNegocio=async(t:string)=>({...(await leer(t))!,personalizadas:banco} as any);
+        g.deps.ahora=()=>Date.parse("2026-12-30T15:00:00Z"); g.deps.recibioPromo=async()=>recibio;
+        await g.handlers.POST(request(payload({context:undefined,text:{body:escrito}})));
+        check(`tras la promo: ${escrito} (${recibio})`,esperado.test(g.sent.join("\n")));
+      }
+    }
     for(const [boton,esperado,permisos] of [["c_promos",/Te enviaremos la promoción/,1],["c_sinpromo",/Sin problema/,0]] as const){
       const g=fixture(); let dados=0; g.deps.promociones=async()=>{dados++;};
       await g.handlers.POST(request(payload({context:undefined,type:"interactive",text:undefined,interactive:{type:"button_reply",button_reply:{id:boton,title:"x"}}})));
