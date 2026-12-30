@@ -39,7 +39,7 @@ import { intencionDeDerivacion, esManipulacion, TEXTO_DERIVADO } from "./derivac
 import { anunciosDelAviso } from "./embudo-anuncios";
 import { armarOpciones, botonesTrasCurso, FILAS_PROMO_CURSO, claveDeBoton, esBotonDeAgenda, filaPorNumero, horasDeUno, opcionesCancelar, pideOtraHora, opcionesCupo, opcionesDeDia, opcionesDeProfesional, opcionesDudaCurso, opcionesOtras, TEXTO_CUENTAME, type Opciones } from "./botones";
 import { origenesDelAviso, aceptaPromociones, textoAceptaPromociones, PREGUNTA_PROMO_CURSO, TEXTO_PROMO_SI, TEXTO_PROMO_NO } from "./interesados";
-import { ARCHIVO_PROMO, pidePromoCurso, promoCursoVigente } from "./promo-curso";
+import { ARCHIVO_PROMO, NOTA_TRANSFERENCIA_PROMO, pidePromoCurso, promoCursoVigente } from "./promo-curso";
 import { responderAviso, tipoDeAviso, estaAfuera } from "./aviso-cliente";
 import { pideAgregarCejas, agregarCejas, type OperacionesAgregar } from "./agregar-servicio";
 import { esPedidoGeneral, preguntaPreferencia, consultaDePreferencia, pideHoraYLlegada, preguntaOrdenDeLlegada, precioSinServicio, PREGUNTA_PRECIO } from "./pedir-hora";
@@ -608,6 +608,7 @@ export function crearManejadoresWebhook(config: {
                         }
                       }
                       if (respuestaFaq !== null) respuestaFaq = conDatosBancarios(respuestaFaq,banco);
+                      if (respuestaFaq !== null && promoCursoVigente(deps.ahora()) && esTextoTransferencia(respuestaFaq)) respuestaFaq = `${respuestaFaq}\n\n${NOTA_TRANSFERENCIA_PROMO}`;
                       reiniciado = true;
                     }
                     // Lo mismo fuera del curso (no toca una reserva en curso).

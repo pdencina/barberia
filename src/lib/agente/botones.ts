@@ -98,10 +98,11 @@ const TEXTOS: Record<string, string> = {
   c_cupo: "quiero reservar mi cupo del curso de barbería", c_tarjeta: "quiero pagar el abono del curso con tarjeta", c_transf: "quiero transferir el abono del curso", c_mas: "tengo una duda del curso de barbería",
   c_llevar: "qué herramientas necesito para el curso de barbería", c_lugar: "dónde son las clases del curso de barbería", c_persona: "quiero hablar con el equipo por el curso de barbería", c_promos: "sí, deseo recibir promociones del curso", c_sinpromo: "sin promociones por ahora", c_nogracias: "no gracias, por ahora no el curso",
 };
-const FECHA = "\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])";
+// Regla escrita como literal: armada con una plantilla, la compresión de Vercel le duplicaba las barras y no reconocía ningún día.
+const BOTON_DE_DIA = /^(?:d|h_(am|pm|no))_(\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))$/;
 export function textoDeBotonNuevo(id: string): string | null {
   if (Object.prototype.hasOwnProperty.call(TEXTOS, id)) return TEXTOS[id];
-  const d = new RegExp(`^(?:d|h_(am|pm|no))_(${FECHA})$`).exec(id);
+  const d = BOTON_DE_DIA.exec(id);
   if (d) return `tienen horas el ${diaMes(d[2])}${d[1] ? ` ${FRANJAS[d[1] as "am"]}` : ""}`;
   return /^q_[A-Za-z0-9-]{1,60}$/.test(id) ? "horas con un profesional" : null;
 }
