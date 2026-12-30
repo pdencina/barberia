@@ -114,6 +114,14 @@ async function pruebasDisponibilidad(){
     check("sin registro de permisos no se pregunta por la promo",!mu.sent.some((x:string)=>/promoción para el curso/.test(x)));
     mu=await menu("2",(f)=>{f.deps.promociones=async()=>{};f.deps.responderLista=async(_n:any,_p:string,l:any)=>{f.sent.push(`${l.cuerpo} | ${l.filas.map((x:any)=>x.title).join(" | ")}`);return {estado:"aceptado"};};});
     check("tras el resumen se pregunta por la promo",mu.sent.some((x:string)=>/promoción para el curso/.test(x)&&/Sí, quiero la promo/.test(x))&&mu.notices.length===0);
+    { // Dentro del plazo sale la imagen; pasado el 31 de diciembre, no.
+      for(const [ahora,conImagen] of [["2026-12-29T15:00:00Z",true],["2027-01-02T15:00:00Z",false]] as const){
+        const g=fixture(); conectarFaq(g); comoLevels(g); const enviados:string[]=[]; g.deps.ahora=()=>Date.parse(ahora); g.deps.promociones=async()=>{};
+        g.deps.archivos={pedidos:()=>[],enviar:async(_n:any,_p:string,a:any)=>{enviados.push(a.clave);return {estado:"aceptado"};}};
+        await g.handlers.POST(request(payload({context:undefined,type:"interactive",text:undefined,interactive:{type:"button_reply",button_reply:{id:"c_promos",title:"x"}}})));
+        check(`promo ${ahora}`,conImagen?enviados.join()==="promo-curso"&&g.sent.length===0:enviados.length===0&&/Te enviaremos/.test(g.sent[0]));
+      }
+    }
     for(const [boton,esperado,permisos] of [["c_promos",/Te enviaremos la promoción/,1],["c_sinpromo",/Sin problema/,0]] as const){
       const g=fixture(); let dados=0; g.deps.promociones=async()=>{dados++;};
       await g.handlers.POST(request(payload({context:undefined,type:"interactive",text:undefined,interactive:{type:"button_reply",button_reply:{id:boton,title:"x"}}})));
