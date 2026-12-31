@@ -40,6 +40,7 @@ import { anunciosDelAviso } from "./embudo-anuncios";
 import { armarOpciones, botonesTrasCurso, FILAS_PROMO_CURSO, claveDeBoton, esBotonDeAgenda, filaPorNumero, horasDeUno, opcionesCancelar, pideOtraHora, opcionesCupo, opcionesDeDia, opcionesDeProfesional, opcionesDudaCurso, opcionesOtras, TEXTO_CUENTAME, type Opciones } from "./botones";
 import { origenesDelAviso, aceptaPromociones, textoAceptaPromociones, PREGUNTA_PROMO_CURSO, TEXTO_PROMO_SI, TEXTO_PROMO_NO } from "./interesados";
 import { ARCHIVO_PROMO, NOTA_TRANSFERENCIA_PROMO, diceQueSi, quierePagar, textoPagoPromo, respuestaExperiencia, pidePromoCurso, promoCursoVigente } from "./promo-curso";
+import { conPuntualidad } from "../aviso-puntualidad";
 import { responderAviso, tipoDeAviso, estaAfuera } from "./aviso-cliente";
 import { pideAgregarCejas, agregarCejas, type OperacionesAgregar } from "./agregar-servicio";
 import { esPedidoGeneral, preguntaPreferencia, consultaDePreferencia, pideHoraYLlegada, preguntaOrdenDeLlegada, precioSinServicio, PREGUNTA_PRECIO } from "./pedir-hora";
@@ -450,10 +451,12 @@ export function crearManejadoresWebhook(config: {
                 }
                 // Con dos horas reservadas hay que decir cuál quedó confirmada o cancelada.
                 const c = res.cuando, cual = c ? `\n📅 ${textoDeFecha(c.fecha,ahoraChile(deps.ahora()).fecha)} a las *${horaAmPm(c.hora)}*` : "";
-                await responder(tipo === "confirmar" || confirmoConSi ? `Tu cita está confirmada.${cual}${lineaCodigo}` : `Tu cita está cancelada.${cual}`);
+                const confirmo = tipo === "confirmar" || confirmoConSi;
+                const enlace = confirmo ? (await deps.datosDelNegocio?.(n.tenantId).catch(() => null))?.negocio.linkReserva : null;
+                await responder(confirmo ? conPuntualidad(`Tu cita está confirmada.${cual}${lineaCodigo}`,enlace) : `Tu cita está cancelada.${cual}`);
               } else if (confirmaSinVinculo) {
                 totals.acciones++;
-                await responder(confirmaSinVinculo);
+                await responder(conPuntualidad(confirmaSinVinculo,(await deps.datosDelNegocio?.(n.tenantId).catch(() => null))?.negocio.linkReserva));
               } else if (res && res.motivo === "fuera_de_plazo" && tipo === "cancelar") {
                 // Faltan menos de 3 horas (o ya pasó): ya no se puede cancelar desde aquí.
                 totals.acciones++;
@@ -1035,6 +1038,8 @@ export function crearManejadoresWebhook(config: {
                   // Avisos del dueño (p. ej. "el viernes 27 cerramos a las 13:00") en las respuestas sobre horarios u horas.
                   try { respuestaFaq = conAvisos(respuestaFaq, await deps.admin.avisosVigentes(n.tenantId, ahoraChile(deps.ahora()).fecha)); } catch { /* sin avisos: la respuesta sale igual */ }
                 }
+                // Hora recién agendada por el chat: lleva el aviso de puntualidad del negocio.
+                if (respuestaFaq !== null && /Tu hora quedó agendada/.test(respuestaFaq)) respuestaFaq = conPuntualidad(respuestaFaq,datosMenu?.negocio.linkReserva);
                 // El curso siempre deja el siguiente paso a un toque (en el mismo mensaje; si va la malla en PDF, justo después).
                 const delCurso = respuestaFaq !== null && !listaChat && !derivarChat && p.tipo !== "button" && deps.responderLista && negocioConArchivos(datosMenu?.negocio.linkReserva) && respuestaFaq !== TEXTO_AL_CLIENTE && idBoton !== "c_nogracias" && idBoton !== "c_persona"
                   && !esTextoCurso(respuestaFaq) && !esTextoTransferencia(respuestaFaq) && !esCierreConversacion(consulta) && (DEL_CURSO.test(respuestaFaq) || DEL_CURSO.test(consulta)) && !esTextoMenu(respuestaFaq);
