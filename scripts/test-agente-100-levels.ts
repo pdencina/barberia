@@ -189,7 +189,7 @@ const conv: { titulo: string; casos: Caso[] }[] = [
   { titulo: "Un corte NO pide abono y trae código", casos: [
     ["javier tiene hora hoy?", [/Javier García/]],
     ["19:00", [/nombre completo/i], [/abono/i]],
-    ["nicolas perez, nico@gmail.com, corte de cabello", [/¡Listo/, /Tu código de reserva es: XFD4D/, /llegar unos minutos antes/], [/abono/i]],
+    ["nicolas perez, nico@gmail.com, corte de cabello", [/¡Listo/, /Tu código de reserva es: XFD4D/, /llega \*10 minutos antes\*/], [/abono/i]],
   ] },
   { titulo: "Color global", casos: [["quiero agendar color global", [/Color Global/, /3 horas/, /Nicolás/, /Javier/], [/Gabriel/, /Enzo/]]] },
   { titulo: "Rizos sin 'quiero': pregunta directa", casos: [["tienen hora para rizos?", [/3 horas/, /Gabriel|Javier|Dylan/], [/Enzo/, /Pablo/]]] },

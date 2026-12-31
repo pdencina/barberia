@@ -1,0 +1,10 @@
+import assert from "node:assert";
+import { AVISO_PUNTUALIDAD, conPuntualidad } from "../src/lib/aviso-puntualidad";
+const levels = "https://www.re-booking.cl/estudiolevels", otro = "https://www.re-booking.cl/b/otra-barberia";
+assert(conPuntualidad("Tu cita está confirmada.", levels).endsWith(AVISO_PUNTUALIDAD));
+const agendada = conPuntualidad("Tu hora quedó agendada.\n\nRecomendamos llegar unos minutos antes. Te enviamos el detalle.", levels);
+assert(agendada.includes(AVISO_PUNTUALIDAD) && !agendada.includes("Recomendamos"));
+assert.equal(conPuntualidad(agendada, levels), agendada);
+assert.equal(conPuntualidad("Tu cita está confirmada.", otro), "Tu cita está confirmada.");
+assert.equal(conPuntualidad("Tu cita está confirmada.", null), "Tu cita está confirmada.");
+console.log("OK: aviso de puntualidad.");
