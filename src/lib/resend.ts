@@ -348,6 +348,20 @@ async function bloqueCodigoTotem(appointmentId?: string | null): Promise<string>
   } catch { return ""; }
 }
 
+// Aviso de llegada y atrasos, solo para los negocios que tienen esa regla.
+async function bloquePuntualidad(appointmentId?: string | null): Promise<string> {
+  if (!appointmentId) return "";
+  try {
+    const { createAdminSupabase } = await import("@/lib/supabase/server");
+    const { AVISO_PUNTUALIDAD, llevaAvisoPuntualidad } = await import("@/lib/aviso-puntualidad");
+    const sb = createAdminSupabase();
+    const { data: a } = await sb.from("appointments").select("tenant_id").eq("id", appointmentId).maybeSingle();
+    const { data: t } = await sb.from("tenants").select("slug").eq("id", (a as any)?.tenant_id).maybeSingle();
+    if (!llevaAvisoPuntualidad(`https://www.re-booking.cl/b/${(t as any)?.slug ?? ""}`)) return "";
+    return `<p style="font-size:14px;line-height:1.5;color:#374151;margin:18px 0 0;">${AVISO_PUNTUALIDAD.replace(/\*/g, "")}</p>`;
+  } catch { return ""; }
+}
+
 // Al cliente se le informa la duración pública del servicio (migración 187), no la que ocupa en la agenda.
 async function duracionCorreo(appointmentId: string | null | undefined, duration: number): Promise<number> {
   if (!appointmentId) return duration;
@@ -415,6 +429,7 @@ export async function sendBookingConfirmation(params: SendBookingConfirmationPar
       ${await filasPrecio(appointmentId, price)}
     </table>
     ${bloqueCodigo}
+    ${await bloquePuntualidad(appointmentId)}
     ${appointmentId ? `<div style="text-align:center;margin:26px 0 6px;"><a href="https://www.re-booking.cl/cancel/${appointmentId}" style="display:inline-block;background:${MAIL_ACCENT};color:#FFFFFF;text-decoration:none;padding:12px 28px;border-radius:10px;font-weight:700;font-size:14px;">Cancelar o modificar cita</a></div>` : ""}
     ${appointmentId && typeof changeHours === "number" ? `<p style="text-align:center;font-size:13px;color:#6B7280;margin:10px 0 0;">${fraseCorreoPlazo(changeHours)}</p>` : ""}
     ${lineaContactoHtml("¿Dudas?", businessPhone)}
@@ -483,6 +498,7 @@ export async function sendAppointmentUpdated(params: SendAppointmentUpdatedParam
       ${await filasPrecio(appointmentId, price)}
     </table>
     ${bloqueCodigo}
+    ${await bloquePuntualidad(appointmentId)}
     ${appointmentId ? `<div style="text-align:center;margin:26px 0 6px;"><a href="https://www.re-booking.cl/cancel/${appointmentId}" style="display:inline-block;background:${MAIL_ACCENT};color:#FFFFFF;text-decoration:none;padding:12px 28px;border-radius:10px;font-weight:700;font-size:14px;">Cancelar o modificar cita</a></div>` : ""}
     ${appointmentId && typeof changeHours === "number" ? `<p style="text-align:center;font-size:13px;color:#6B7280;margin:10px 0 0;">${fraseCorreoPlazo(changeHours)}</p>` : ""}
     ${lineaContactoHtml("¿Dudas?", businessPhone)}
