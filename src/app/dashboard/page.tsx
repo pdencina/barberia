@@ -156,8 +156,8 @@ export default function DashboardPage() {
         que: `Citas de ${dia} que ya están confirmadas: el cliente confirmó que va a ir (desde el recordatorio) o el equipo la marcó como confirmada. Sirve para saber con cuántos clientes puedes contar de verdad.`,
         calculo: "Cuenta las citas de " + dia + " en estado «Confirmado». No mide reagendamientos: el sistema no registra cuándo una cita se mueve de hora.", consejos: consejosConfirmadas(e) },
       cancelaciones: { titulo: "Cancelaciones", valor: String(st.cancelaciones),
-        que: `Citas de ${dia} que se cancelaron, más las que quedaron como «No presentado» (el cliente no llegó). Cada una es un horario que pudo venderse.`,
-        calculo: "Cuenta las citas de " + dia + " en estado «Cancelado» o «No presentado». Abajo ves quién canceló y el motivo, cuando quedó registrado.", consejos: consejosCancelaciones(e), cancel, lista: data.cancelLista },
+        que: `Citas de ${dia} que se cancelaron, más las que quedaron como «No asistió» (el cliente no llegó). Cada una es un horario que pudo venderse.`,
+        calculo: "Cuenta las citas de " + dia + " en estado «Cancelado» o «No asistió». Abajo ves quién canceló y el motivo, cuando quedó registrado.", consejos: consejosCancelaciones(e), cancel, lista: data.cancelLista },
     };
     setMetricInfo(defs[k]);
   };

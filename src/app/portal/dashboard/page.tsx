@@ -41,7 +41,7 @@ interface PortalData {
 
 const statusLabels: Record<string, string> = {
   scheduled: "Agendada", confirmed: "Confirmada", completed: "Completada",
-  cancelled: "Cancelada", no_show: "No asistio",
+  cancelled: "Cancelada", no_show: "No asistió",
 };
 const statusColors: Record<string, string> = {
   scheduled: "bg-yellow-100 text-yellow-700", confirmed: "bg-blue-100 text-blue-700",

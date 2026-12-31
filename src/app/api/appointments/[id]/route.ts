@@ -1,3 +1,4 @@
+import { avisarInasistencia } from "@/lib/aviso-inasistencia";
 import { apptNoticeUrl, apptDayLabel } from "@/lib/appt-link";
 import { citaTieneCobro } from "@/lib/venta-segura";
 import { NextRequest, NextResponse } from "next/server";
@@ -145,7 +146,7 @@ export async function PATCH(
       const who = b.client?.name || "Cliente";
       await notify({
         tenantId: b.tenant_id, kind: "appointment_changed", userIds: [b.barber_id], professionalId: b.barber_id,
-        title: cancelled ? "Cita cancelada" : "Cita cambiada de hora",
+        title: update.status === "no_show" ? "Cliente no asistió" : cancelled ? "Cita cancelada" : "Cita cambiada de hora",
         body: `${who}${hhmm ? ` - ${apptDayLabel(String(update.date || b.date))} ${hhmm}` : ""}`, url: apptNoticeUrl(params.id, String(update.date || b.date).slice(0, 10)), createdBy: session.userId,
       });
     }
@@ -166,5 +167,11 @@ export async function PATCH(
   } catch (e) {
     console.error("aviso al cliente por cambio de cita:", e);
   }
-  return NextResponse.json(data);
+
+  // Inasistencia: WhatsApp al cliente (solo si el negocio encendió la política, migración 231).
+  let inasistencia = null;
+  if (update.status === "no_show" && (before as any).status !== "no_show") {
+    try { inasistencia = await avisarInasistencia(supabase, (before as any).tenant_id, params.id); } catch (e) { console.error("aviso de inasistencia:", e); }
+  }
+  return NextResponse.json(inasistencia ? { ...data, inasistencia } : data);
 }
