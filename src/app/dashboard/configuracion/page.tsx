@@ -8,6 +8,7 @@ import { planPermite, negocioPermite, type Capacidad } from "@/lib/plan-access";
 import { PlazoCambiosCard } from "@/components/settings/plazo-cambios-card";
 import { NotificationsCard } from "@/components/settings/notifications-card";
 import { OtiIaCard } from "@/components/settings/oti-ia-card";
+import { InasistenciasCard } from "@/components/settings/inasistencias-card";
 import { TeamTabBarCard } from "@/components/settings/tab-bar-cards";
 
 import { useState, useEffect } from "react";
@@ -1172,6 +1173,7 @@ export default function ConfiguracionPage() {
       {/* Avisos y notificaciones (centro de avisos). Solo administrador. */}
       {isAdmin && <NotificationsCard />}
       {isAdmin && <OtiIaCard />}
+      {isAdmin && <InasistenciasCard />}
 
       </div>
 

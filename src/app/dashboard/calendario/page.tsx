@@ -63,7 +63,7 @@ const statusBadge: Record<string, { label: string; cls: string }> = {
   confirmed:   { label: "Confirmado",  cls: "bg-green-100 text-green-800" },
   in_progress: { label: "En atención", cls: "bg-purple-100 text-purple-800" },
   completed:   { label: "Completado",  cls: "bg-gray-200 text-gray-700" },
-  no_show:     { label: "No asistió",  cls: "bg-red-100 text-red-700" },
+  no_show:     { label: "NO ASISTIÓ",  cls: "bg-red-100 text-red-700" },
   cancelled:   { label: "Cancelado",   cls: "bg-red-100 text-red-700" },
 };
 
@@ -86,7 +86,7 @@ const listStatusLabels: Record<string, string> = {
   in_progress: "En Atencion",
   completed: "Completada",
   cancelled: "Cancelada",
-  no_show: "No Asistio",
+  no_show: "No asistió",
 };
 
 const listStatusColors: Record<string, string> = {
@@ -345,6 +345,11 @@ export default function CalendarioPage() {
     // Al cancelar se pide el motivo (también sirve de confirmación) para el Dashboard.
     let motivo: MotivoElegido | false = false;
     if (isCancel) { motivo = await pedirMotivoCancelacion(); if (motivo === false) return; }
+    if (status === "no_show") {
+      const nombre = apptDetails?.client?.name || "el cliente";
+      const si = await confirm({ title: "¿No asistió?", message: `Confirma que ${nombre} no vino a su hora. La cita queda en la agenda marcada como «No asistió» y, si tienes el aviso activado, se le escribe por WhatsApp.`, confirmText: "Sí, no asistió", variant: "danger" });
+      if (!si) return;
+    }
     try {
       const res = await patchCita(selectedApptId, { status, ...(isCancel && motivo ? camposMotivo(motivo) : {}) });
       if (!res) return;
@@ -356,7 +361,12 @@ export default function CalendarioPage() {
         showToast(err.error || "No se pudo actualizar el estado", "error");
         return;
       }
-      showToast("Estado actualizado", "success");
+      const aviso = status === "no_show" ? (await res.json().catch(() => null))?.inasistencia : null;
+      showToast(aviso?.estado === "enviado" ? (aviso.bloqueado ? "No asistió: se le avisó y quedó bloqueado para reservar" : "No asistió: se le avisó por WhatsApp") : "Estado actualizado", "success");
+      if (aviso?.estado === "manual" && aviso.waUrl) {
+        const abrir = await confirm({ title: "Enviar el aviso", message: "No se pudo mandar solo. Se abre WhatsApp con el mensaje listo para que lo envíes.", confirmText: "Abrir WhatsApp", variant: "warning" });
+        if (abrir) window.open(aviso.waUrl, "_blank", "noopener");
+      }
       // Reflect the new status in the open popup right away.
       setApptDetails((prev: any) => (prev ? { ...prev, status } : prev));
       if (isCancel) setSelectedApptId(null);
@@ -599,7 +609,7 @@ export default function CalendarioPage() {
   };
   // Lo ya visto se guarda solo en memoria (por persona, negocio y consulta) y se muestra al tiro mientras se vuelve a leer.
   const claveCitas = (q: string) => cacheKey(["citas", user?.id, tenant?.id ?? "", q]);
-  const vigentes = (data: any[]) => data.filter((a: any) => !["cancelled", "no_show"].includes(a.status));
+  const vigentes = (data: any[]) => data.filter((a: any) => a.status !== "cancelled"); // «No asistió» se queda en la agenda, con su marca
   const mostrada = useRef(""); // consulta cuyas citas están en pantalla
   const [vuelta, setVuelta] = useState(0); // sube tras editar: las citas se dibujan de nuevo aunque los datos sean iguales
   const queryNowRef = useRef("");
@@ -1718,7 +1728,7 @@ export default function CalendarioPage() {
                 rangeDates.map((d, di) => {
                   const dayAppts = appointments.filter((a: any) => a.date === d && a.barber_id === pro.id);
                   const dayBlocks = rangeBlocks.filter((bl) => bl.date === d && bl.barber_id === pro.id);
-                  const dayLanes = slotCap > 1 ? laneLayout(dayAppts) : null;
+                  const dayLanes = slotCap > 1 || dayAppts.some((a: any) => a.status === "no_show") ? laneLayout(dayAppts) : null;
                   const isColToday = d === todayInChile();
                   const lastOfGroup = multiPros.length > 1 && di === rangeDates.length - 1;
                   // Con un solo profesional se mantiene el azul de siempre; con varios, un color por profesional.
@@ -1812,6 +1822,7 @@ export default function CalendarioPage() {
                           >
                             <p className="flex items-center gap-1 text-[11px] font-bold">
                               <span className="truncate">{appt.client?.name || "Cliente"}</span>
+                            {appt.status === "no_show" && <span className="shrink-0 rounded-sm bg-red-600 px-[3px] py-px text-[7px] font-extrabold leading-none text-white">NO ASISTIÓ</span>}
                               {appt.is_new_client && <span title="Cliente nuevo" className="shrink-0 rounded-sm bg-emerald-500 px-[3px] py-px text-[6px] font-extrabold uppercase leading-none tracking-wide text-white">Nuevo</span>}
 {appt.staff_note && <span title={appt.staff_note} className="min-w-0 max-w-[65%] truncate rounded bg-black/10 px-1.5 py-px text-[9px] font-bold leading-tight dark:bg-white/15">{appt.staff_note}</span>}
                             </p>
@@ -1891,7 +1902,7 @@ export default function CalendarioPage() {
               {/* Barber columns */}
               {displayBarbers.map((barber, bi) => {
                 const barberAppts = appointments.filter((a: any) => a.barber_id === barber.id);
-                const lanes = slotCap > 1 ? laneLayout(barberAppts) : null;
+                const lanes = slotCap > 1 || barberAppts.some((a: any) => a.status === "no_show") ? laneLayout(barberAppts) : null;
                 const color = barberColors[bi % barberColors.length];
                 const isDragTarget = dragging && dragBarberId === barber.id;
 
@@ -2114,6 +2125,7 @@ export default function CalendarioPage() {
                       >
                         <p className="flex items-center gap-1 text-[11px] font-bold">
                             <span className="truncate">{appt.client?.name || "Cliente"}</span>
+                            {appt.status === "no_show" && <span className="shrink-0 rounded-sm bg-red-600 px-[3px] py-px text-[7px] font-extrabold leading-none text-white">NO ASISTIÓ</span>}
                             {appt.is_new_client && <span title="Cliente nuevo" className="shrink-0 rounded-sm bg-emerald-500 px-[3px] py-px text-[6px] font-extrabold uppercase leading-none tracking-wide text-white">Nuevo</span>}
 {appt.staff_note && <span title={appt.staff_note} className="min-w-0 max-w-[65%] truncate rounded bg-black/10 px-1.5 py-px text-[9px] font-bold leading-tight dark:bg-white/15">{appt.staff_note}</span>}
                           </p>
@@ -2586,7 +2598,7 @@ export default function CalendarioPage() {
                       <option value="confirmed">Confirmado</option>
                       <option value="in_progress">En atencion</option>
                       <option value="completed">Completado</option>
-                      <option value="no_show">No presentado</option>
+                      <option value="no_show">No asistió</option>
                       <option value="cancelled">Cancelado</option>
                     </select>
                     <button onClick={() => setSelectedApptId(null)} className="text-gray-400 hover:text-gray-600 text-xl">×</button>

@@ -11,6 +11,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, getCurrentUserRoleAndTenant } from "@/lib/supabase/server";
 import { sendBookingConfirmation } from "@/lib/resend";
 import { tryConsumeQuota } from "@/lib/message-quota";
+import { reservaBloqueada, MENSAJE_BLOQUEO } from "@/lib/inasistencias";
 import { isSlotFull, exceededAfterInsert, getSlotCapacity, fechaCoincideConHora } from "@/lib/capacity";
 import { blockConflict } from "@/lib/blocks";
 import { parseWallClock } from "@/lib/wallclock";
@@ -96,6 +97,13 @@ export async function POST(req: NextRequest) {
   }
   let { data: barberForCap } = await supabase.from("profiles").select("tenant_id, branch_id").eq("id", barberId).single() as { data: any };
   if (!barberForCap) ({ data: barberForCap } = await supabase.from("profiles").select("tenant_id").eq("id", barberId).single() as { data: any });
+  // Inasistencias repetidas (migración 231): no reserva en línea. El equipo con sesión sí puede agendarle.
+  if (barberForCap?.tenant_id && await reservaBloqueada(supabase, barberForCap.tenant_id, { phone: clientPhone, email: clientEmail })) {
+    const quien = await getCurrentUserRoleAndTenant();
+    if (!quien.role || quien.role === "client" || (quien.role !== "super_admin" && quien.tenantId !== barberForCap.tenant_id)) {
+      return NextResponse.json({ error: MENSAJE_BLOQUEO }, { status: 409 });
+    }
+  }
   // Bloqueos del profesional: la pantalla no ofrece esas horas, pero la reserva tambien debe rechazarlas (antes solo las vacaciones y los cupos).
   {
     let { data: blks, error: blkErr } = (await supabase.from("barber_blocks").select("all_day, start_time, end_time, spots").eq("barber_id", barberId).eq("date", date)) as { data: any[] | null; error: any };

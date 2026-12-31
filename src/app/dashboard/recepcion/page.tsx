@@ -26,7 +26,7 @@ const statusLabels: Record<string, string> = {
   in_progress: "En Atencion",
   completed: "Completada",
   cancelled: "Cancelada",
-  no_show: "No Asistio",
+  no_show: "No asistió",
 };
 
 const statusColors: Record<string, string> = {

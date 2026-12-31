@@ -1,5 +1,6 @@
 "use client";
 
+import { InasistenciasCliente } from "@/components/clients-inasistencias";
 import { useState, useEffect } from "react";
 import { useTenant } from "@/lib/tenant-context";
 import { useTotemActivo } from "@/lib/use-totem-activo";
@@ -64,7 +65,7 @@ const statusLabels: Record<string, string> = {
   in_progress: "En Atencion",
   completed: "Completada",
   cancelled: "Cancelada",
-  no_show: "No Asistio",
+  no_show: "No asistió",
 };
 
 const statusColors: Record<string, string> = {
@@ -273,6 +274,8 @@ export default function ClienteDetailPage() {
       <button onClick={() => router.back()} className="inline-flex items-center gap-1 text-sm font-medium text-brand-gray transition-colors hover:text-brand-blue">
         <ChevronLeft className="h-4 w-4" strokeWidth={2} /> Volver a clientes
       </button>
+
+      <InasistenciasCliente clientId={String(params.id)} />
 
       {/* Hero del cliente */}
       <div className="relative overflow-hidden rounded-3xl border border-gray-100 bg-white p-5 md:p-7">
