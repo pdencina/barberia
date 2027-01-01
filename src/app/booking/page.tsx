@@ -212,7 +212,7 @@ export default function BookingPage() {
   }, [colorTheme]);
   // Color principal del negocio (migración 178). vista_color: el administrador lo prueba antes de guardar (solo cambia la vista).
   const vistaColor = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("vista_color") : null;
-  const acento = esHexAcento(vistaColor ? `#${vistaColor}` : null) ? `#${vistaColor}` : disenoAgenda?.tarjetas.colores.principal || (businessInfo as any)?.accent_color;
+  const acento = esHexAcento(vistaColor ? `#${vistaColor}` : null) ? `#${vistaColor}` : disenoAgenda?.tarjetas.colores.principal || (disenoAgenda?.tema === "ano_nuevo" ? "#E8C872" : (businessInfo as any)?.accent_color); // Año Nuevo: dorado, como el tótem
   useEffect(() => {
     if (!esHexAcento(acento)) return;
     const vars = variablesDeAcento(acento, isDarkTheme(colorTheme));

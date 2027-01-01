@@ -1,5 +1,6 @@
 "use client";
 
+import { FiestaAnoNuevo } from "@/components/booking/fiesta-ano-nuevo";
 import { normalizarDiseno, temaPorId, type DisenoAgenda, type TipoForma } from "@/lib/diseno-agenda";
 
 // Decoración detrás de la página de reservas: formas que flotan despacio (diseño clásico, con el color del negocio) o elementos de la época
@@ -70,6 +71,7 @@ const DEFECTO: DisenoAgenda = normalizarDiseno(null);
 /** `contenido` dibuja la decoración dentro de su caja (vista previa del super admin) en vez de cubrir la pantalla. */
 export function FormasFlotantes({ diseno = DEFECTO, contenido = false }: { diseno?: DisenoAgenda; contenido?: boolean }) {
   const tema = temaPorId(diseno.tema);
+  if (tema.id === "ano_nuevo") return <FiestaAnoNuevo opacidad={diseno.opacidad} movimiento={diseno.movimiento} contenido={contenido} dorado={!diseno.tarjetas.colores.principal} />;
   const clasico = tema.id === "clasico";
   const formas = clasico ? FORMAS : deEpoca(tema.piezas);
   // «Sin color»: todo en un mismo gris; «Color del negocio»: todo con su color principal. Si no, los colores de la época.
