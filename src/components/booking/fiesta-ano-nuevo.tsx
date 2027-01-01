@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { animarAnoNuevo } from "@/lib/fiesta-canvas";
 
-// «Año Nuevo» de la página de reservas, como el del tótem: brillo dorado en los bordes, confeti, fuegos y, al fondo, varios «2027» chicos con adornos.
+// «Año Nuevo» de la página de reservas, con el color de cada negocio: brillo en los bordes, confeti, fuegos y, al fondo, varios «2027» chicos con adornos.
 
 const linea = { fill: "none", stroke: "currentColor", strokeWidth: 4, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
 const DIBUJOS: Record<string, React.ReactNode> = {
@@ -21,8 +21,9 @@ const ADORNOS: [string, number, number, number][] = [
   ["copas", 15, 80, 50], ["2027", 77, 82, 30], ["estrella", 88, 92, 24], ["destello", 5, 90, 26], ["2027", 36, 93, 24], ["serpentina", 60, 94, 44],
   ["destello", 27, 14, 18], ["fuego", 70, 14, 38], ["estrella", 72, 70, 18], ["2027", 47, 2, 20],
 ];
-export function FiestaAnoNuevo({ opacidad, movimiento, contenido, dorado }: { opacidad: number; movimiento: boolean; contenido: boolean; dorado: boolean }) {
+export function FiestaAnoNuevo({ opacidad, movimiento, contenido }: { opacidad: number; movimiento: boolean; contenido: boolean }) {
   const cv = useRef<HTMLCanvasElement>(null);
+  const raiz = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const c = cv.current, ctx = c?.getContext("2d");
     if (!c || !ctx) return;
@@ -36,20 +37,26 @@ export function FiestaAnoNuevo({ opacidad, movimiento, contenido, dorado }: { op
     ajustar();
     const vigia = new ResizeObserver(ajustar);
     vigia.observe(c);
-    // En fondo claro el blanco no se ve: dorados más oscuros.
-    const oscuro = document.documentElement.classList.contains("dark");
-    const parar = quieto ? () => {} : animarAnoNuevo(c, ctx, c.clientWidth < 640 ? 28 : 45, oscuro ? undefined : ["176,137,48", "214,170,70", "130,130,145"]);
-    return () => { parar(); vigia.disconnect(); };
+    // Confeti y fuegos con el color del negocio. Ese color llega después de cargar la página: la lista se actualiza sola.
+    const tonos = ["", "", ""];
+    const pintar = () => {
+      const color = (getComputedStyle(raiz.current!).color.match(/\d+/g) || ["148", "163", "184"]).slice(0, 3).join(",");
+      // En fondo claro el blanco no se ve: el tercer tono va gris.
+      tonos.splice(0, 3, color, color, document.documentElement.classList.contains("dark") ? "255,255,255" : "130,130,145");
+    };
+    pintar();
+    const colores = new MutationObserver(pintar);
+    colores.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class"] });
+    const parar = quieto ? () => {} : animarAnoNuevo(c, ctx, c.clientWidth < 640 ? 28 : 45, tonos);
+    return () => { parar(); vigia.disconnect(); colores.disconnect(); };
   }, [movimiento]);
   const f = opacidad / 55; // 55 % = como viene la época
   return (
-    <div aria-hidden="true" className={`pointer-events-none inset-0 overflow-hidden ${contenido ? "absolute" : "fixed -z-10"}`} style={{ boxShadow: "inset 0 0 160px rgba(232, 200, 114, 0.18)" }}>
-      {/* Sobre el dorado el texto va oscuro, como en el tótem. */}
-      {dorado && !contenido && <style>{`.bg-brand-blue.text-white,.bg-brand-blue .text-white{color:#111!important}`}</style>}
+    <div ref={raiz} aria-hidden="true" className={`pointer-events-none inset-0 overflow-hidden ${contenido ? "absolute" : "fixed -z-10"}`} style={{ color: "hsl(var(--brand-blue))", boxShadow: "inset 0 0 160px hsl(var(--brand-blue) / 0.16)" }}>
       <style>{`@keyframes rb-an{50%{transform:translate3d(0,-12px,0) rotate(var(--g))}}.rb-an{transform:rotate(calc(var(--g) * -1));animation:rb-an 9s ease-in-out infinite}@media (prefers-reduced-motion:reduce){.rb-an{animation:none}}@media (max-width:640px){.rb-an-grande{display:none}}`}</style>
       {ADORNOS.map(([tipo, x, y, t], i) => (
         <span key={i} className={`rb-an absolute select-none font-black leading-none tracking-tight ${i % 3 === 2 ? "rb-an-grande" : ""}`}
-          style={{ left: `${x}%`, top: `${y}%`, color: "#C9A445", opacity: Math.min(0.5, (tipo === "2027" ? 0.2 : 0.3) * f), animationDelay: `-${(i * 7) % 9}s`, animationPlayState: movimiento ? "running" : "paused", ["--g" as any]: `${(i % 2 ? 1 : -1) * (5 + (i % 4) * 3)}deg` }}>
+          style={{ left: `${x}%`, top: `${y}%`, opacity: Math.min(0.5, (tipo === "2027" ? 0.2 : 0.3) * f), animationDelay: `-${(i * 7) % 9}s`, animationPlayState: movimiento ? "running" : "paused", ["--g" as any]: `${(i % 2 ? 1 : -1) * (5 + (i % 4) * 3)}deg` }}>
           {tipo === "2027" ? <span style={{ fontSize: contenido ? t * 0.6 : t }}>2027</span>
             : <svg viewBox="0 0 80 80" width={contenido ? t * 0.6 : t} height={contenido ? t * 0.6 : t}>{DIBUJOS[tipo]}</svg>}
         </span>
