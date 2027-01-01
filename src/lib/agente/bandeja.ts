@@ -81,8 +81,30 @@ export function ordenarBandeja<T extends ConvOrden>(l: readonly T[], ahora = Dat
   const nivel = (c: T) => (espera(c) ? (c.espera?.urgente ? 0 : c.caliente ? 1 : c.publicidad ? 2 : 3) : (horasParaRetomar(c, ahora) ?? 0) > 0 ? 4 : c.publicidad && ahora - Date.parse(c.ultimo.created_at) < DIA ? 5 : 6);
   return [...l].sort((a, b) => nivel(a) - nivel(b) || (nivel(a) < 4 ? (a.espera?.desde ?? "").localeCompare(b.espera?.desde ?? "") : nivel(a) === 4 ? Date.parse(a.retomar!) - Date.parse(b.retomar!) : Date.parse(b.ultimo.created_at) - Date.parse(a.ultimo.created_at)));
 }
+export type OrdenBandeja = "prioridad" | "nuevos" | "antiguos";
+export const ORDENES: { clave: OrdenBandeja; titulo: string }[] = [{ clave: "prioridad", titulo: "Los que necesitan ayuda primero" }, { clave: "nuevos", titulo: "Más nuevos primero" }, { clave: "antiguos", titulo: "Más antiguos primero" }];
+/** Orden elegido a mano en Mensajes. «prioridad» es el de siempre; los otros dos van solo por la hora del último mensaje. */
+export function ordenarPor<T extends ConvOrden>(l: readonly T[], orden: OrdenBandeja, ahora = Date.now()): T[] {
+  if (orden === "prioridad") return ordenarBandeja(l, ahora);
+  const s = orden === "nuevos" ? 1 : -1;
+  return [...l].sort((a, b) => s * (Date.parse(b.ultimo.created_at) - Date.parse(a.ultimo.created_at)));
+}
+
+export type EstadoBandeja = "todos" | "ayuda" | "sin_ayuda" | "sin_respuesta" | "ventana" | "cupo";
+export const ESTADOS: { clave: EstadoBandeja; titulo: string }[] = [
+  { clave: "todos", titulo: "Todos" }, { clave: "ayuda", titulo: "Necesitan tu ayuda" }, { clave: "sin_ayuda", titulo: "No necesitan ayuda" }, { clave: "sin_respuesta", titulo: "Sin respuesta" }, { clave: "ventana", titulo: "Puedes escribirles (24 h)" }, { clave: "cupo", titulo: "Quieren su cupo" },
+];
+export function pasaEstado(c: ConvBandeja & { caliente?: boolean; ultimoCliente?: string | null; ultimo: { direccion: "entrante" | "saliente" } }, e: EstadoBandeja, ahora = Date.now()): boolean {
+  if (e === "ayuda") return espera(c);
+  if (e === "sin_ayuda") return !espera(c);
+  if (e === "sin_respuesta") return c.ultimo.direccion === "entrante"; // el cliente habló al final y nadie le contestó
+  if (e === "ventana") return !!c.ultimoCliente && ahora - Date.parse(c.ultimoCliente) < DIA;
+  if (e === "cupo") return !!c.caliente;
+  return true;
+}
+
 /** Las personas de cada anuncio juntas; primero el anuncio con el mensaje más reciente. */
-export function agruparPorAnuncio<T extends ConvOrden>(l: readonly T[], ahora = Date.now()): { clave: string; nombre: string; personas: T[] }[] {
+export function agruparPorAnuncio<T extends ConvOrden>(l: readonly T[], ahora = Date.now(), orden: OrdenBandeja = "prioridad"): { clave: string; nombre: string; personas: T[] }[] {
   const g = new Map<string, { clave: string; nombre: string; llegada: string; personas: T[] }>();
   for (const c of l) {
     const p = c.publicidad; if (!p) continue;
@@ -91,5 +113,5 @@ export function agruparPorAnuncio<T extends ConvOrden>(l: readonly T[], ahora = 
     else { ya.personas.push(c); if (Date.parse(p.llegada) > Date.parse(ya.llegada)) { ya.llegada = p.llegada; ya.nombre = p.nombre; } }
   }
   const reciente = (x: { personas: T[] }) => Math.max(...x.personas.map((c) => Date.parse(c.ultimo.created_at)));
-  return Array.from(g.values()).sort((a, b) => reciente(b) - reciente(a)).map(({ clave, nombre, personas }) => ({ clave, nombre, personas: ordenarBandeja(personas, ahora) }));
+  return Array.from(g.values()).sort((a, b) => (orden === "antiguos" ? -1 : 1) * (reciente(b) - reciente(a))).map(({ clave, nombre, personas }) => ({ clave, nombre, personas: ordenarPor(personas, orden, ahora) }));
 }

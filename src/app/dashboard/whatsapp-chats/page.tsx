@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MessageCircle, RefreshCw, Search, Settings2, Megaphone } from "lucide-react";
 import { CanalIcono } from "@/components/canal-icono";
-import { agruparPorAnuncio, ordenarBandeja, pasaFiltro, type FiltroBandeja } from "@/lib/agente/bandeja";
+import { agruparPorAnuncio, ESTADOS, ordenarBandeja, ordenarPor, ORDENES, pasaEstado, pasaFiltro, type EstadoBandeja, type FiltroBandeja, type OrdenBandeja } from "@/lib/agente/bandeja";
 import { conservar, nuevoPendiente, type Pendiente } from "@/lib/agente/bandeja-vista";
 import { useAuth } from "@/lib/auth-context";
 import { cacheKey, readCache, writeCache } from "@/lib/swr-cache";
@@ -26,7 +26,8 @@ const FILTROS: { clave: Filtro; titulo: string }[] = [
 interface Datos { conversaciones: Conv[]; resumen: Resumen | null; registrando: boolean; comprension: boolean | null; cerebro: boolean | null; seguimiento: boolean | null; seguimientoCurso: boolean | null; iaAgotada: boolean; dias: number; hayMas: boolean; tieneCurso: boolean; version: string }
 type Ajuste = "registrando" | "comprension" | "cerebro" | "seguimiento" | "seguimientoCurso";
 
-const URL_CHATS = "/api/agente/chats", FILAS_INICIALES = 40;
+const URL_CHATS = "/api/agente/chats", FILAS_INICIALES = 40, CLAVE_ORDEN = "rb:mensajes:orden";
+const CLASE_SELECT = "min-w-0 w-full rounded-xl border border-gray-200 bg-white px-2 py-2 text-base font-semibold text-brand-dark outline-none focus:border-brand-blue sm:text-xs dark:bg-transparent";
 const enFiltro = (c: Conv, f: Filtro) => (f === "confuso" ? !!c.etiquetas?.includes("confuso") : pasaFiltro(c, f));
 const enCelular = () => typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches;
 
@@ -40,6 +41,8 @@ export default function WhatsappChatsPage() {
   const todo = useRef(false); // ya pidió ver todo: los refrescos siguen trayendo todo
   const [canalFiltro, setCanalFiltro] = useState<"todos" | "whatsapp" | "instagram">("todos");
   const [buscar, setBuscar] = useState("");
+  const [orden, setOrden] = useState<OrdenBandeja>("prioridad");
+  const [estado, setEstado] = useState<EstadoBandeja>("todos");
   const [verAjustes, setVerAjustes] = useState(false);
   const [error, setError] = useState("");
   const [elegida, setElegida] = useState<Conv | null>(null);
@@ -86,9 +89,15 @@ export default function WhatsappChatsPage() {
   }, [cargar]);
   useEffect(() => { if (datos) writeCache(claveLista, datos, "memory"); }, [datos, claveLista]);
 
+  // El orden elegido se recuerda en este equipo; el filtro no, para que nunca queden mensajes escondidos sin querer.
+  useEffect(() => { try { const o = localStorage.getItem(CLAVE_ORDEN); if (ORDENES.some((x) => x.clave === o)) setOrden(o as OrdenBandeja); } catch {} }, []);
+  const elegirOrden = (o: OrdenBandeja) => { setOrden(o); try { localStorage.setItem(CLAVE_ORDEN, o); } catch {} };
+  // «Más antiguos» tiene que incluir los que aún no se habían traído.
+  useEffect(() => { if (orden === "antiguos" && hayMas) traerTodo(); }, [orden, hayMas, traerTodo]);
+
   const abrir = useCallback((c: Conv) => setElegida(c), []);
   const volver = useCallback(() => setElegida(null), []);
-  const verTodos = () => { setElegida(null); setFiltro("conversaciones"); setCanalFiltro("todos"); setBuscar(""); };
+  const verTodos = () => { setElegida(null); setFiltro("conversaciones"); setCanalFiltro("todos"); setBuscar(""); setEstado("todos"); };
   // En el celular, «atrás» cierra la conversación en vez de sacar de Mensajes.
   useBackToClose(!!elegida && enCelular(), volver);
 
@@ -146,13 +155,15 @@ export default function WhatsappChatsPage() {
   }, [convs, canalFiltro]);
   const cuenta = (f: Filtro) => cuentas[f] ?? 0;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- el orden depende de la hora: se rehace cada minuto
-  const ordenadas = useMemo(() => ordenarBandeja(convs ?? []), [convs, minuto]);
+  const ordenadas = useMemo(() => ordenarPor(convs ?? [], orden), [convs, orden, minuto]);
+  // Cuántas hay de cada estado dentro de la pestaña y el canal elegidos.
+  const enVista = useMemo(() => ordenadas.filter((c) => (canalFiltro === "todos" || (c.canal ?? "whatsapp") === canalFiltro) && enFiltro(c, filtro)), [ordenadas, filtro, canalFiltro]);
   const visibles = useMemo(() => {
     const q = sinTildes(buscar.trim()), num = /\d{3}/.test(buscar) ? buscar.replace(/\D/g, "") : "";
-    return ordenadas.filter((c) => (canalFiltro === "todos" || (c.canal ?? "whatsapp") === canalFiltro) && (q ? sinTildes(nombreConv(c)).includes(q) || (!!num && (c.telefono ?? "").includes(num)) : enFiltro(c, filtro)));
-  }, [ordenadas, buscar, filtro, canalFiltro]);
+    return ordenadas.filter((c) => (canalFiltro === "todos" || (c.canal ?? "whatsapp") === canalFiltro) && (q ? sinTildes(nombreConv(c)).includes(q) || (!!num && (c.telefono ?? "").includes(num)) : enFiltro(c, filtro) && pasaEstado(c, estado)));
+  }, [ordenadas, buscar, filtro, canalFiltro, estado]);
   const mostradas = useMemo(() => visibles.slice(0, tope), [visibles, tope]);
-  useEffect(() => { setTope(FILAS_INICIALES); }, [filtro, canalFiltro, buscar]);
+  useEffect(() => { setTope(FILAS_INICIALES); }, [filtro, canalFiltro, buscar, orden, estado]);
   // Las filas se van dibujando a medida que se baja.
   useEffect(() => {
     const el = fondo.current; if (!el || visibles.length <= tope) return;
@@ -215,14 +226,25 @@ export default function WhatsappChatsPage() {
                 ))}
               </div>
             )}
+            {convs && convs.length > 0 && (
+              <div className="mb-2 grid grid-cols-2 gap-1.5">
+                <label className="min-w-0 text-[11px] text-brand-gray">Ordenar
+                  <select value={orden} onChange={(e) => elegirOrden(e.target.value as OrdenBandeja)} className={CLASE_SELECT}>{ORDENES.map((o) => <option key={o.clave} value={o.clave}>{o.titulo}</option>)}</select>
+                </label>
+                <label className="min-w-0 text-[11px] text-brand-gray">Mostrar
+                  <select value={estado} onChange={(e) => setEstado(e.target.value as EstadoBandeja)} className={CLASE_SELECT}>{ESTADOS.filter((x) => x.clave !== "cupo" || tieneCurso).map((x) => <option key={x.clave} value={x.clave}>{x.clave === "todos" ? x.titulo : `${x.titulo} (${enVista.filter((c) => pasaEstado(c, x.clave)).length})`}</option>)}</select>
+                </label>
+              </div>
+            )}
             {convs && convs.length > 5 && (
               <label className="mb-2 flex items-center gap-2 rounded-xl border border-gray-200 px-3 py-2"><Search className="h-4 w-4 text-brand-gray" /><input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder={trayendo ? "Buscando en todos los chats…" : "Buscar por nombre o número"} aria-label="Buscar conversación" className="min-w-0 flex-1 bg-transparent text-base outline-none sm:text-sm" /></label>
             )}
             {convs && convs.length === 0 && <p className="py-6 text-center text-sm text-brand-gray">Todavía no hay conversaciones guardadas.</p>}
             <div className="-mx-2 space-y-1 px-2 lg:max-h-[max(300px,calc(100dvh-26rem))] lg:overflow-y-auto lg:overscroll-contain">
+              {convs && !buscar.trim() && estado !== "todos" && cuenta(filtro) > 0 && visibles.length === 0 && <p className="py-6 text-center text-sm text-brand-gray">Ninguna con ese filtro. <button onClick={() => setEstado("todos")} className="font-semibold text-brand-blue">Ver todas</button></p>}
               {convs && convs.length > 0 && !buscar.trim() && cuenta(filtro) === 0 && <p className="py-6 text-center text-sm text-brand-gray">{filtro === "persona" ? "Nadie te está esperando 🎉" : filtro === "publicidad" ? "Todavía no llega nadie por un anuncio. Se marcan solos cuando tocan un anuncio de Meta que abre el WhatsApp del agente." : "No hay ninguna."}</p>}
               {filtro === "publicidad" && !buscar.trim()
-                ? agruparPorAnuncio(visibles).map((g) => <div key={g.clave} className="space-y-1 pb-2"><p className="flex items-center gap-1.5 px-1 pt-2 text-xs font-semibold text-violet-800"><Megaphone className="h-3.5 w-3.5 flex-shrink-0" /><span className="min-w-0 truncate">{g.nombre}</span><span className="flex-shrink-0 text-brand-gray">{g.personas.length} {g.personas.length === 1 ? "persona" : "personas"}</span></p>{g.personas.map(filaConv)}</div>)
+                ? agruparPorAnuncio(visibles, Date.now(), orden).map((g) => <div key={g.clave} className="space-y-1 pb-2"><p className="flex items-center gap-1.5 px-1 pt-2 text-xs font-semibold text-violet-800"><Megaphone className="h-3.5 w-3.5 flex-shrink-0" /><span className="min-w-0 truncate">{g.nombre}</span><span className="flex-shrink-0 text-brand-gray">{g.personas.length} {g.personas.length === 1 ? "persona" : "personas"}</span></p>{g.personas.map(filaConv)}</div>)
                 : mostradas.map(filaConv)}
               {!convs && !error && <div aria-hidden className="space-y-2">{Array.from({ length: 7 }, (_, i) => <div key={i} className="h-[62px] rounded-xl bg-gray-100 motion-safe:animate-pulse dark:bg-white/5" />)}</div>}
               <div className="relative"><div ref={fondo} aria-hidden className="pointer-events-none absolute bottom-0 h-[600px] w-px" />{filtro !== "publicidad" && visibles.length > tope && <button onClick={() => setTope((t) => t + 60)} className="w-full py-3 text-center text-xs font-semibold text-brand-gray">Mostrar más</button>}</div>
