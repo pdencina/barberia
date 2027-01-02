@@ -177,44 +177,74 @@ export async function buildReceiptPdf(o: {
     textRight(`${sd.resumen.ventas} ventas`, R, y, 9, font, GRAY);
     y -= 14;
 
-    // Resumen en un recuadro suave, dos columnas.
-    const pct = sd.tramos ? sd.tramos.map((t) => `${t.rate}%`).join(" y ") : `${sd.rate}%`;
-    const datos: Array<[string, string]> = [["Servicios", clp(sd.resumen.servicios)], ["Propinas", clp(sd.resumen.propinas)]];
-    if (!rental && sd.resumen.comisionServicios !== null) datos.push([`Comisión servicios (${pct})`, clp(sd.resumen.comisionServicios)]);
-    datos.push(["Comisión por cosméticos", clp(sd.resumen.comisionProductos)], ["Productos vendidos", clp(sd.resumen.productos)]);
-    const cols = 3, filas = Math.ceil(datos.length / cols), cw = (R - M) / cols, alto = filas * 36 + 10;
-    page.drawRectangle({ x: M, y: y - alto, width: R - M, height: alto, color: SOFT });
+    // Resumen en un recuadro suave: solo datos que no estan ya en la tabla de conceptos.
+    const datos: Array<[string, string]> = [
+      ["Atenciones", String(sd.ventas.filter((v) => v.servicios > 0).length)],
+      ["Servicios", clp(sd.resumen.servicios)],
+      ["Promedio por atención", clp(sd.resumen.servicios / Math.max(1, sd.ventas.filter((v) => v.servicios > 0).length))],
+      ["Productos vendidos", clp(sd.resumen.productos)],
+    ];
+    const cw = (R - M) / datos.length;
+    page.drawRectangle({ x: M, y: y - 46, width: R - M, height: 46, color: SOFT });
     datos.forEach(([k, v], i) => {
-      const x = M + 14 + (i % cols) * cw, yy = y - 18 - Math.floor(i / cols) * 36;
-      text(k, x, yy, 7.5, font, GRAY);
-      text(v, x, yy - 14, 11, bold);
+      text(k, M + 14 + i * cw, y - 18, 7.5, font, GRAY);
+      text(v, M + 14 + i * cw, y - 33, 11, bold);
     });
-    y -= alto + 26;
+    y -= 72;
 
-    const cF = M, cC = M + 56, cD = M + 142, cP = M + 328, cT = R - 56, cTot = R;
+    const cF = M, cC = M + 44, cD = M + 150, cP = M + 332, cT = R - 56, cTot = R;
     const header = () => {
-      label("Fecha", cF, y); label("Cliente", cC, y); label("Detalle", cD, y); label("Pago", cP, y);
+      label("Hora", cF, y); label("Cliente", cC, y); label("Detalle", cD, y); label("Pago", cP, y);
       label("Propina", cT, y, GRAY, true); label("Total", cTot, y, GRAY, true); y -= 8; rule(y, DARK, 0.8); y -= 15;
     };
     header();
     if (sd.ventas.length === 0) { text("Sin ventas este mes.", M, y, 9, font, GRAY); y -= 16; }
+    // Las ventas van agrupadas por dia: la fecha se escribe una vez, con el total del dia.
+    const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+    const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+    const anio = Number(o.monthLabel.split(" ")[1]) || new Date().getFullYear();
+    const dia = (f: string) => f.split(" ")[0];
+    const porDia = new Map<string, { total: number; fecha: string }>();
+    for (const v of sd.ventas) {
+      const [d, m] = dia(v.fecha).split("/").map(Number);
+      const iso = `${anio}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      const g = porDia.get(dia(v.fecha)) || { total: 0, fecha: iso };
+      g.total += v.total; porDia.set(dia(v.fecha), g);
+    }
+    const tituloDia = (iso: string) => { const d = new Date(`${iso}T12:00:00Z`); return `${DIAS[d.getUTCDay()]} ${d.getUTCDate()} de ${MESES[d.getUTCMonth()]}`; };
+    // Dia en que empieza a regir cada % nuevo dentro del mes.
+    const cambios = (sd.tramos || []).slice(1).map((t) => ({ desde: t.desde, rate: t.rate }));
+    let diaActual = "";
     const filasVenta = sd.ventas.map((v) => {
       const itemLines: Array<{ t: string; prod: boolean }> = [];
       if (v.items.length === 0) itemLines.push({ t: "(sin detalle)", prod: false });
       for (const it of v.items) {
-        const nombre = `${it.cantidad > 1 ? `${it.cantidad}x ` : ""}${it.nombre} ${clp(it.total)}${it.tipo === "producto" ? (it.comisionProducto > 0 ? ` · producto, comisión ${clp(it.comisionProducto)}` : " · producto, sin comisión") : ""}`;
-        for (const l of wrap(nombre, 178, 7.5)) itemLines.push({ t: l, prod: it.tipo === "producto" });
+        const nombre = `${it.cantidad > 1 ? `${it.cantidad}x ` : ""}${it.nombre}${v.items.length > 1 ? ` ${clp(it.total)}` : ""}${it.tipo === "producto" ? (it.comisionProducto > 0 ? ` · producto, comisión ${clp(it.comisionProducto)}` : " · producto, sin comisión") : ""}`;
+        for (const l of wrap(nombre, 172, 7.5)) itemLines.push({ t: l, prod: it.tipo === "producto" });
       }
       return { v, itemLines, need: itemLines.length * 10 + 9 };
     });
     filasVenta.forEach(({ v, itemLines, need }, i) => {
       // Las ultimas ventas viajan junto a las firmas: asi nunca queda una hoja solo con las firmas.
       const cola = i >= filasVenta.length - 3 ? filasVenta.slice(i).reduce((a, f) => a + f.need, 0) + FIRMAS : need;
-      if (y - cola < M + 10) { page = pdf.addPage([W, H]); y = H - M; header(); }
-      text(v.fecha, cF, y, 7.5, font, GRAY); text(corto(v.cliente), cC, y, 7.5);
+      const nuevoDia = dia(v.fecha) !== diaActual;
+      const salta = y - cola - (nuevoDia ? 24 : 0) < M + 10;
+      if (salta) { page = pdf.addPage([W, H]); y = H - M; header(); }
+      if (nuevoDia || salta) {
+        const g = porDia.get(dia(v.fecha))!;
+        const cambio = nuevoDia ? cambios.find((c) => c.desde <= g.fecha) : undefined;
+        if (cambio) cambios.splice(cambios.indexOf(cambio), 1);
+        const titulo = tituloDia(g.fecha) + (nuevoDia ? "" : " (continuación)");
+        text(titulo, M, y - 2, 8.5, bold);
+        if (cambio) text(`Desde aquí ${cambio.rate}%`, M + bold.widthOfTextAtSize(safe(titulo), 8.5) + 10, y - 2, 7.5, font, GRAY);
+        textRight(clp(g.total), R, y - 2, 8.5, bold);
+        y -= 17;
+        diaActual = dia(v.fecha);
+      }
+      text(v.fecha.split(" ")[1] || "", cF, y, 7.5, font, GRAY); text(corto(v.cliente), cC, y, 7.5);
       itemLines.forEach((l, k) => text(l.t, cD, y - k * 10, 7.5, font, l.prod ? GRAY : DARK));
       text(MEDIOS[v.medio] || v.medio || "-", cP, y, 7.5, font, GRAY);
-      textRight(v.propina > 0 ? clp(v.propina) : "-", cT, y, 7.5, font, GRAY); textRight(clp(v.total), cTot, y, 7.5, bold);
+      textRight(v.propina > 0 ? clp(v.propina) : "-", cT, y, 7.5, font, GRAY); textRight(clp(v.total), cTot, y, 7.5);
       y -= need;
       rule(y + need - (itemLines.length - 1) * 10 - 7, LINE, 0.4); // bajo el ultimo renglon, sin cruzar texto
     });
