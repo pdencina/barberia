@@ -65,10 +65,10 @@ export async function buildReceiptPdf(o: {
   let textX = M;
   if (logoImg) {
     const margen = o.logo && logoEsClaro(o.logo) ? 5 : 0; // logo claro: va sobre un cuadro oscuro
-    const maxH = 30 - margen * 2, scale = Math.min(maxH / logoImg.height, 90 / logoImg.width);
+    const maxH = 34 - margen * 2, scale = Math.min(maxH / logoImg.height, 90 / logoImg.width);
     const w = logoImg.width * scale, h = logoImg.height * scale;
-    if (margen) page.drawRectangle({ x: M, y: y - 30, width: w + margen * 2, height: 30, color: DARK });
-    page.drawImage(logoImg, { x: M + margen, y: y - 15 - h / 2, width: w, height: h });
+    if (margen) page.drawRectangle({ x: M, y: y - 34, width: w + margen * 2, height: 34, color: DARK });
+    page.drawImage(logoImg, { x: M + margen, y: y - 17 - h / 2, width: w, height: h });
     textX = M + w + margen * 2 + 10;
   }
   const issued = (o.issuedAt || new Date()).toLocaleDateString("es-CL", { timeZone: "America/Santiago" });

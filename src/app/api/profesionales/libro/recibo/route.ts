@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, getCurrentUserRoleAndTenant, resolveTenantForRequest } from "@/lib/supabase/server";
 import { computeProMonths, isLedgerEnabled, type ProMode } from "@/lib/ledger";
 import { buildReceiptPdf } from "@/lib/receipt-pdf";
+import { logoDeDocumentos } from "@/lib/logo-documentos";
 import { computeProSalesDetail } from "@/lib/pro-sales-detail";
 
 export const dynamic = "force-dynamic";
@@ -37,9 +38,9 @@ export async function GET(req: NextRequest) {
   if (!pro) return NextResponse.json({ error: "Profesional no encontrado" }, { status: 404 });
 
   const { data: tenant } = await supabase.from("tenants").select("name, logo_url").eq("id", tenantId).maybeSingle();
-  let logo: Uint8Array | null = null;
+  let logo: Uint8Array | null = logoDeDocumentos(tenantId);
   const url = tenant?.logo_url;
-  if (typeof url === "string" && url.startsWith("https://")) {
+  if (!logo && typeof url === "string" && url.startsWith("https://")) {
     try {
       const r = await fetch(url, { signal: AbortSignal.timeout(4000) });
       if (r.ok) logo = new Uint8Array(await r.arrayBuffer());
