@@ -57,6 +57,9 @@ export function ProfessionalLedgerView({ mode }: { mode: ProMode }) {
   const [verDetalle, setVerDetalle] = useState(false);
   const [addFor, setAddFor] = useState<ProMonth | null>(null);
   const [form, setForm] = useState({ kind: "money_in_favor" as LedgerKind, effect: "1", amount: "", reason: "" });
+  const [products, setProducts] = useState<Array<{ id: string; name: string; category: string; stock: number; price: number }> | null>(null);
+  const [qty, setQty] = useState<Record<string, number>>({});
+  const [busca, setBusca] = useState("");
   const [payFor, setPayFor] = useState<ProMonth | null>(null);
   const [payForm, setPayForm] = useState({ amount: "", note: "" });
   const [payLog, setPayLog] = useState<Array<{ old_amount: number | null; new_amount: number; note: string | null; user_name: string | null; created_at: string }>>([]);
@@ -86,17 +89,36 @@ export function ProfessionalLedgerView({ mode }: { mode: ProMode }) {
 
   const kinds = (Object.keys(LEDGER_KINDS) as LedgerKind[]).filter((k) => !(mode === "rental" && k === "advance"));
 
+  // Consumibles y descuento por planilla se eligen de la lista de productos.
+  const conLista = !!addFor && (form.kind === "consumable" || form.kind === "payroll_discount");
+  useEffect(() => {
+    if (!conLista || products) return;
+    fetch(`/api/profesionales/libro/movimientos?x=1${tq}`).then((r) => r.json())
+      .then((d) => setProducts(d.products || [])).catch(() => setProducts([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conLista, products]);
+  // Al abrir o cambiar de profesional se empieza de cero (y se vuelve a leer el stock).
+  useEffect(() => { setQty({}); setBusca(""); setProducts(null); }, [addFor, tenant?.id]);
+
+  const consumibles = (products || []).filter((p) => /consumible/i.test(p.category));
+  const disponibles = form.kind === "consumable" && consumibles.length > 0 ? consumibles : products || [];
+  const visibles = disponibles.filter((p) => p.name.toLowerCase().includes(busca.trim().toLowerCase()));
+  const elegidos = conLista ? disponibles.filter((p) => qty[p.id] > 0) : [];
+  const totalElegido = elegidos.reduce((s, p) => s + p.price * qty[p.id], 0);
+  const cambiar = (id: string, n: number, max: number) => setQty((q) => ({ ...q, [id]: Math.max(0, Math.min(n, max, 100)) }));
+
   const saveMovement = async () => {
     if (!addFor) return;
     setBusy(true);
     try {
       const res = await fetch(`/api/profesionales/libro/movimientos?x=1${tq}`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ barberId: addFor.barberId, month, year, kind: form.kind, effect: Number(form.effect), amount: Number(form.amount), reason: form.reason }),
+        body: JSON.stringify({ barberId: addFor.barberId, month, year, kind: form.kind, effect: Number(form.effect), amount: Number(form.amount), reason: form.reason, items: elegidos.map((p) => ({ productId: p.id, quantity: qty[p.id] })) }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { showToast(data.error || "No se pudo guardar el movimiento", "error"); return; }
-      showToast("Movimiento agregado", "success");
+      if (data.stockError) showToast("Descuento guardado, pero no se pudo actualizar el inventario: revísalo.", "error");
+      else showToast("Movimiento agregado", "success");
       setAddFor(null);
       setForm({ kind: "money_in_favor", effect: "1", amount: "", reason: "" });
       await load();
@@ -455,7 +477,7 @@ export function ProfessionalLedgerView({ mode }: { mode: ProMode }) {
       {/* Agregar movimiento */}
       {addFor && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setAddFor(null)}>
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold text-brand-dark">Agregar movimiento</h3>
             <p className="mb-4 text-sm text-brand-gray">{addFor.name} · {MONTHS[month - 1]} {year}</p>
             <div className="space-y-3">
@@ -478,18 +500,46 @@ export function ProfessionalLedgerView({ mode }: { mode: ProMode }) {
                   {LEDGER_KINDS[form.kind].effect === 1 ? "Suma al profesional (a su favor)." : "Descuenta al profesional."}
                 </p>
               )}
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-brand-gray">Monto ($)</label>
+              {conLista && (
+                <div>
+                  <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar producto…" className={inputClass} />
+                  <div className="mt-2 max-h-56 divide-y divide-gray-100 overflow-y-auto rounded-xl border border-gray-100">
+                    {!products && <p className="p-3 text-xs text-brand-gray">Cargando productos…</p>}
+                    {products && visibles.length === 0 && <p className="p-3 text-xs text-brand-gray">No hay productos.</p>}
+                    {visibles.map((p) => (
+                      <div key={p.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm text-brand-dark">{p.name}</p>
+                          <p className="text-[11px] text-brand-gray">{formatCurrency(p.price)} · quedan {p.stock}</p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <button type="button" aria-label={`Quitar ${p.name}`} onClick={() => cambiar(p.id, (qty[p.id] || 0) - 1, p.stock)} disabled={!qty[p.id]} className="h-8 w-8 rounded-full border border-gray-200 text-brand-dark disabled:opacity-30">−</button>
+                          <span className="w-5 text-center text-sm font-semibold tabular-nums">{qty[p.id] || 0}</span>
+                          <button type="button" aria-label={`Agregar ${p.name}`} onClick={() => cambiar(p.id, (qty[p.id] || 0) + 1, p.stock)} disabled={p.stock <= (qty[p.id] || 0)} className="h-8 w-8 rounded-full border border-gray-200 text-brand-dark disabled:opacity-30">+</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {elegidos.length > 0 && (
+                    <p className="mt-2 flex justify-between text-sm font-semibold text-brand-dark">
+                      <span>{elegidos.map((p) => `${p.name} x${qty[p.id]}`).join(", ")}</span>
+                      <span className="shrink-0 pl-3 tabular-nums">{formatCurrency(totalElegido)}</span>
+                    </p>
+                  )}
+                </div>
+              )}
+              {elegidos.length === 0 && <div>
+                <label className="mb-1 block text-xs font-semibold text-brand-gray">{conLista ? "O escribe un monto ($)" : "Monto ($)"}</label>
                 <input type="number" min={1} step={1} inputMode="numeric" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className={`${inputClass} tabular-nums`} />
-              </div>
+              </div>}
               <div>
-                <label className="mb-1 block text-xs font-semibold text-brand-gray">Motivo *</label>
+                <label className="mb-1 block text-xs font-semibold text-brand-gray">{elegidos.length > 0 ? "Nota (opcional)" : "Motivo *"}</label>
                 <input type="text" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} placeholder="Ej: pidió adelanto, compró shampoo…" className={inputClass} />
               </div>
             </div>
             <div className="mt-5 flex justify-end gap-2">
               <button onClick={() => setAddFor(null)} className={ghostButton}>Cancelar</button>
-              <button onClick={saveMovement} disabled={busy || !form.amount || Number(form.amount) <= 0 || !form.reason.trim()} className={primaryButton}>
+              <button onClick={saveMovement} disabled={busy || (elegidos.length > 0 ? totalElegido <= 0 : !form.amount || Number(form.amount) <= 0 || !form.reason.trim())} className={primaryButton}>
                 {busy ? "Guardando…" : "Guardar"}
               </button>
             </div>
