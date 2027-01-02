@@ -4,14 +4,15 @@ import type { ProSalesDetail } from "@/lib/pro-sales-detail";
 import { logoEsClaro } from "@/lib/logo-claro";
 import { etiquetaTramo } from "@/lib/commission-rates";
 
-// Recibo en PDF por profesional y mes (Arriendo o Comision). Verde = lo que suma al profesional, rojo = lo que
-// le descuenta. Es un documento de apoyo del negocio: no reemplaza una liquidacion de sueldo ni una boleta.
+// Recibo en PDF por profesional y mes (Arriendo o Comision). Diseño sobrio: lo que suma va en negro, lo que
+// descuenta va con signo menos y en rojo. Es un documento de apoyo del negocio: no reemplaza una liquidacion de sueldo ni una boleta.
 
-const GREEN = rgb(0.06, 0.6, 0.34);
-const RED = rgb(0.84, 0.2, 0.2);
-const DARK = rgb(0.1, 0.12, 0.16);
-const GRAY = rgb(0.45, 0.48, 0.53);
-const LINE = rgb(0.88, 0.9, 0.92);
+const RED = rgb(0.72, 0.18, 0.18);
+const DARK = rgb(0.07, 0.08, 0.1);
+const GRAY = rgb(0.47, 0.49, 0.53);
+const LINE = rgb(0.9, 0.91, 0.92);
+const SOFT = rgb(0.965, 0.968, 0.973);
+const FIRMAS = 66; // alto que ocupan las firmas
 
 // Helvetica (WinAnsi) no dibuja cualquier caracter: se cambian los que no existen para que nunca falle.
 const safe = (s: string) =>
@@ -25,7 +26,7 @@ export async function buildReceiptPdf(o: {
   pro: ProMonth;
   monthLabel: string; // "Septiembre 2026"
   issuedAt?: Date;
-  sales?: ProSalesDetail | null; // detalle de todas las ventas del mes (paginas siguientes)
+  sales?: ProSalesDetail | null; // detalle de todas las ventas del mes
 }): Promise<Uint8Array> {
   const { pro } = o;
   const rental = pro.mode === "rental";
@@ -43,7 +44,7 @@ export async function buildReceiptPdf(o: {
     } catch { logoImg = null; }
   }
 
-  const W = 595.28, H = 841.89, M = 48;
+  const W = 595.28, H = 841.89, M = 44, R = W - M, PIE = M + 6;
   let page: PDFPage = pdf.addPage([W, H]);
   let y = H - M;
 
@@ -51,193 +52,168 @@ export async function buildReceiptPdf(o: {
     page.drawText(safe(t), { x, y: yy, size, font: f, color });
   const textRight = (t: string, xr: number, yy: number, size: number, f: PDFFont = font, color = DARK) =>
     page.drawText(safe(t), { x: xr - f.widthOfTextAtSize(safe(t), size), y: yy, size, font: f, color });
-  const rule = (yy: number) => page.drawLine({ start: { x: M, y: yy }, end: { x: W - M, y: yy }, thickness: 0.7, color: LINE });
-  const ensure = (need: number) => {
-    if (y - need < M + 60) { page = pdf.addPage([W, H]); y = H - M; }
+  const rule = (yy: number, color = LINE, thickness = 0.5) => page.drawLine({ start: { x: M, y: yy }, end: { x: R, y: yy }, thickness, color });
+  // Acorta un texto que no cabe en su columna.
+  const fit = (t: string, width: number, size: number) => {
+    let v = safe(t);
+    if (font.widthOfTextAtSize(v, size) <= width) return v;
+    while (v.length > 1 && font.widthOfTextAtSize(`${v}...`, size) > width) v = v.slice(0, -1);
+    return `${v}...`;
   };
 
-  // Encabezado: logo + negocio a la izquierda, tipo de recibo a la derecha.
+  // Encabezado en una sola franja: logo, negocio, tipo de recibo y mes.
   let textX = M;
   if (logoImg) {
-    const maxH = 40, scale = Math.min(maxH / logoImg.height, 140 / logoImg.width);
+    const margen = o.logo && logoEsClaro(o.logo) ? 5 : 0; // logo claro: va sobre un cuadro oscuro
+    const maxH = 34 - margen * 2, scale = Math.min(maxH / logoImg.height, 90 / logoImg.width);
     const w = logoImg.width * scale, h = logoImg.height * scale;
-    // Logo blanco o muy claro: sobre el papel blanco no se ve, va sobre un cuadro oscuro.
-    const margen = o.logo && logoEsClaro(o.logo) ? 7 : 0;
-    if (margen) page.drawRectangle({ x: M, y: y - h - margen * 2, width: w + margen * 2, height: h + margen * 2, color: DARK });
-    page.drawImage(logoImg, { x: M + margen, y: y - h - margen, width: w, height: h });
-    textX = M + w + margen * 2 + 14;
+    if (margen) page.drawRectangle({ x: M, y: y - 34, width: w + margen * 2, height: 34, color: DARK });
+    page.drawImage(logoImg, { x: M + margen, y: y - 17 - h / 2, width: w, height: h });
+    textX = M + w + margen * 2 + 10;
   }
-  text(o.businessName, textX, y - 18, 16, bold);
-  text("Recibo del profesional", textX, y - 36, 10, font, GRAY);
-  textRight(rental ? "RECIBO DE ARRIENDO" : "RECIBO DE COMISIÓN", W - M, y - 18, 11, bold, DARK);
-  textRight(o.monthLabel, W - M, y - 36, 10, font, GRAY);
-  y -= 66;
-  rule(y);
-  y -= 26;
-
-  text("Profesional", M, y, 9, font, GRAY);
-  text(pro.name, M, y - 15, 14, bold);
   const issued = (o.issuedAt || new Date()).toLocaleDateString("es-CL", { timeZone: "America/Santiago" });
-  textRight("Emitido el", W - M, y, 9, font, GRAY);
-  textRight(issued, W - M, y - 15, 11, font, DARK);
-  y -= 46;
+  text(o.businessName, textX, y - 12, 12, bold);
+  text(rental ? "Recibo de arriendo" : "Recibo de comisión", textX, y - 26, 9, font, GRAY);
+  textRight(o.monthLabel, R, y - 12, 12, bold);
+  textRight(`Emitido el ${issued}`, R, y - 26, 9, font, GRAY);
+  y -= 44;
 
-  // Tabla de conceptos.
-  text("CONCEPTO", M, y, 8, bold, GRAY);
-  textRight("MONTO", W - M, y, 8, bold, GRAY);
-  y -= 8;
-  rule(y);
-  y -= 20;
-
-  const row = (label: string, amountText: string, color: ReturnType<typeof rgb>, sub?: string) => {
-    ensure(sub ? 34 : 24);
-    text(label, M, y, 11, font, DARK);
-    textRight(amountText, W - M, y, 11, bold, color);
-    if (sub) { y -= 12; text(sub, M, y, 8, font, GRAY); }
-    y -= 10;
-    rule(y);
-    y -= 16;
-  };
-
-  // En arriendo el valor base es lo que el profesional debe (descuenta); en comision es lo que gana (suma).
-  if (!rental && pro.tramos) {
-    for (const t of pro.tramos) row(etiquetaTramo(t), `+${clp(t.monto)}`, GREEN, `${t.rate}% de ${clp(t.servicios)} en servicios`);
-  } else row(pro.baseLabel, `${rental ? "-" : "+"}${clp(pro.base)}`, rental ? RED : GREEN);
-  if (pro.lines.length === 0) {
-    ensure(24);
-    text("Sin otros movimientos este mes.", M, y, 9, font, GRAY);
-    y -= 24;
-  }
-  for (const l of pro.lines) {
-    const good = l.effect === 1;
-    row(l.label, `${good ? "+" : "-"}${clp(l.amount)}`, good ? GREEN : RED, l.reason ? `${l.reason}${l.by ? ` - ${l.by}` : ""}` : undefined);
-  }
-
-  // Total y estado del pago.
-  ensure(120);
-  y -= 6;
+  // Profesional y total en una franja.
   const owed = pro.total < 0;
   // Un total NEGATIVO significa cosas distintas: en comision el profesional se llevo mas de lo que gano (el debe al
   // negocio); en arriendo los descuentos superan lo que debia pagar (el negocio le debe a el).
   const totalLabel = owed
     ? (rental ? "El negocio le debe al profesional" : "El profesional le debe al negocio")
-    : rental ? "Total a cobrar al profesional" : "Total a pagar al profesional";
-  text(totalLabel, M, y, 12, bold, DARK);
-  textRight(clp(Math.abs(pro.total)), W - M, y, 16, bold, DARK);
-  y -= 24;
-  text(rental ? "Cobrado" : "Pagado", M, y, 10, font, GRAY);
-  textRight(clp(pro.paid), W - M, y, 10, font, DARK);
-  y -= 16;
-  text("Pendiente", M, y, 10, font, GRAY);
-  textRight(clp(pro.pending), W - M, y, 10, bold, pro.pending > 0 ? RED : DARK);
-  y -= 16;
-  if (pro.paidAt) {
-    text(`Último registro: ${new Date(pro.paidAt).toLocaleDateString("es-CL", { timeZone: "America/Santiago" })}${pro.paidBy ? ` - ${pro.paidBy}` : ""}`, M, y, 8, font, GRAY);
-    y -= 14;
+    : rental ? "Total a cobrar" : "Total a pagar";
+  page.drawRectangle({ x: M, y: y - 52, width: R - M, height: 52, color: SOFT });
+  text(pro.name, M + 14, y - 23, 15, bold);
+  const registro = pro.paidAt ? ` (${new Date(pro.paidAt).toLocaleDateString("es-CL", { timeZone: "America/Santiago" })}${pro.paidBy ? `, ${pro.paidBy}` : ""})` : "";
+  text(`${rental ? "Cobrado" : "Pagado"} ${clp(pro.paid)}${registro}  ·  Pendiente ${clp(pro.pending)}`, M + 14, y - 40, 8.5, font, GRAY);
+  textRight(totalLabel, R - 14, y - 17, 8.5, font, GRAY);
+  textRight(clp(Math.abs(pro.total)), R - 14, y - 41, 22, bold);
+  y -= 70;
+
+  // Todo lo demas son bloques de alto conocido: asi se reparten en hojas y las firmas nunca quedan solas.
+  const bloques: Array<{ alto: number; draw: () => void; junto?: number; tabla?: boolean }> = [];
+  const titulo = (t: string, derecha: string[] = []) => bloques.push({ alto: 24, draw: () => {
+    text(t, M, y - 8, 8.5, bold, GRAY);
+    derecha.forEach((d, i) => textRight(d, R - (derecha.length - 1 - i) * 90, y - 8, 8.5, bold, GRAY));
+    rule(y - 14, DARK, 0.8);
+    y -= 24;
+  } });
+  const fila = (nombre: string, monto: number, opt: { menos?: boolean; nota?: string; cantidad?: number; fuerte?: boolean } = {}) => bloques.push({ alto: 18, draw: () => {
+    const f = opt.fuerte ? bold : font;
+    text(fit(nombre, 300, 9.5), M, y - 8, 9.5, f);
+    if (opt.nota) text(fit(opt.nota, R - M - 110 - Math.min(300, f.widthOfTextAtSize(safe(nombre), 9.5)), 7.5), M + Math.min(300, f.widthOfTextAtSize(safe(nombre), 9.5)) + 8, y - 8, 7.5, font, GRAY);
+    if (opt.cantidad !== undefined) textRight(String(opt.cantidad), R - 90, y - 8, 9.5, font, GRAY);
+    textRight(`${opt.menos ? "-" : ""}${clp(monto)}`, R, y - 8, 9.5, f, opt.menos ? RED : DARK);
+    rule(y - 13);
+    y -= 18;
+  } });
+  const espacio = (alto: number) => bloques.push({ alto, draw: () => { y -= alto; } });
+
+  titulo(rental ? "ARRIENDO Y AJUSTES" : "TU PAGO", ["MONTO"]);
+  // En arriendo el valor base es lo que el profesional debe (descuenta); en comision es lo que gana (suma).
+  if (!rental && pro.tramos) {
+    for (const t of pro.tramos) fila(etiquetaTramo(t), t.monto, { nota: `de ${clp(t.servicios)}` });
+  } else fila(pro.baseLabel, pro.base);
+  for (const l of pro.lines) fila(l.label, l.amount, { menos: l.effect !== 1, nota: l.reason ? `${l.reason}${l.by ? ` - ${l.by}` : ""}` : undefined });
+  fila(rental ? "Total" : "Total a pagar", Math.abs(pro.total), { fuerte: true });
+
+  // Detalle de TODAS las ventas del mes, agrupadas por dia (la fecha se escribe una vez, con el total del dia).
+  const sd = o.sales;
+  const MEDIOS: Record<string, string> = { cash: "Efectivo", debit_card: "Débito", credit_card: "Crédito", transfer: "Transf.", mixed: "Mixto", mercadopago: "M. Pago" };
+  // Privacidad: solo nombre de pila e inicial del apellido.
+  const corto = (n: string) => { const p = String(n || "").trim().split(/\s+/); return p.length > 1 ? `${p[0]} ${p[1][0]}.` : p[0] || "-"; };
+  const cF = M, cC = M + 40, cD = M + 142, cP = M + 344, cT = R - 58;
+  const columnas = () => {
+    text("Hora", cF, y - 8, 7.5, bold, GRAY); text("Cliente", cC, y - 8, 7.5, bold, GRAY); text("Detalle", cD, y - 8, 7.5, bold, GRAY); text("Pago", cP, y - 8, 7.5, bold, GRAY);
+    textRight("Propina", cT, y - 8, 7.5, bold, GRAY); textRight("Total", R, y - 8, 7.5, bold, GRAY);
+    rule(y - 13, DARK, 0.8); y -= 18;
+  };
+  if (sd && sd.ventas.length > 0) {
+    const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+    const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+    const anio = Number(o.monthLabel.split(" ")[1]) || new Date().getFullYear();
+    const dia = (fecha: string) => fecha.split(" ")[0];
+    const totalDia = new Map<string, number>();
+    for (const v of sd.ventas) totalDia.set(dia(v.fecha), (totalDia.get(dia(v.fecha)) || 0) + v.total);
+    const cambios = (sd.tramos || []).slice(1).map((t) => ({ desde: t.desde, rate: t.rate }));
+    espacio(14);
+    titulo("DETALLE DE VENTAS", [`${sd.ventas.length} VENTAS`]);
+    bloques.push({ alto: 18, junto: 40, draw: columnas });
+    let diaActual = "";
+    for (const v of sd.ventas) {
+      if (dia(v.fecha) !== diaActual) {
+        diaActual = dia(v.fecha);
+        const [d, m] = diaActual.split("/").map(Number);
+        const iso = `${anio}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+        const nombre = `${DIAS[new Date(`${iso}T12:00:00Z`).getUTCDay()]} ${d} de ${MESES[m - 1] || ""}`;
+        const cambio = cambios.find((c) => c.desde <= iso);
+        if (cambio) cambios.splice(cambios.indexOf(cambio), 1);
+        const total = totalDia.get(diaActual) || 0;
+        bloques.push({ alto: 16, junto: 20, tabla: true, draw: () => {
+          text(nombre, M, y - 9, 8.5, bold);
+          if (cambio) text(`Desde aquí ${cambio.rate}%`, M + bold.widthOfTextAtSize(safe(nombre), 8.5) + 10, y - 9, 7.5, font, GRAY);
+          textRight(clp(total), R, y - 9, 8.5, bold);
+          y -= 16;
+        } });
+      }
+      const lineas = (v.items.length ? v.items : [null]).map((it) => !it ? { t: "(sin detalle)", prod: false } : {
+        prod: it.tipo === "producto",
+        t: fit(`${it.cantidad > 1 ? `${it.cantidad}x ` : ""}${it.nombre}${v.items.length > 1 ? ` ${clp(it.total)}` : ""}${it.tipo === "producto" ? (it.comisionProducto > 0 ? ` · comisión ${clp(it.comisionProducto)}` : " · producto, sin comisión") : ""}`, cP - cD - 8, 7.5),
+      });
+      const alto = 14 + (lineas.length - 1) * 10;
+      bloques.push({ alto, tabla: true, draw: () => {
+        text((v.fecha || "").split(" ")[1] || "", cF, y - 9, 7.5, font, GRAY); text(fit(corto(v.cliente), cD - cC - 6, 7.5), cC, y - 9, 7.5);
+        lineas.forEach((l, k) => text(l.t, cD, y - 9 - k * 10, 7.5, font, l.prod ? GRAY : DARK));
+        text(MEDIOS[v.medio] || v.medio || "-", cP, y - 9, 7.5, font, GRAY);
+        textRight(v.propina > 0 ? clp(v.propina) : "-", cT, y - 9, 7.5, font, GRAY); textRight(clp(v.total), R, y - 9, 7.5);
+        rule(y - alto + 1, LINE, 0.4);
+        y -= alto;
+      } });
+    }
   }
 
   // Impuesto SII del profesional (migracion 117): solo informativo, no cambia el total de arriba.
   const tax = pro.tax;
   if (tax && tax.kind !== "none") {
     const rate = String(tax.rate).replace(".", ",");
-    ensure(96);
-    y -= 6;
-    text("IMPUESTO SII (informativo, no incluido en el total)", M, y, 8, bold, GRAY);
-    y -= 8;
-    rule(y);
-    y -= 18;
-    const taxRow = (label: string, amountText: string, strong = false) => {
-      ensure(20);
-      text(label, M, y, 10, strong ? bold : font, DARK);
-      textRight(amountText, W - M, y, 10, strong ? bold : font, DARK);
-      y -= 16;
-    };
+    espacio(14);
+    titulo("IMPUESTO SII (informativo, no incluido en el total)");
     if (tax.kind === "retencion") {
-      taxRow("Boleta de honorarios a emitir por el profesional", clp(tax.documentTotal));
-      taxRow(`Retencion ${rate}% (la declara el negocio)`, `-${clp(tax.amount)}`);
-      taxRow("Neto de la boleta", clp(tax.finalAmount), true);
+      fila("Boleta de honorarios a emitir por el profesional", tax.documentTotal);
+      fila(`Retencion ${rate}% (la declara el negocio)`, tax.amount, { menos: true });
+      fila("Neto de la boleta", tax.finalAmount, { fuerte: true });
     } else {
-      taxRow(`Base: ${rental ? "arriendo" : "comision"}`, clp(tax.base));
-      taxRow(`IVA ${rate}%`, `+${clp(tax.amount)}`);
-      taxRow(rental ? "Total del arriendo con IVA" : "Total de la factura con IVA", clp(tax.documentTotal), true);
-    }
-    y -= 4;
-  }
-
-  // ---- Detalle de TODAS las ventas del mes (paginas siguientes) ----
-  if (o.sales) {
-    const sd = o.sales;
-    const MEDIOS: Record<string, string> = { cash: "Efectivo", debit_card: "Debito", credit_card: "Credito", transfer: "Transf.", mixed: "Mixto", mercadopago: "M. Pago" };
-    // Privacidad: solo nombre de pila e inicial del apellido.
-    const corto = (n: string) => { const p = String(n || "").trim().split(/\s+/); return p.length > 1 ? `${p[0]} ${p[1][0]}.` : p[0] || "-"; };
-    const wrap = (t: string, width: number, size: number, f: PDFFont = font): string[] => {
-      const words = safe(t).split(/\s+/).filter(Boolean); const lines: string[] = []; let cur = "";
-      for (const w of words) { const next = cur ? `${cur} ${w}` : w; if (f.widthOfTextAtSize(next, size) <= width) cur = next; else { if (cur) lines.push(cur); cur = w; } }
-      if (cur) lines.push(cur);
-      return lines.length ? lines : ["-"];
-    };
-    // El detalle continua en la misma hoja si hay espacio (evita hojas casi vacias); si no, abre una nueva.
-    ensure(230);
-    y -= 28;
-    text("DETALLE DE VENTAS", M, y, 11, bold, DARK);
-    textRight(`${pro.name} - ${o.monthLabel} - ${sd.resumen.ventas} ventas`, W - M, y, 9, font, GRAY);
-    y -= 12; rule(y); y -= 18;
-    const sum = (label: string, val: string, note?: string) => { text(label, M, y, 9, font, GRAY); if (note) text(note, M + 150, y, 8, font, GRAY); textRight(val, W - M, y, 10, bold, DARK); y -= 15; };
-    sum("Servicios", clp(sd.resumen.servicios), rental ? undefined : sd.tramos ? "base de su comision" : `base de su ${sd.rate}%`);
-    sum("Productos vendidos", clp(sd.resumen.productos), "no suman al profesional (solo cosmeticos dan comision)");
-    sum("Propinas", clp(sd.resumen.propinas), "100% para el profesional");
-    sum("Comision por cosmeticos", clp(sd.resumen.comisionProductos));
-    if (!rental && sd.resumen.comisionServicios !== null) sum(`Comision sobre servicios (${sd.tramos ? sd.tramos.map((t) => `${t.rate}%`).join(" y ") : `${sd.rate}%`})`, clp(sd.resumen.comisionServicios));
-    y -= 6;
-    const cF = M, cC = M + 58, cD = M + 150, cP = M + 330, cT = W - M - 52, cTot = W - M;
-    const header = () => {
-      text("FECHA", cF, y, 7, bold, GRAY); text("CLIENTE", cC, y, 7, bold, GRAY); text("QUE SE VENDIO", cD, y, 7, bold, GRAY); text("PAGO", cP, y, 7, bold, GRAY);
-      textRight("PROPINA", cT, y, 7, bold, GRAY); textRight("TOTAL", cTot, y, 7, bold, GRAY); y -= 6; rule(y); y -= 12;
-    };
-    header();
-    if (sd.ventas.length === 0) { text("Sin ventas este mes.", M, y, 9, font, GRAY); y -= 16; }
-    for (const v of sd.ventas) {
-      const itemLines: Array<{ t: string; prod: boolean }> = [];
-      if (v.items.length === 0) itemLines.push({ t: "(sin detalle)", prod: false });
-      for (const it of v.items) {
-        const label = `${it.cantidad > 1 ? `${it.cantidad}x ` : ""}${it.nombre} ${clp(it.total)}${it.tipo === "producto" ? (it.comisionProducto > 0 ? ` [PRODUCTO, comision ${clp(it.comisionProducto)}]` : " [PRODUCTO, no va al profesional]") : ""}`;
-        for (const l of wrap(label, 168, 7.5)) itemLines.push({ t: l, prod: it.tipo === "producto" });
-      }
-      const need = Math.max(14, itemLines.length * 10 + 6);
-      if (y - need < M + 30) { page = pdf.addPage([W, H]); y = H - M; header(); }
-      text(v.fecha, cF, y, 7.5, font, DARK); text(corto(v.cliente), cC, y, 7.5, font, DARK);
-      itemLines.forEach((l, k) => text(l.t, cD, y - k * 10, 7.5, font, l.prod ? RED : DARK));
-      text(MEDIOS[v.medio] || v.medio || "-", cP, y, 7.5, font, DARK);
-      textRight(v.propina > 0 ? clp(v.propina) : "-", cT, y, 7.5, font, DARK); textRight(clp(v.total), cTot, y, 7.5, bold, DARK);
-      y -= need; page.drawLine({ start: { x: M, y: y + 4 }, end: { x: W - M, y: y + 4 }, thickness: 0.4, color: LINE });
+      fila(`Base: ${rental ? "arriendo" : "comision"}`, tax.base);
+      fila(`IVA ${rate}%`, tax.amount);
+      fila(rental ? "Total del arriendo con IVA" : "Total de la factura con IVA", tax.documentTotal, { fuerte: true });
     }
   }
 
-  // Firmas al FINAL del documento (ultima pagina, justo despues del ultimo contenido): nunca quedan solas en una hoja aparte
-  // mientras haya contenido que las acompane. Si no caben, se abre una hoja de continuacion con el nombre y el mes.
-  if (y - 70 < M + 30) {
+  const nuevaHoja = () => {
     page = pdf.addPage([W, H]); y = H - M;
-    text(`${o.businessName} - ${pro.name} - ${o.monthLabel} (continuacion)`, M, y - 6, 9, font, GRAY);
-    y -= 34;
-    text(rental ? "Total a cobrar al profesional" : "Total a pagar al profesional", M, y, 11, bold, DARK);
-    textRight(clp(Math.abs(pro.total)), W - M, y, 13, bold, DARK);
-    y -= 18;
-    text("Pendiente", M, y, 9, font, GRAY);
-    textRight(clp(pro.pending), W - M, y, 9, font, DARK);
-    y -= 14;
-  }
-  y -= 34;
-  page.drawLine({ start: { x: M, y }, end: { x: M + 190, y }, thickness: 0.7, color: GRAY });
-  page.drawLine({ start: { x: W - M - 190, y }, end: { x: W - M, y }, thickness: 0.7, color: GRAY });
+    text(`${o.businessName} - ${pro.name} - ${o.monthLabel} (continuacion)`, M, y - 8, 9, font, GRAY);
+    y -= 26;
+  };
+  bloques.forEach((b, i) => {
+    // Las ultimas filas viajan junto a las firmas.
+    const necesita = i >= bloques.length - 3 ? bloques.slice(i).reduce((a, x) => a + x.alto, 0) + FIRMAS : b.alto + (b.junto || 12);
+    if (y - necesita < PIE) { nuevaHoja(); if (b.tabla) columnas(); }
+    b.draw();
+  });
+
+  y -= 46;
+  page.drawLine({ start: { x: M, y }, end: { x: M + 170, y }, thickness: 0.6, color: GRAY });
+  page.drawLine({ start: { x: R - 170, y }, end: { x: R, y }, thickness: 0.6, color: GRAY });
   text("Firma profesional", M, y - 12, 8, font, GRAY);
-  textRight("Firma administración", W - M, y - 12, 8, font, GRAY);
-  const note = o.sales
-    ? "Verde: suma al profesional. Rojo: descuenta al profesional (o producto en el detalle). Documento de apoyo generado con re-booking."
-    : "Verde: suma al profesional. Rojo: descuenta al profesional. Documento de apoyo generado con re-booking.";
+  textRight("Firma administración", R, y - 12, 8, font, GRAY);
   const all = pdf.getPages();
   all.forEach((pg, k) => {
-    pg.drawText(safe(note), { x: M, y: M - 8, size: 7, font, color: GRAY });
-    pg.drawText(safe(`Pagina ${k + 1} de ${all.length}`), { x: W - M - 60, y: M - 20, size: 7, font, color: GRAY });
+    page = pg;
+    text("Documento de apoyo generado con re-booking", M, 24, 7, font, GRAY);
+    textRight(`${k + 1}/${all.length}`, R, 24, 7, font, GRAY);
   });
 
   return pdf.save();
