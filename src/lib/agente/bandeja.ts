@@ -82,7 +82,7 @@ export function ordenarBandeja<T extends ConvOrden>(l: readonly T[], ahora = Dat
   return [...l].sort((a, b) => nivel(a) - nivel(b) || (nivel(a) < 4 ? (a.espera?.desde ?? "").localeCompare(b.espera?.desde ?? "") : nivel(a) === 4 ? Date.parse(a.retomar!) - Date.parse(b.retomar!) : Date.parse(b.ultimo.created_at) - Date.parse(a.ultimo.created_at)));
 }
 export type OrdenBandeja = "prioridad" | "nuevos" | "antiguos";
-export const ORDENES: { clave: OrdenBandeja; titulo: string }[] = [{ clave: "prioridad", titulo: "Los que necesitan ayuda primero" }, { clave: "nuevos", titulo: "Más nuevos primero" }, { clave: "antiguos", titulo: "Más antiguos primero" }];
+export const ORDENES: { clave: OrdenBandeja; titulo: string }[] = [{ clave: "prioridad", titulo: "Ayuda primero" }, { clave: "nuevos", titulo: "Más nuevos" }, { clave: "antiguos", titulo: "Más antiguos" }];
 /** Orden elegido a mano en Mensajes. «prioridad» es el de siempre; los otros dos van solo por la hora del último mensaje. */
 export function ordenarPor<T extends ConvOrden>(l: readonly T[], orden: OrdenBandeja, ahora = Date.now()): T[] {
   if (orden === "prioridad") return ordenarBandeja(l, ahora);

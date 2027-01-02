@@ -2,9 +2,16 @@ import { tokenDeNegocio } from "@/lib/agente/token-meta";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/server";
 import { contextoChats } from "@/lib/agente/chats-acceso";
+import { urlDeMetaPermitida } from "@/lib/agente/medio-meta";
 
 // Muestra la foto o documento (comprobante) que mandó un cliente. Solo administración y solo si ese archivo pertenece a una conversación del negocio.
 export const dynamic = "force-dynamic";
+
+// El paso que falló va en la respuesta y en el registro: sin eso, todas las fallas se veían iguales. Nunca va el token ni la dirección.
+function noDisponible(paso: string) {
+  console.error(`[chats/medio] no disponible: ${paso}`);
+  return NextResponse.json({ error: "El archivo ya no está disponible", paso }, { status: 404, headers: { "Content-Type": "application/json; charset=utf-8" } });
+}
 
 export async function GET(req: NextRequest) {
   const c = await contextoChats(req); if ("error" in c) return c.error;
@@ -15,11 +22,14 @@ export async function GET(req: NextRequest) {
   if (r.error || !r.data?.length) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
   const token = await tokenDeNegocio(db, c.tenantId), version = process.env.WHATSAPP_API_VERSION ?? "";
   try {
-    const info: any = await fetch(`https://graph.facebook.com/${version}/${id}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000) }).then((x) => (x.ok ? x.json() : null));
-    const url = typeof info?.url === "string" ? info.url : "";
-    if (!/^https:\/\/[a-z0-9.-]+\.(?:fbcdn\.net|facebook\.com|whatsapp\.net)\//i.test(url)) return NextResponse.json({ error: "El archivo ya no está disponible" }, { status: 404 });
-    const f = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(15000) });
-    if (!f.ok) return NextResponse.json({ error: "El archivo ya no está disponible" }, { status: 404 });
+    // Meta pide un User-Agent para entregar los adjuntos.
+    const cabeceras = { Authorization: `Bearer ${token}`, "User-Agent": "re-booking/1.0" };
+    const datos = await fetch(`https://graph.facebook.com/${version}/${id}`, { headers: cabeceras, signal: AbortSignal.timeout(8000) });
+    if (!datos.ok) return noDisponible(`datos-${datos.status}`);
+    const url: unknown = ((await datos.json()) as { url?: unknown })?.url;
+    if (!urlDeMetaPermitida(url)) return noDisponible("direccion");
+    const f = await fetch(url, { headers: cabeceras, redirect: "follow", signal: AbortSignal.timeout(15000) }); // en un salto a otro dominio, fetch quita solo el token
+    if (!f.ok) return noDisponible(`descarga-${f.status}`);
     const tipo = f.headers.get("content-type") ?? "application/octet-stream";
     if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(tipo)) return NextResponse.json({ error: "Tipo de archivo no permitido" }, { status: 415 });
     return new NextResponse(await f.arrayBuffer(), { headers: { "Content-Type": tipo, "Cache-Control": "private, max-age=600", "X-Content-Type-Options": "nosniff", "Content-Disposition": "inline" } });
