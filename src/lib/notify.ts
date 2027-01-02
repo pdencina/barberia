@@ -9,7 +9,7 @@ import { sendPush } from "@/lib/push";
 
 export type NotifyKind =
   | "appointment_new" | "appointment_changed" | "client_arrived"
-  | "planilla_created" | "planilla_approved"
+  | "planilla_created" | "planilla_approved" | "salary_paid"
   | "announcement" | "cash_problem" | "supply_request"
   | "cash_closed" | "cash_mismatch" | "deposit_conflict" | "kiosk_payment"
   | "vacation_request" | "vacation_decision" | "deposit_rejected"
@@ -22,6 +22,7 @@ export const NOTIFY_KINDS: Record<NotifyKind, { label: string; essential: boolea
   client_arrived:      { label: "Cliente llegó", essential: false, generic: { title: "Tu cliente llegó", body: "Te está esperando." } },
   planilla_created:    { label: "Descuento por planilla por aprobar", essential: true, generic: { title: "Descuento por planilla por aprobar", body: "Hay un código pendiente." } },
   planilla_approved:   { label: "Descuento por planilla aprobado", essential: true, generic: { title: "Se aprobó un descuento por planilla", body: "Abre la app para ver el detalle." } },
+  salary_paid:         { label: "Tu sueldo está disponible", essential: true, generic: { title: "Tu sueldo ya está disponible", body: "Abre la app para verlo." } },
   announcement:        { label: "Avisos del administrador", essential: true, generic: { title: "Nuevo aviso de tu negocio", body: "Abre la app para leerlo." } },
   cash_problem:        { label: "Problemas de caja", essential: true, generic: { title: "Se reportó un problema de caja", body: "Revísalo en la app." } },
   supply_request:      { label: "Solicitudes de insumos", essential: false, generic: { title: "Nueva solicitud de insumos", body: "Revísala en la app." } },

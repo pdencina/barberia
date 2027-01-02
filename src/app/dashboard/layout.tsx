@@ -22,6 +22,7 @@ import { OtiWidget } from "@/components/oti/oti-widget";
 import { SonidoAvisos } from "@/components/layout/sonido-avisos";
 import { leerInfoNegocio } from "@/lib/tenant-info";
 import { isEmpresasEnabled } from "@/lib/empresas/flag";
+import { AvisoSueldo } from "@/components/layout/aviso-sueldo";
 
 export default async function DashboardLayout({
   children,
@@ -114,6 +115,7 @@ export default async function DashboardLayout({
               <SuspendedGate suspended={isSuspended} isAdmin={profile?.role === "admin"}>
                 <GuiaPasos />
                 {children}
+                <AvisoSueldo />
               </SuspendedGate>
             </ErrorBoundary>
             {!isSuspended && <SonidoAvisos />}

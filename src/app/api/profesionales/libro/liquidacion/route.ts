@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabase, getCurrentUserRoleAndTenant, requireRole, resolveTenantForRequest } from "@/lib/supabase/server";
 import { isLedgerEnabled } from "@/lib/ledger";
 import { monthStart } from "@/lib/accounting";
+import { notify } from "@/lib/notify";
 
 // Lo "pagado" (comision) / "cobrado" (arriendo) por profesional y mes. Se puede corregir aunque ya diga
 // pagado/cobrado; cada cambio guarda el valor anterior, el nuevo, quien lo hizo y cuando. Solo administrador.
@@ -59,6 +60,15 @@ export async function PUT(req: NextRequest) {
     old_amount: prev ? Number(prev.amount_paid) : null, new_amount: amount,
     note: String(body?.note || "").trim() || null, user_id: caller.userId, user_name: me?.name || null,
   });
+  // Aviso al profesional cuando se registra un pago nuevo de comision (sin monto: puede verse con la pantalla bloqueada).
+  if (mode === "commission" && amount > Number(prev?.amount_paid || 0)) {
+    const nombres = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+    await notify({
+      tenantId, kind: "salary_paid", userIds: [body.barberId],
+      title: "Tu sueldo ya está disponible", body: `Sueldo de ${nombres[Number(month.slice(5, 7)) - 1]}. Entra para verlo en tu billetera.`,
+      url: "/dashboard/mi-billetera", createdBy: caller.userId,
+    });
+  }
   return NextResponse.json({ success: true });
 }
 
