@@ -28,7 +28,7 @@ const proConLineas = (n: number): ProMonth => ({ ...pro, lines: Array.from({ len
 (async () => {
   await t("sin detalle: el recibo sigue saliendo igual (1 pagina)", async () => { const b = await buildReceiptPdf({ businessName: "Estudio Levels", pro, monthLabel: "Octubre 2026" }); assert.equal((await PDFDocument.load(b)).getPageCount(), 1); });
   await t("con detalle de 0 ventas: el detalle cabe en la misma hoja", async () => { const b = await buildReceiptPdf({ businessName: "Estudio Levels", pro, monthLabel: "Octubre 2026", sales: sales(0) }); assert.ok((await PDFDocument.load(b)).getPageCount() <= 2); });
-  await t("con 120 ventas: pagina correctamente y es un PDF valido (guarda una muestra en /tmp)", async () => { const b = await buildReceiptPdf({ businessName: "Estudio Levels", pro, monthLabel: "Octubre 2026", sales: sales(120) }); const n = (await PDFDocument.load(b)).getPageCount(); assert.ok(n >= 4 && n <= 12, "paginas: " + n); writeFileSync(process.env.TMPDIR ? process.env.TMPDIR + "/recibo-prueba.pdf" : "/tmp/recibo-prueba.pdf", b); });
+  await t("con 120 ventas: se resumen por servicio y caben en una hoja", async () => { const b = await buildReceiptPdf({ businessName: "Estudio Levels", pro, monthLabel: "Octubre 2026", sales: sales(120) }); assert.equal((await PDFDocument.load(b)).getPageCount(), 1); writeFileSync(process.env.TMPDIR ? process.env.TMPDIR + "/recibo-prueba.pdf" : "/tmp/recibo-prueba.pdf", b); });
   await t("caracteres raros en nombres no rompen el PDF", async () => { const s = sales(3); s.ventas[0].cliente = "José Ñandú Ç 😀"; s.ventas[0].items[0].nombre = "Corte “premium” — niño"; await buildReceiptPdf({ businessName: "Estudio Levels", pro, monthLabel: "Octubre 2026", sales: s }); });
   await t("nunca queda una hoja con solo las firmas (0 a 30 movimientos, con y sin detalle)", async () => {
     for (const lines of [0, 3, 8, 10, 12, 14, 16, 18, 20, 24, 30]) for (const withSales of [false, true]) {
@@ -37,6 +37,6 @@ const proConLineas = (n: number): ProMonth => ({ ...pro, lines: Array.from({ len
       textos.forEach((n, k) => assert.ok(textos.length === 1 || n >= 9, `${lines} movimientos, detalle=${withSales}: la pagina ${k + 1} de ${textos.length} casi no tiene contenido (${n} textos)`));
     }
   });
-  await t("las firmas estan en la ultima pagina y hay numeracion de paginas", async () => { const b = await buildReceiptPdf({ businessName: "Estudio Levels", pro, monthLabel: "Octubre 2026", sales: sales(40) }); const doc = await PDFDocument.load(b); assert.ok(doc.getPageCount() >= 2); });
+  await t("las firmas estan en la ultima pagina y hay numeracion de paginas", async () => { const b = await buildReceiptPdf({ businessName: "Estudio Levels", pro, monthLabel: "Octubre 2026", sales: sales(40) }); const textos = await textoPorPagina(b); assert.ok(textos[textos.length - 1] >= 9); });
   process.exit(fails ? 1 : 0);
 })();
