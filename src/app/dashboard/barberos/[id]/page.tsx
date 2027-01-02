@@ -88,6 +88,7 @@ export default function EditProfessionalPage() {
         birth_date: (data as any).birth_date || null,
         work_mode: data.work_mode,
         commission_rate: data.commission_rate,
+        commission_from: (data as any).commission_from || undefined,
         rental_daily_rate: data.rental_daily_rate,
         rental_min_days: data.rental_min_days,
         rental_max_days: data.rental_max_days,
@@ -532,6 +533,13 @@ export default function EditProfessionalPage() {
               onChange={(e) => setData({ ...data, commission_rate: e.target.value === "" ? (null as any) : parseInt(e.target.value) })}
               className="w-full border rounded-xl px-3 py-2.5 text-sm" />
             <p className="text-xs text-gray-400 mt-1">El profesional recibe este % de cada venta que realice</p>
+          </div>
+          <div>
+            <label className="block text-xs text-gray-500 mb-1">Si cambias el %, ¿desde qué fecha rige?</label>
+            <input type="date" value={(data as any).commission_from || ""}
+              onChange={(e) => setData({ ...data, commission_from: e.target.value } as any)}
+              className="w-full border rounded-xl px-3 py-2.5 text-sm" />
+            <p className="text-xs text-gray-400 mt-1">En blanco: desde hoy. Lo anterior a esa fecha se sigue calculando con el % de antes.</p>
           </div>
         </div>
       )}

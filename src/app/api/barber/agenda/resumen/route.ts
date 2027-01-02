@@ -4,6 +4,7 @@ import { fetchAllRows } from "@/lib/accounting";
 import { newClientAppointmentIds } from "@/lib/new-client";
 import { summarizeAgenda, sumAgendaSales } from "@/lib/agenda-summary";
 import { todayInChile, chileDayBoundsUtc } from "@/lib/utils";
+import { loadRateSteps, rateOn } from "@/lib/commission-rates";
 
 export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
@@ -24,6 +25,9 @@ export async function GET(req: NextRequest) {
   if (error) return NextResponse.json({ error: "No se pudo cargar el porcentaje" }, { status: 503 });
   if (!profile) return NextResponse.json({ error: "Profesional no disponible" }, { status: 403 });
   try {
+    // El % que regia el dia que se esta mirando.
+    const steps = (await loadRateSteps(db, [barberId])).get(barberId);
+    if (steps) profile.commission_rate = rateOn(steps, date, Number(profile.commission_rate) || 40);
     const rows = await fetchAllRows(() => db.from("appointments")
       .select("id, client_id, date, start_time, status, services:appointment_services(price)")
       .eq("tenant_id", caller.tenantId).eq("barber_id", barberId).eq("date", date)

@@ -4,6 +4,8 @@ import type { ProMode } from "@/lib/ledger";
 import { productCommission, isCosmeticCategory, type ProductRule } from "@/lib/product-commission";
 import { getCosmeticRule, cosmeticAmountOn } from "@/lib/cosmetic-amount";
 
+import { loadRateSteps, tramosDeComision, type Tramo } from "@/lib/commission-rates";
+
 const chunk = <T,>(arr: T[], n: number) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
 const fechaChile = (iso: string) => {
   const d = new Date(iso);
@@ -14,7 +16,7 @@ const fechaChile = (iso: string) => {
 export interface SaleItemDetail { nombre: string; tipo: "producto" | "servicio"; cantidad: number; total: number; comisionProducto: number; cosmetico: boolean }
 export interface SaleDetail { id: string; fecha: string; cliente: string; medio: string; total: number; servicios: number; productos: number; propina: number; comisionProductos: number; items: SaleItemDetail[] }
 export interface ProSalesDetail {
-  barberId: string; name: string; rate: number;
+  barberId: string; name: string; rate: number; tramos?: Tramo[];
   resumen: { ventas: number; servicios: number; productos: number; propinas: number; comisionServicios: number | null; comisionProductos: number };
   ventas: SaleDetail[];
 }
@@ -45,6 +47,7 @@ export async function computeProSalesDetail(supabase: any, o: { tenantId: string
   // Los "[AJUSTE MANUAL]" antiguos viven ahora en el libro, igual que en el calculo del mes.
   txs = txs.filter((t) => !String(t.notes || "").startsWith("[AJUSTE MANUAL]"));
 
+  const rateSteps = await loadRateSteps(supabase, ids);
   const txIds = txs.map((t) => t.id);
   const itemRows: any[] = (await Promise.all(chunk(txIds, 200).map(async (c) => (await supabase.from("transaction_items").select("transaction_id, product_id, service_id, description, quantity, total").in("transaction_id", c)).data || []))).flat();
   const prodIds = Array.from(new Set(itemRows.map((i) => i.product_id).filter(Boolean))) as string[];
@@ -66,7 +69,6 @@ export async function computeProSalesDetail(supabase: any, o: { tenantId: string
   for (const it of itemRows) itemsByTx.set(it.transaction_id, [...(itemsByTx.get(it.transaction_id) || []), it]);
 
   const out = pros.map((p: any) => {
-    const rate = Number(p.commission_rate) || 40;
     let servicios = 0, productos = 0, propinas = 0, comProd = 0;
     const ventas = txs.filter((t) => t.barber_id === p.id).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).map((t) => {
       const its = (itemsByTx.get(t.id) || []).map((it) => {
@@ -86,11 +88,12 @@ export async function computeProSalesDetail(supabase: any, o: { tenantId: string
         medio: String(t.payment_method || ""), total: Number(t.total) || 0, servicios: svc, productos: prod, propina: tip, comisionProductos: cp, items: its,
       };
     });
+    const tramos = tramosDeComision(rateSteps.get(p.id), Number(p.commission_rate) || 40, first, monthEnd(first), ventas.map((v) => ({ createdAt: txs.find((t) => t.id === v.id).created_at, servicios: v.servicios })));
     return {
-      barberId: p.id, name: p.name, rate,
+      barberId: p.id, name: p.name, rate: tramos[tramos.length - 1].rate, tramos: tramos.length > 1 ? tramos : undefined,
       resumen: {
         ventas: ventas.length, servicios: Math.round(servicios), productos: Math.round(productos), propinas: Math.round(propinas),
-        comisionServicios: mode === "commission" ? Math.round((Math.round(servicios) * rate) / 100) : null, comisionProductos: Math.round(comProd),
+        comisionServicios: mode === "commission" ? tramos.reduce((s, t) => s + t.monto, 0) : null, comisionProductos: Math.round(comProd),
       },
       ventas,
     };

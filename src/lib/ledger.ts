@@ -24,6 +24,8 @@ import { calcularProductosArriendo, repartoDeLaVenta, type ConfigNegocio, type V
 import { isCosmeticCategory } from "@/lib/product-commission";
 import { visitasSocioPorProfesional } from "@/lib/membresias-comision";
 
+import { loadRateSteps, rateOn, tramosDeComision, etiquetaComision, type Tramo } from "@/lib/commission-rates";
+
 export type ProMode = "commission" | "rental";
 
 export const LEDGER_KINDS = {
@@ -53,6 +55,7 @@ export interface ProMonth {
   mode: ProMode;
   // comision
   rate?: number;
+  tramos?: Tramo[];              // solo si el % cambio dentro del mes
   serviceSales?: number;
   productSales?: number;
   // arriendo
@@ -111,6 +114,7 @@ export async function computeProMonths(
   if (prosErr) ({ data: pros } = await loadPros("id, name, work_mode, commission_rate, rental_daily_rate"));
   if (!pros || pros.length === 0) return [];
   const ids: string[] = pros.map((p: any) => p.id);
+  const rateSteps = await loadRateSteps(supabase, ids);
 
   // Las consultas que no dependen unas de otras arrancan JUNTAS (antes iban una tras otra y la pantalla tardaba mucho).
   const run = (b: PromiseLike<any>): Promise<any> => Promise.resolve(b);
@@ -264,9 +268,11 @@ export async function computeProMonths(
       }
     } catch { /* sin columnas: se deja como antes (toda la propina) */ }
   }
+  const servicesByBarber = new Map<string, Array<{ createdAt: string; servicios: number }>>();
   for (const t of sales) {
     const svc = Math.max(0, Number(t.total) + (Number(t.prepaid_amount) || 0) - (productSalesByTx.get(t.id) || 0));
     serviceSalesByBarber.set(t.barber_id, (serviceSalesByBarber.get(t.barber_id) || 0) + svc);
+    servicesByBarber.set(t.barber_id, [...(servicesByBarber.get(t.barber_id) || []), { createdAt: t.created_at, servicios: svc }]);
     tipsByBarber.set(t.barber_id, (tipsByBarber.get(t.barber_id) || 0) + (Math.round((Number(t.tip_amount) || 0) * (mode === "rental" && tipShare.has(t.id) ? (tipShare.get(t.id) as number) : 1))));
   }
 
@@ -321,7 +327,7 @@ export async function computeProMonths(
     if (prodCom > 0) lines.push({ key: "auto-product-commission", label: "Comisión por venta de productos", amount: prodCom, effect: 1, source: "auto" });
     const soc = socios.get(p.id);
     if (soc && soc.monto > 0) {
-      const monto = Math.round(mode === "rental" ? soc.monto : soc.monto * (Number(p.commission_rate) || 40) / 100);
+      const monto = Math.round(mode === "rental" ? soc.monto : soc.monto * rateOn(rateSteps.get(p.id), last, Number(p.commission_rate) || 40) / 100);
       if (monto > 0) lines.push({ key: "auto-membership-visits", label: mode === "rental" ? `Visitas de socios de membresía (${soc.visitas}, pagadas online al negocio)` : `Comisión por visitas de socios de membresía (${soc.visitas})`, amount: monto, effect: 1, source: "auto", reason: `Valor unitario de la membresía: ${"$" + Math.round(soc.monto).toLocaleString("es-CL")}` });
     }
     for (const r of (ledgerRows || []).filter((x: any) => x.barber_id === p.id)) {
@@ -335,11 +341,12 @@ export async function computeProMonths(
 
     let base: number, baseLabel: string, extra: Partial<ProMonth>;
     if (mode === "commission") {
-      const rate = Number(p.commission_rate) || 40;
+      const tramos = tramosDeComision(rateSteps.get(p.id), Number(p.commission_rate) || 40, first, last, servicesByBarber.get(p.id) || []);
+      const rate = tramos[tramos.length - 1].rate;
       const svc = Math.round(serviceSalesByBarber.get(p.id) || 0);
-      base = Math.round((svc * rate) / 100);
-      baseLabel = `Comisión ${rate}% sobre servicios`;
-      extra = { rate, serviceSales: svc, productSales: Math.round(productSalesByBarber.get(p.id) || 0) };
+      base = tramos.reduce((s, t) => s + t.monto, 0);
+      baseLabel = etiquetaComision(tramos);
+      extra = { rate, tramos: tramos.length > 1 ? tramos : undefined, serviceSales: svc, productSales: Math.round(productSalesByBarber.get(p.id) || 0) };
     } else {
       const profileDailyRate = Number(p.rental_daily_rate) || 29000;
       const ov = settlementByBarber.get(p.id)?.daily_rate_override;

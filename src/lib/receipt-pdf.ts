@@ -2,6 +2,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFP
 import type { ProMonth } from "@/lib/ledger";
 import type { ProSalesDetail } from "@/lib/pro-sales-detail";
 import { logoEsClaro } from "@/lib/logo-claro";
+import { etiquetaTramo } from "@/lib/commission-rates";
 
 // Recibo en PDF por profesional y mes (Arriendo o Comision). Verde = lo que suma al profesional, rojo = lo que
 // le descuenta. Es un documento de apoyo del negocio: no reemplaza una liquidacion de sueldo ni una boleta.
@@ -99,7 +100,9 @@ export async function buildReceiptPdf(o: {
   };
 
   // En arriendo el valor base es lo que el profesional debe (descuenta); en comision es lo que gana (suma).
-  row(pro.baseLabel, `${rental ? "-" : "+"}${clp(pro.base)}`, rental ? RED : GREEN);
+  if (!rental && pro.tramos) {
+    for (const t of pro.tramos) row(etiquetaTramo(t), `+${clp(t.monto)}`, GREEN, `${t.rate}% de ${clp(t.servicios)} en servicios`);
+  } else row(pro.baseLabel, `${rental ? "-" : "+"}${clp(pro.base)}`, rental ? RED : GREEN);
   if (pro.lines.length === 0) {
     ensure(24);
     text("Sin otros movimientos este mes.", M, y, 9, font, GRAY);
@@ -180,11 +183,11 @@ export async function buildReceiptPdf(o: {
     textRight(`${pro.name} - ${o.monthLabel} - ${sd.resumen.ventas} ventas`, W - M, y, 9, font, GRAY);
     y -= 12; rule(y); y -= 18;
     const sum = (label: string, val: string, note?: string) => { text(label, M, y, 9, font, GRAY); if (note) text(note, M + 150, y, 8, font, GRAY); textRight(val, W - M, y, 10, bold, DARK); y -= 15; };
-    sum("Servicios", clp(sd.resumen.servicios), rental ? undefined : `base de su ${sd.rate}%`);
+    sum("Servicios", clp(sd.resumen.servicios), rental ? undefined : sd.tramos ? "base de su comision" : `base de su ${sd.rate}%`);
     sum("Productos vendidos", clp(sd.resumen.productos), "no suman al profesional (solo cosmeticos dan comision)");
     sum("Propinas", clp(sd.resumen.propinas), "100% para el profesional");
     sum("Comision por cosmeticos", clp(sd.resumen.comisionProductos));
-    if (!rental && sd.resumen.comisionServicios !== null) sum(`Comision sobre servicios (${sd.rate}%)`, clp(sd.resumen.comisionServicios));
+    if (!rental && sd.resumen.comisionServicios !== null) sum(`Comision sobre servicios (${sd.tramos ? sd.tramos.map((t) => `${t.rate}%`).join(" y ") : `${sd.rate}%`})`, clp(sd.resumen.comisionServicios));
     y -= 6;
     const cF = M, cC = M + 58, cD = M + 150, cP = M + 330, cT = W - M - 52, cTot = W - M;
     const header = () => {

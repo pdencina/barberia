@@ -30,6 +30,9 @@ async function uniqueBookingSlugForTenant(
 }
 
 // GET: Get single professional profile
+import { saveRateStep } from "@/lib/commission-rates";
+import { todayInChile } from "@/lib/utils";
+
 export async function GET(
   req: NextRequest,
   { params }: { params: { id: string } }
@@ -184,6 +187,16 @@ export async function PATCH(
     if (act?.tenant_id && cambioUsaAsiento(act as any, update)) {
       const est = await puedeAgregarAsiento(supabase, act.tenant_id, params.id);
       if (!est.ok) return NextResponse.json({ error: MENSAJE_SIN_ASIENTOS, code: "plan_limit" }, { status: 403 });
+    }
+  }
+
+  // Cambio de % de comision: queda con fecha de inicio, para no recalcular lo anterior (migracion 232).
+  if ("commission_rate" in update) {
+    const n = Number(update.commission_rate);
+    if (update.commission_rate !== null && Number.isFinite(n) && n >= 0 && n <= 100) {
+      const desde = /^\d{4}-\d{2}-\d{2}$/.test(String(body.commission_from || "")) ? String(body.commission_from) : todayInChile();
+      const step = await saveRateStep(supabase, params.id, n, desde);
+      if (step.error) return NextResponse.json({ error: step.error }, { status: 500 });
     }
   }
 
