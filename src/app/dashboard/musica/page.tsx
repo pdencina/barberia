@@ -4,6 +4,7 @@ import { Play, Pause, SkipBack, SkipForward, Shuffle } from "lucide-react";
 import { useTenant } from "@/lib/tenant-context";
 import { PLAYLIST, musicaHabilitada } from "@/lib/music";
 import { useMusica, alternar, siguiente, anterior, mezclar, elegir } from "@/lib/music-player";
+import { BarraTiempo } from "@/components/layout/barra-tiempo";
 
 export default function MusicaPage() {
   const { tenant } = useTenant();
@@ -25,7 +26,8 @@ export default function MusicaPage() {
           <div className="mt-6 rounded-xl border p-5">
             <p className="text-xs uppercase tracking-wide text-gray-500">{sonando ? "Sonando" : "En pausa"}</p>
             <p className="mt-1 text-lg font-medium">{actual?.titulo}</p>
-            <div className="mt-4 flex items-center gap-3">
+            <BarraTiempo />
+            <div className="mt-3 flex items-center gap-3">
               <button onClick={anterior} aria-label="Anterior" className="rounded-full border p-2"><SkipBack size={18} /></button>
               <button onClick={alternar} aria-label={sonando ? "Pausar" : "Reproducir"} className="rounded-full bg-black p-3 text-white">
                 {sonando ? <Pause size={20} /> : <Play size={20} />}
