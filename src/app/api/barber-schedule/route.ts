@@ -18,6 +18,7 @@ async function puedeEditarHorario(barberId: string, escribir: boolean): Promise<
 import { arriendoPuedeEditarHoy, MENSAJE_HORARIO_BLOQUEADO } from "@/lib/horario-arriendo";
 import { loadBreaks, breaksForDay } from "@/lib/breaks";
 import { horarioInicial } from "@/lib/horario-inicial";
+import { rangoValido } from "@/lib/hora-fin";
 
 // GET: Get schedule for a barber
 export async function GET(req: NextRequest) {
@@ -63,6 +64,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: role === "barber" && !arriendoPuedeEditarHoy() ? MENSAJE_HORARIO_BLOQUEADO : "No autorizado" }, { status: 403 });
   }
 
+  // Antes de escribir nada: un día abierto que termina antes de empezar deja al profesional sin ninguna hora en la reserva.
+  const NOMBRES = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+  const malo = schedule.find((d: any) => d.is_working && !rangoValido(d.start_time || "10:00", d.end_time || "20:00"));
+  if (malo) {
+    return NextResponse.json({ error: `Revisa el ${NOMBRES[malo.day_of_week]}: la hora de término tiene que ser después de la de inicio (las 5 de la tarde son las 17:00).` }, { status: 400 });
+  }
+
   // Breaks de cada dia (varios, con nombre y cupos). Se normalizan; si no llega `breaks` se usa el break unico.
   const toMin = (t: string) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ""); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
   const cleanBreaks = (day: any) => {
@@ -83,7 +91,7 @@ export async function POST(req: NextRequest) {
   for (const day of schedule) {
     const bks = day.is_working ? cleanBreaks(day) : [];
     const first = bks[0];
-    await supabase
+    const { error: errorDia } = await supabase
       .from("barber_schedule")
       .upsert({
         barber_id: barberId,
@@ -94,6 +102,8 @@ export async function POST(req: NextRequest) {
         break_start: first?.start || null,
         break_end: first?.end || null,
       }, { onConflict: "barber_id,day_of_week" });
+    // Si no se guardó, se dice: antes respondía «Horario guardado» igual.
+    if (errorDia) return NextResponse.json({ error: "No se pudo guardar el horario. Intenta de nuevo." }, { status: 500 });
     for (const b of bks) allBreaks.push({ barber_id: barberId, day_of_week: day.day_of_week, start_time: b.start, end_time: b.end, name: b.name, spots: b.spots });
   }
 

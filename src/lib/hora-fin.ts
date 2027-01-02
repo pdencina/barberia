@@ -4,3 +4,9 @@ export function minutosFin(hora: string | null | undefined): number | null {
   if (!m) return null;
   return Number(m[1]) * 60 + Number(m[2]) || 1440;
 }
+
+/** Un tramo sirve solo si termina después de empezar («00:00» al final = medianoche). «06:00 a 05:00» no deja ninguna hora para reservar. */
+export function rangoValido(inicio: string | null | undefined, fin: string | null | undefined): boolean {
+  const m = /^(\d{1,2}):(\d{2})/.exec(inicio || ""), f = minutosFin(fin);
+  return !!m && f !== null && f > Number(m[1]) * 60 + Number(m[2]);
+}

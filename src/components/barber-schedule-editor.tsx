@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Plus, X } from "lucide-react";
 import { useTenant } from "@/lib/tenant-context";
+import { rangoValido } from "@/lib/hora-fin";
 
 const dayNames = ["Domingo", "Lunes", "Martes", "Miercoles", "Jueves", "Viernes", "Sabado"];
 // Lunes primero (como se lee una semana de trabajo); day_of_week sigue siendo 0=Domingo.
@@ -23,6 +24,19 @@ const hhmm = (t: string | null | undefined, fallback: string) => (t ? String(t).
 const toMin = (t: string) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ""); return m ? Number(m[1]) * 60 + Number(m[2]) : 0; };
 
 const timeCls = "min-w-0 rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-sm tabular-nums text-brand-dark outline-none focus:border-brand-blue";
+
+// Horas en 24 h para que no se confundan 5 a. m. y 5 p. m. (con el reloj de 12 h se guardaban días «06:00 a 05:00», sin ninguna hora).
+const CUARTOS = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, "0")}:${String((i % 4) * 15).padStart(2, "0")}`);
+
+function Hora({ value, onChange, etiqueta, esFin }: { value: string; onChange: (v: string) => void; etiqueta: string; esFin?: boolean }) {
+  // Una hora ya guardada que no cae en un cuarto (ej. 17:10) se conserva.
+  const opciones = CUARTOS.includes(value) ? CUARTOS : [...CUARTOS, value].sort();
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={etiqueta} className={`${timeCls} w-[6.2rem]`}>
+      {opciones.map((h) => <option key={h} value={h}>{esFin && h === "00:00" ? "24:00" : h}</option>)}
+    </select>
+  );
+}
 
 // `bloqueado`: texto que explica por qué hoy no se puede editar (se ve el horario, pero sin tocarlo ni guardar).
 export function BarberScheduleEditor({ barberId, showToast, bloqueado }: { barberId: string; showToast: (msg: string, type?: "success" | "error" | "info") => void; bloqueado?: string }) {
@@ -75,6 +89,9 @@ export function BarberScheduleEditor({ barberId, showToast, bloqueado }: { barbe
 
   const save = async () => {
     for (const d of schedule) {
+      if (d.is_working && !rangoValido(hhmm(d.start_time, "10:00"), hhmm(d.end_time, "20:00"))) {
+        showToast(`${dayNames[d.day_of_week]}: la hora de término tiene que ser después de la de inicio`, "error"); return;
+      }
       for (const b of d.is_working ? breaks[d.day_of_week] || [] : []) {
         if (toMin(b.end) <= toMin(b.start)) { showToast(`${dayNames[d.day_of_week]}: un break termina antes de empezar`, "error"); return; }
       }
@@ -127,14 +144,20 @@ export function BarberScheduleEditor({ barberId, showToast, bloqueado }: { barbe
               <span className={`w-20 text-sm font-semibold ${day.is_working ? "text-brand-dark" : "text-brand-gray"}`}>{dayNames[dow]}</span>
               {day.is_working ? (
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <input type="time" value={hhmm(day.start_time, "10:00")} onChange={(e) => updateDay(dow, "start_time", e.target.value)} className={`${timeCls} w-[6.2rem]`} />
+                  <Hora etiqueta={`${dayNames[dow]}: desde`} value={hhmm(day.start_time, "10:00")} onChange={(v) => updateDay(dow, "start_time", v)} />
                   <span className="text-xs text-brand-gray">a</span>
-                  <input type="time" value={hhmm(day.end_time, "20:00")} onChange={(e) => updateDay(dow, "end_time", e.target.value)} className={`${timeCls} w-[6.2rem]`} />
+                  <Hora esFin etiqueta={`${dayNames[dow]}: hasta`} value={hhmm(day.end_time, "20:00")} onChange={(v) => updateDay(dow, "end_time", v)} />
                 </div>
               ) : (
                 <span className="text-xs text-brand-gray">Día libre</span>
               )}
             </div>
+
+            {day.is_working && !rangoValido(hhmm(day.start_time, "10:00"), hhmm(day.end_time, "20:00")) && (
+              <p role="alert" className="mt-2 rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-700">
+                Este día no muestra ninguna hora para reservar: termina antes de empezar. Corrige la hora de término (las 5 de la tarde son las 17:00).
+              </p>
+            )}
 
             {day.is_working && (
               <div className="mt-2.5 space-y-2 border-t border-gray-100 pt-2.5">
@@ -147,9 +170,9 @@ export function BarberScheduleEditor({ barberId, showToast, bloqueado }: { barbe
                       placeholder="Nombre (opcional)"
                       className="min-w-0 flex-1 basis-32 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-brand-blue"
                     />
-                    <input type="time" value={b.start} onChange={(e) => setDayBreaks(dow, (l) => l.map((x, j) => (j === i ? { ...x, start: e.target.value } : x)))} className={`${timeCls} w-[6.2rem]`} />
+                    <Hora etiqueta={`${dayNames[dow]}: break desde`} value={b.start} onChange={(v) => setDayBreaks(dow, (l) => l.map((x, j) => (j === i ? { ...x, start: v } : x)))} />
                     <span className="text-xs text-brand-gray">a</span>
-                    <input type="time" value={b.end} onChange={(e) => setDayBreaks(dow, (l) => l.map((x, j) => (j === i ? { ...x, end: e.target.value } : x)))} className={`${timeCls} w-[6.2rem]`} />
+                    <Hora etiqueta={`${dayNames[dow]}: break hasta`} value={b.end} onChange={(v) => setDayBreaks(dow, (l) => l.map((x, j) => (j === i ? { ...x, end: v } : x)))} />
                     {cap > 1 && (
                       <select
                         value={b.spots ?? cap}
