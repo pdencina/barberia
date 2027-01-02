@@ -26,7 +26,7 @@ export async function buildReceiptPdf(o: {
   pro: ProMonth;
   monthLabel: string; // "Septiembre 2026"
   issuedAt?: Date;
-  sales?: ProSalesDetail | null; // ventas del mes: se resumen por servicio y producto
+  sales?: ProSalesDetail | null; // detalle de todas las ventas del mes
 }): Promise<Uint8Array> {
   const { pro } = o;
   const rental = pro.mode === "rental";
@@ -94,7 +94,7 @@ export async function buildReceiptPdf(o: {
   y -= 70;
 
   // Todo lo demas son bloques de alto conocido: asi se reparten en hojas y las firmas nunca quedan solas.
-  const bloques: Array<{ alto: number; draw: () => void }> = [];
+  const bloques: Array<{ alto: number; draw: () => void; junto?: number; tabla?: boolean }> = [];
   const titulo = (t: string, derecha: string[] = []) => bloques.push({ alto: 24, draw: () => {
     text(t, M, y - 8, 8.5, bold, GRAY);
     derecha.forEach((d, i) => textRight(d, R - (derecha.length - 1 - i) * 90, y - 8, 8.5, bold, GRAY));
@@ -120,30 +120,58 @@ export async function buildReceiptPdf(o: {
   for (const l of pro.lines) fila(l.label, l.amount, { menos: l.effect !== 1, nota: l.reason ? `${l.reason}${l.by ? ` - ${l.by}` : ""}` : undefined });
   fila(rental ? "Total" : "Total a pagar", Math.abs(pro.total), { fuerte: true });
 
-  // Ventas del mes resumidas por servicio y por producto (sin nombres de clientes).
+  // Detalle de TODAS las ventas del mes, agrupadas por dia (la fecha se escribe una vez, con el total del dia).
   const sd = o.sales;
+  const MEDIOS: Record<string, string> = { cash: "Efectivo", debit_card: "Débito", credit_card: "Crédito", transfer: "Transf.", mixed: "Mixto", mercadopago: "M. Pago" };
+  // Privacidad: solo nombre de pila e inicial del apellido.
+  const corto = (n: string) => { const p = String(n || "").trim().split(/\s+/); return p.length > 1 ? `${p[0]} ${p[1][0]}.` : p[0] || "-"; };
+  const cF = M, cC = M + 40, cD = M + 142, cP = M + 344, cT = R - 58;
+  const columnas = () => {
+    text("Hora", cF, y - 8, 7.5, bold, GRAY); text("Cliente", cC, y - 8, 7.5, bold, GRAY); text("Detalle", cD, y - 8, 7.5, bold, GRAY); text("Pago", cP, y - 8, 7.5, bold, GRAY);
+    textRight("Propina", cT, y - 8, 7.5, bold, GRAY); textRight("Total", R, y - 8, 7.5, bold, GRAY);
+    rule(y - 13, DARK, 0.8); y -= 18;
+  };
   if (sd && sd.ventas.length > 0) {
-    const grupos = (tipo: "servicio" | "producto") => {
-      const m = new Map<string, { cantidad: number; total: number }>();
-      for (const v of sd.ventas) for (const it of v.items) if (it.tipo === tipo) {
-        const g = m.get(it.nombre) || { cantidad: 0, total: 0 };
-        g.cantidad += it.cantidad; g.total += it.total; m.set(it.nombre, g);
-      }
-      return Array.from(m.entries()).sort((a, b) => b[1].total - a[1].total);
-    };
-    const servicios = grupos("servicio"), productos = grupos("producto");
-    const totalServicios = pro.serviceSales ?? sd.resumen.servicios;
+    const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+    const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+    const anio = Number(o.monthLabel.split(" ")[1]) || new Date().getFullYear();
+    const dia = (fecha: string) => fecha.split(" ")[0];
+    const totalDia = new Map<string, number>();
+    for (const v of sd.ventas) totalDia.set(dia(v.fecha), (totalDia.get(dia(v.fecha)) || 0) + v.total);
+    const cambios = (sd.tramos || []).slice(1).map((t) => ({ desde: t.desde, rate: t.rate }));
     espacio(14);
-    titulo("SERVICIOS DEL MES", ["CANT.", "TOTAL"]);
-    for (const [n, g] of servicios) fila(n, g.total, { cantidad: g.cantidad });
-    // Descuentos, abonos u otras diferencias entre el precio de lista y lo cobrado: la suma siempre cuadra.
-    const dif = totalServicios - servicios.reduce((a, [, g]) => a + g.total, 0);
-    if (Math.round(dif) !== 0) fila("Descuentos y ajustes", Math.abs(dif), { menos: dif < 0 });
-    fila("Total servicios", totalServicios, { fuerte: true, cantidad: servicios.reduce((a, [, g]) => a + g.cantidad, 0) });
-    if (productos.length > 0) {
-      espacio(14);
-      titulo(rental ? "PRODUCTOS VENDIDOS" : "PRODUCTOS VENDIDOS (no suman a la comisión por servicios)", ["CANT.", "TOTAL"]);
-      for (const [n, g] of productos) fila(n, g.total, { cantidad: g.cantidad });
+    titulo("DETALLE DE VENTAS", [`${sd.ventas.length} VENTAS`]);
+    bloques.push({ alto: 18, junto: 40, draw: columnas });
+    let diaActual = "";
+    for (const v of sd.ventas) {
+      if (dia(v.fecha) !== diaActual) {
+        diaActual = dia(v.fecha);
+        const [d, m] = diaActual.split("/").map(Number);
+        const iso = `${anio}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+        const nombre = `${DIAS[new Date(`${iso}T12:00:00Z`).getUTCDay()]} ${d} de ${MESES[m - 1] || ""}`;
+        const cambio = cambios.find((c) => c.desde <= iso);
+        if (cambio) cambios.splice(cambios.indexOf(cambio), 1);
+        const total = totalDia.get(diaActual) || 0;
+        bloques.push({ alto: 16, junto: 20, tabla: true, draw: () => {
+          text(nombre, M, y - 9, 8.5, bold);
+          if (cambio) text(`Desde aquí ${cambio.rate}%`, M + bold.widthOfTextAtSize(safe(nombre), 8.5) + 10, y - 9, 7.5, font, GRAY);
+          textRight(clp(total), R, y - 9, 8.5, bold);
+          y -= 16;
+        } });
+      }
+      const lineas = (v.items.length ? v.items : [null]).map((it) => !it ? { t: "(sin detalle)", prod: false } : {
+        prod: it.tipo === "producto",
+        t: fit(`${it.cantidad > 1 ? `${it.cantidad}x ` : ""}${it.nombre}${v.items.length > 1 ? ` ${clp(it.total)}` : ""}${it.tipo === "producto" ? (it.comisionProducto > 0 ? ` · comisión ${clp(it.comisionProducto)}` : " · producto, sin comisión") : ""}`, cP - cD - 8, 7.5),
+      });
+      const alto = 14 + (lineas.length - 1) * 10;
+      bloques.push({ alto, tabla: true, draw: () => {
+        text((v.fecha || "").split(" ")[1] || "", cF, y - 9, 7.5, font, GRAY); text(fit(corto(v.cliente), cD - cC - 6, 7.5), cC, y - 9, 7.5);
+        lineas.forEach((l, k) => text(l.t, cD, y - 9 - k * 10, 7.5, font, l.prod ? GRAY : DARK));
+        text(MEDIOS[v.medio] || v.medio || "-", cP, y - 9, 7.5, font, GRAY);
+        textRight(v.propina > 0 ? clp(v.propina) : "-", cT, y - 9, 7.5, font, GRAY); textRight(clp(v.total), R, y - 9, 7.5);
+        rule(y - alto + 1, LINE, 0.4);
+        y -= alto;
+      } });
     }
   }
 
@@ -171,8 +199,8 @@ export async function buildReceiptPdf(o: {
   };
   bloques.forEach((b, i) => {
     // Las ultimas filas viajan junto a las firmas.
-    const necesita = i >= bloques.length - 3 ? bloques.slice(i).reduce((a, x) => a + x.alto, 0) + FIRMAS : b.alto + 20;
-    if (y - necesita < PIE) nuevaHoja();
+    const necesita = i >= bloques.length - 3 ? bloques.slice(i).reduce((a, x) => a + x.alto, 0) + FIRMAS : b.alto + (b.junto || 12);
+    if (y - necesita < PIE) { nuevaHoja(); if (b.tabla) columnas(); }
     b.draw();
   });
 
