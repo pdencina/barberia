@@ -1,6 +1,6 @@
 // Bandeja de Mensajes: filtros, tema y botones legibles. npx tsx scripts/test-agente-bandeja.ts
 import assert from "node:assert/strict";
-import { agruparPorAnuncio, horasParaRetomar, clasificar, opcionesEnviadas, ordenarBandeja, publicidadPorTelefono, pasaFiltro, textoTocado } from "../src/lib/agente/bandeja";
+import { agruparPorAnuncio, ordenarPor, pasaEstado, horasParaRetomar, clasificar, opcionesEnviadas, ordenarBandeja, publicidadPorTelefono, pasaFiltro, textoTocado } from "../src/lib/agente/bandeja";
 let n = 0; const m = (direccion: any, texto: string, tipo = "texto") => ({ direccion, texto, tipo, created_at: new Date(1e12 + ++n * 1000).toISOString() });
 const e = (t: string, tipo?: string) => m("entrante", t, tipo), s = (t: string, tipo?: string) => m("saliente", t, tipo);
 const conf = [s("Hola Ana! Te escribimos desde Levels para confirmar", "plantilla"), e("confirmo mi cita", "boton"), s("Tu cita está confirmada.")];
@@ -31,4 +31,9 @@ assert.equal(pasaFiltro({ publicidad: an("1"), soloConfirmacion: true }, "public
 assert.equal(clasificar([...curso, s("[manual] Hola, te ayudo")], true).retomar, null, "ya le escribió alguien"); assert.equal(clasificar([...curso, e("no gracias"), s("Sin problema")], true).retomar, null, "se despidió"); assert.equal(clasificar([...curso, e("y los cupos?")], true).retomar, null, "falta que conteste el agente"); assert.equal(clasificar(curso, false).retomar, null);
 assert.deepEqual([0.5, 1.5, 20, 23.5, 30].map((x) => horasParaRetomar({ retomar: hace(x) }, AH)), [null, 22, 4, 1, 0]); assert.equal(horasParaRetomar({ retomar: hace(5), etiquetas: ["persona"] }, AH), null, "ya figura como que espera");
 assert.deepEqual(ordenarBandeja([v("nuevo", 1), v("r5", 5, { retomar: hace(5) }), v("r20", 20, { retomar: hace(20) }), v("viejo", 40, { retomar: hace(40) }), v("espera", 9, esp(9))], AH).map((x) => x.id), ["espera", "r20", "r5", "nuevo", "viejo"]);
+// Ordenar y filtrar a mano (Nico, 1 ene 2027).
+const tres = [v("viejo", 40), v("espera", 9, esp(9)), v("nuevo", 1)];
+assert.deepEqual(ordenarPor(tres, "nuevos", AH).map((x) => x.id), ["nuevo", "espera", "viejo"]); assert.deepEqual(ordenarPor(tres, "antiguos", AH).map((x) => x.id), ["viejo", "espera", "nuevo"]); assert.deepEqual(ordenarPor(tres, "prioridad", AH).map((x) => x.id), ["espera", "nuevo", "viejo"]);
+const cli = { ultimo: { direccion: "entrante" as const }, ultimoCliente: hace(3) }, bot = { ultimo: { direccion: "saliente" as const }, ultimoCliente: hace(30), etiquetas: ["persona"], caliente: true };
+assert.deepEqual((["todos", "ayuda", "sin_ayuda", "sin_respuesta", "ventana", "cupo"] as const).map((k) => [pasaEstado(cli, k, AH), pasaEstado(bot, k, AH)]), [[true, true], [false, true], [true, false], [true, false], [true, false], [false, true]]);
 console.log("bandeja de mensajes: OK");
