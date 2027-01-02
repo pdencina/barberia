@@ -5,6 +5,7 @@ import { fetchAbonosNetos } from "@/lib/abono-neto";
 import { prepaidColumnAvailable } from "@/lib/abonos-mes";
 import { esNegocioDeUnaPersona } from "@/lib/negocio-una-persona";
 import type { FilaMes } from "@/lib/billetera";
+import { loadRateSteps, rateOn, fechaDeChile } from "@/lib/commission-rates";
 import { impuestoDe, impuestoPorVenta, leerConfigImpuesto } from "@/lib/impuesto-auto";
 
 const mesChile = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago", year: "numeric", month: "2-digit" }).format(new Date(iso)).slice(0, 7);
@@ -29,6 +30,7 @@ export async function ganadoPorMes(sb: any, userId: string, hastaMes: string): P
   const enVentana = txs.filter((t) => mesChile(t.created_at) >= desde);
   const modo = soloDueno ? "rental" : (me as any).work_mode || "commission";
   const rate = Number((me as any).commission_rate) || 40;
+  const steps = (await loadRateSteps(sb, [userId])).get(userId);
   const ledgerOn = await isLedgerEnabled(sb, (me as any).tenant_id || null).catch(() => false);
   const split = ledgerOn ? await splitProductSales(sb, enVentana.map((t) => t.id), (me as any).tenant_id).catch(() => new Map()) : new Map();
 
@@ -46,8 +48,8 @@ export async function ganadoPorMes(sb: any, userId: string, hastaMes: string): P
     let ganado = 0;
     if (modo === "commission") {
       let servicios = 0, cosmeticos = 0;
-      for (const t of delMes) { const sp = split.get(t.id); servicios += Math.max(0, Number(t.total) + Math.max(0, Number(t.prepaid_amount) || 0) - (sp?.productTotal || 0)); cosmeticos += sp?.commission || 0; }
-      ganado = Math.round(servicios * (rate / 100)) + cosmeticos;
+      for (const t of delMes) { const sp = split.get(t.id); servicios += Math.max(0, Number(t.total) + Math.max(0, Number(t.prepaid_amount) || 0) - (sp?.productTotal || 0)) * (rateOn(steps, fechaDeChile(t.created_at), rate) / 100); cosmeticos += sp?.commission || 0; }
+      ganado = Math.round(servicios) + cosmeticos;
     } else ganado = delMes.reduce((s, t) => s + Number(t.total), 0) + abonos.filter((a) => mesChile(a.createdAt) === mes).reduce((s, a) => s + a.neto, 0);
     const clientes = new Set(delMes.filter((t) => t.client_id).map((t) => t.client_id as string));
     const nuevos = Array.from(clientes).filter((c) => primera.get(c) === mes).length;
